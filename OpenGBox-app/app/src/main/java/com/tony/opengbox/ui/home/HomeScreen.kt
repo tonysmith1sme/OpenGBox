@@ -118,6 +118,7 @@ fun HomeScreen(
 
                 else -> AppGrid(
                     apps = state.visibleApps,
+                    showGmsHint = state.gms?.kind == com.tony.opengbox.core.model.GmsStatus.Kind.NONE,
                     onAppClick = onAppClick,
                 )
             }
@@ -126,13 +127,22 @@ fun HomeScreen(
 }
 
 @Composable
-private fun AppGrid(apps: List<InstalledApp>, onAppClick: (InstalledApp) -> Unit) {
+private fun AppGrid(
+    apps: List<InstalledApp>,
+    showGmsHint: Boolean,
+    onAppClick: (InstalledApp) -> Unit,
+) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 88.dp),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (showGmsHint) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                com.tony.opengbox.ui.components.GmsHintCard(modifier = Modifier.padding(bottom = 4.dp))
+            }
+        }
         items(apps, key = { it.packageName }) { app ->
             AppTile(app = app, onClick = { onAppClick(app) })
         }
