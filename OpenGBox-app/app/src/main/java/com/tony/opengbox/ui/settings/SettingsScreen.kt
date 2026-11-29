@@ -77,6 +77,7 @@ fun SettingsScreen(
     var accountCount by remember { mutableStateOf(engine.accounts.count()) }
     var rewriteIdentity by remember { mutableStateOf(engine.integrity.settings.rewriteIdentity) }
     var hookStatus by remember { mutableStateOf(engine.frameworkHookStatus()) }
+    var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
     val requestAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -223,7 +224,25 @@ fun SettingsScreen(
                         },
                     )
                 },
-                modifier = Modifier.clickable { hookStatus = engine.installFrameworkHooks() },
+                modifier = Modifier.clickable {
+                    engine.installFrameworkHooks()
+                    hookStatus = engine.frameworkHookStatus()
+                    accountHook = engine.accountHookStatus()
+                },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.AccountCircle, contentDescription = null) },
+                headlineContent = { Text("账号服务注入") },
+                supportingContent = {
+                    Text(
+                        when {
+                            accountHook == null -> "随框架 Hook 一起安装"
+                            accountHook!!.installed -> accountHook!!.note
+                            else -> "未注入：${accountHook!!.note}"
+                        },
+                    )
+                },
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

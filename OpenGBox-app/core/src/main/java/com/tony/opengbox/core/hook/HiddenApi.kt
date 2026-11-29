@@ -59,6 +59,10 @@ object HiddenApi {
         unsafeClass!!.getMethod("getObject", Any::class.java, java.lang.Long.TYPE)
     }.getOrNull()
 
+    private val unsafeJava: Method? = runCatching {
+        unsafeClass!!.getMethod("getInt", Any::class.java, java.lang.Long.TYPE)
+    }.getOrNull()
+
     /** 只执行一次，结果缓存。 */
     val status: Status by lazy { install() }
 
@@ -115,6 +119,18 @@ object HiddenApi {
         return runCatching {
             val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
             getObject!!.invoke(unsafe, target, offset)
+        }.getOrNull()
+    }
+
+    /** 读一个静态 int（AIDL 的 `TRANSACTION_*` 常量都是 `public static final int`）。 */
+    fun getStaticInt(clazz: Class<*>, name: String): Int? {
+        val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return null
+        if (field.type != java.lang.Integer.TYPE) return null
+        val intReader = unsafeJava ?: return null
+        return runCatching {
+            val base = staticFieldBase!!.invoke(unsafe, field)
+            val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
+            intReader.invoke(unsafe, base, offset) as Int
         }.getOrNull()
     }
 

@@ -79,11 +79,16 @@ class ContainerEngine private constructor(context: Context) {
     @Volatile
     private var amHookResult: com.tony.opengbox.core.hook.AmHook.Result? = null
 
+    @Volatile
+    private var accountInjectResult: com.tony.opengbox.core.account.AccountServiceInjector.Result? = null
+
     /**
-     * 安装 AM/ATMS 代理（幂等）。
+     * 安装框架 Hook（幂等）。
      *
-     * 这是 guest `Activity.startActivity()` 能被接管的**唯一**挂点：那条路径走
-     * `Instrumentation.execStartActivity`（隐藏 API，不可覆写），最终落到 AM 服务。
+     * 1. **AM/ATMS 代理**：guest `Activity.startActivity()` 能被接管的**唯一**挂点
+     *    （那条路径走 `Instrumentation.execStartActivity`，隐藏 API，不可覆写）；
+     * 2. **账号服务注入**：把 `account` 服务换成 [com.tony.opengbox.core.hook.BinderTap]，
+     *    让 guest 的 `AccountManager.getAccountsByType("com.google")` 能看到账号。
      */
     @Synchronized
     fun installFrameworkHooks(): com.tony.opengbox.core.hook.AmHook.Result {
@@ -99,10 +104,27 @@ class ContainerEngine private constructor(context: Context) {
             "framework hook installed=${result.installed} target=${result.target} note=${result.note}",
         )
         amHookResult = result
+
+        accountInjectResult = runCatching {
+            com.tony.opengbox.core.account.AccountServiceInjector(
+                accountsProvider = {
+                    accounts.accounts().map { android.accounts.Account(it.name, it.type) }
+                },
+                log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
+            ).install()
+        }.getOrElse {
+            com.tony.opengbox.core.account.AccountServiceInjector.Result(
+                installed = false,
+                note = "${it.javaClass.simpleName}: ${it.message}",
+            )
+        }
+        android.util.Log.i("OpenGBoxTrace", "account inject: $accountInjectResult")
         return result
     }
 
     fun frameworkHookStatus(): com.tony.opengbox.core.hook.AmHook.Result? = amHookResult
+
+    fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult
 
     /** 容器占用空间（APK + 图标）。 */
     fun usedBytes(): Long = runCatching {
