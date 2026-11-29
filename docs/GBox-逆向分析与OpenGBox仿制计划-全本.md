@@ -3483,6 +3483,46 @@ adb logcat -d -s OpenGBoxTrace | grep -E 'code=|desc='
 1. **ClassLoader 的 parent 不能是宿主 ClassLoader**：否则 guest 自带的 androidx 会和宿主的同名类混用，直接 `VerifyError`。改为 `ClassLoader.getSystemClassLoader().parent`（boot）后正常。
 2. **`Activity.attach` 在 targetSdk ≥ 29 时被 hidden-API 屏蔽**：把宿主 `targetSdk` 降到 **28**（GBox 也是 28）后恢复可反射。这是容器类应用必须接受的取舍。
 
+### 8. Play Integrity 的真机完整链路（本轮，最关键的发现）
+
+用一个只调 Play Integrity 的 guest 探针（`probe-guest` 模块，`com.google.android.play:integrity:1.6.0`）在容器里跑，抓到如下真实链路：
+
+```
+guest(Play Core)
+  → bindService(action = com.google.android.play.core.integrityservice.BIND_INTEGRITY_SERVICE,
+                package = com.android.vending)
+  → component = com.android.vending/com.google.android.finsky.integrityservice.IntegrityService
+  → descriptor = com.google.android.play.core.integrity.protocol.IIntegrityService
+  → transact(code = 2, flags = FLAG_ONEWAY, data = 752 bytes)
+```
+
+**结论**：
+
+1. **Play Integrity 由 Play 商店（`com.android.vending`）提供，不是 GMS** —— 推翻了"走 IGmsServiceBroker"的推测；
+2. 该 binder 的请求是 **code=2 + FLAG_ONEWAY**（异步），结果通过请求里携带的 callback binder 回传；
+3. 直通（PASSTHROUGH）时 Play 商店返回：
+
+   ```
+   IntegrityServiceException: -7 APP_UID_MISMATCH
+   "The calling app UID (user id) does not match the one from Package Manager."
+   ```
+
+   即 Play 商店会**反查调用方 UID 对应的包名**——容器内是宿主 uid，必然 mismatch。这正是 GBox 必须做 **Binder 身份改写**（`uid<<32|pid`）的原因。
+
+**拦截验证**（strategy=local，真机日志）：
+
+```
+I OpenGBoxTrace: container start: strategy=local
+I OpenGBoxTrace: bind intercepted action=...BIND_INTEGRITY_SERVICE pkg=com.tony.opengbox.probe strategy=local
+I OpenGBoxTrace: stub[...BIND_INTEGRITY_SERVICE] code=2 size=752 oneway=true
+```
+
+**容器层的完整性拦截已端到端生效**（guest 请求被接管，不再打到 Play 商店）。
+
+**还没做完**：752B parcel 里 callback binder 的定位。已内置两级探测（4 字节步进扫描 + `marshall()` hex dump），下一轮据此还原 `IIntegrityService` 的回调 AIDL，然后把桩从"吞请求"升级为"回真 token / 空快照"。
+
+---
+
 ### 7. 抓包下一步（guest 侧真实请求）
 
 本轮探针只拿到了 `bindService` 与描述符；要抓到 **`IGmsServiceBroker.getService` 的 parcel 结构**，需要一个"一定会发完整性请求"的 guest：
