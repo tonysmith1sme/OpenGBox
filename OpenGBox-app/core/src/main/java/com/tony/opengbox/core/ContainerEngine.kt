@@ -28,6 +28,15 @@ class ContainerEngine private constructor(context: Context) {
     val inspector = ApkInspector(appContext)
     val installer = AppInstaller(appContext, paths, registry, inspector)
     val runtime = ContainerRuntime(appContext)
+
+    /** 容器内的 Service 宿主：Activity 与 Service 共享应用实例。 */
+    val services by lazy {
+        com.tony.opengbox.core.runtime.GuestServiceHost(
+            hostContext = appContext,
+            engine = this,
+            log = { android.util.Log.i("OpenGBoxTrace", "service: $it") },
+        )
+    }
     val gms = GmsEnvironment(appContext)
     val integrity = IntegrityManager(appContext)
     val presets by lazy {
@@ -117,6 +126,9 @@ class ContainerEngine private constructor(context: Context) {
     @Volatile
     private var accountInjectResult: com.tony.opengbox.core.account.AccountServiceInjector.Result? = null
 
+    @Volatile
+    private var notificationResult: com.tony.opengbox.core.runtime.NotificationBridge.Result? = null
+
     /**
      * 安装框架 Hook（幂等）。
      *
@@ -154,12 +166,46 @@ class ContainerEngine private constructor(context: Context) {
             )
         }
         android.util.Log.i("OpenGBoxTrace", "account inject: $accountInjectResult")
+
+        notificationResult = runCatching {
+            com.tony.opengbox.core.runtime.NotificationBridge(
+                context = appContext,
+                log = { android.util.Log.i("OpenGBoxTrace", "notify: $it") },
+            ).install()
+        }.getOrElse {
+            com.tony.opengbox.core.runtime.NotificationBridge.Result(false, "${it.javaClass.simpleName}: ${it.message}")
+        }
+        android.util.Log.i("OpenGBoxTrace", "notification bridge: $notificationResult")
+
         return result
     }
 
     fun frameworkHookStatus(): com.tony.opengbox.core.hook.AmHook.Result? = amHookResult
 
     fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult
+
+    fun notificationHookStatus(): com.tony.opengbox.core.runtime.NotificationBridge.Result? = notificationResult
+
+    /**
+     * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。
+     *
+     * 这里只做"能不能接"的判定，不假装能推：缺 HMS Core 或 AGC 配置都会如实说明。
+     */
+    fun pushStatus(): com.tony.opengbox.core.push.HmsAvailability.Status =
+        com.tony.opengbox.core.push.HmsAvailability.check(
+            packageInstalled = { pkg ->
+                runCatching {
+                    appContext.packageManager.getPackageInfo(pkg, 0)
+                    true
+                }.getOrDefault(false)
+            },
+            assetExists = {
+                runCatching {
+                    appContext.assets.open(com.tony.opengbox.core.push.HmsAvailability.AGC_ASSET).close()
+                    true
+                }.getOrDefault(false)
+            },
+        )
 
     /** 容器占用空间（APK + 图标）。 */
     fun usedBytes(): Long = runCatching {

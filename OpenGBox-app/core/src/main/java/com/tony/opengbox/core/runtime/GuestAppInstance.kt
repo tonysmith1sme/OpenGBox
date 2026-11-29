@@ -1,0 +1,216 @@
+package com.tony.opengbox.core.runtime
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.res.AssetManager
+import android.content.res.Resources
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.antidetect.AntiDetectApplier
+import com.tony.opengbox.core.antidetect.AntiDetectStore
+import com.tony.opengbox.core.gmscompat.GuestPackageManager
+import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
+import com.tony.opengbox.core.integrity.TraceSettings
+import com.tony.opengbox.core.integrity.TraceSink
+import com.tony.opengbox.core.model.InstalledApp
+import java.io.File
+
+/**
+ * 一个 guest 应用的**运行期实例**（每个包名一份，Activity 与 Service 共享）。
+ *
+ * 为什么必须共享：同一个应用里的 Activity 与 Service 必须用**同一个 ClassLoader**，
+ * 否则静态字段、单例、`Binder` 回调都会出现"两个世界"（microG 尤其如此：
+ * Activity 里拿到的管理器与 Service 里注册的不是同一份）。
+ *
+ * 这里把原来只给 Activity 用的准备工作（存储隔离、native 库、类加载器、Resources、
+ * PackageManager 应答层、完整性拦截、抓包）收敛成一处。
+ */
+class GuestAppInstance(
+    val app: InstalledApp,
+    val apk: File,
+    val storage: GuestStorage,
+    val nativeLibs: GuestNativeLibs.Result,
+    val loader: ClassLoader,
+    val resources: Resources,
+    val packageManager: PackageManager,
+    val integrity: IntegrityBindInterceptor,
+    val traceSink: TraceSink?,
+    val context: GuestContext,
+    /** guest 的 Application（Activity 与 Service 共享同一份）。 */
+    val application: android.app.Application,
+) {
+    /** 供 `ActivityInfo/ServiceInfo.applicationInfo` 填的公共字段。 */
+    fun fillApplicationInfo(info: ApplicationInfo) {
+        info.sourceDir = apk.absolutePath
+        info.publicSourceDir = apk.absolutePath
+        nativeLibs.libDir?.let { info.nativeLibraryDir = it.absolutePath }
+    }
+}
+
+/** 实例缓存 + 构建入口。 */
+object GuestAppRuntime {
+
+    private val instances = HashMap<String, GuestAppInstance>()
+
+    @Synchronized
+    fun get(app: InstalledApp, hostContext: Context, log: (String) -> Unit = {}): GuestAppInstance {
+        instances[app.packageName]?.let { return it }
+        return build(app, hostContext, log).also { instances[app.packageName] = it }
+    }
+
+    @Synchronized
+    fun peek(packageName: String): GuestAppInstance? = instances[packageName]
+
+    @Synchronized
+    fun evict(packageName: String) {
+        instances.remove(packageName)
+    }
+
+    private fun build(app: InstalledApp, host: Context, log: (String) -> Unit): GuestAppInstance {
+        val engine = ContainerEngine.get(host)
+        val apk = File(app.apkPath)
+        require(apk.isFile) { "APK 不存在：${app.apkPath}" }
+
+        // 1) 存储隔离（native 库、odex 都要落在容器私有目录里）
+        val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+
+        // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
+        val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apk)
+        when {
+            nativeLibs.hasLibs -> log("guest native：${nativeLibs.files.size} 个 .so（${nativeLibs.abi}）")
+            nativeLibs.abi != null -> log("guest native：有 ${nativeLibs.abi} 目录但没解出 .so")
+            else -> log("guest native：该 APK 没有本机可用的 .so")
+        }
+        val loader = GuestLoader.create(
+            apk = apk,
+            optDir = File(storage.base, "odex"),
+            libDir = nativeLibs.libDir,
+            parent = ClassLoader.getSystemClassLoader().parent,
+        )
+
+        // 3) 独立 Resources + 设备环境（Locale）
+        val resources = buildResources(apk, host)
+        val profile = engine.deviceProfile()
+        if (DeviceEnvInjector.applyLocale(resources, profile)) {
+            log("设备环境：Locale=${profile.locale}")
+        }
+
+        // 4) native IO 规则 + 反检测
+        val ioStatus = NativeIo.ensureLoaded()
+        log("native IO 重定向：${ioStatus.name}")
+        if (ioStatus == NativeIo.Status.LOADED) {
+            val applied = NativeIo.applyRules(
+                app = app,
+                guestDataDir = "/data/data/${app.packageName}",
+                guestExternalDir = "/storage/emulated/0/Android/data/${app.packageName}",
+                hostDataDir = storage.base.absolutePath,
+                hostExternalDir = storage.external.absolutePath,
+            )
+            log("IO 规则下发：${if (applied) "成功" else "失败"}")
+        }
+
+        val antiStore = AntiDetectStore(host)
+        val antiConfig = antiStore.get(app.packageName)
+        if (antiConfig.anyEnabled) {
+            val ok = AntiDetectApplier { log(it) }.apply(app.packageName, antiConfig)
+            log("反检测开关：${if (ok) "已下发" else "降级（native 未就绪）"}")
+        }
+
+        val traceSink = if (TraceSettings(host).enabled) {
+            TraceSink(host, app.packageName).also { log("协议抓取已开启：${it.path()}") }
+        } else null
+
+        val integrity = IntegrityBindInterceptor(
+            context = host,
+            manager = engine.integrity,
+            antiDetectStore = antiStore,
+            sink = traceSink,
+        ) { log(it) }
+
+        // 5) Context（含 PackageManager 应答层）
+        val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState())
+        val context = GuestContext(
+            hostContext = host.applicationContext ?: host,
+            guestPackage = app.packageName,
+            guestClassLoader = loader,
+            guestResources = resources,
+            storage = storage,
+            integrityInterceptor = integrity,
+            packageManagerOverride = packageManager,
+            traceSink = traceSink,
+            onLog = log,
+        )
+
+        return GuestAppInstance(
+            app = app,
+            apk = apk,
+            storage = storage,
+            nativeLibs = nativeLibs,
+            loader = loader,
+            resources = resources,
+            packageManager = packageManager,
+            integrity = integrity,
+            traceSink = traceSink,
+            context = context,
+            application = createApplication(apk, host, loader, context, log),
+        )
+    }
+
+    /**
+     * 创建 guest 的 Application（`attachBaseContext` + `onCreate`），失败退化为裸 Application。
+     *
+     * 必须只有一个实例：Activity 与 Service 共享同一个 Application，
+     * 否则应用内的单例会出现"两份"。
+     */
+    private fun createApplication(
+        apk: File,
+        host: Context,
+        loader: ClassLoader,
+        ctx: Context,
+        log: (String) -> Unit,
+    ): android.app.Application {
+        val declared = runCatching {
+            host.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+                ?.applicationInfo?.className
+        }.getOrNull()
+
+        val app = runCatching {
+            if (declared.isNullOrBlank()) return@runCatching null
+            val clazz = loader.loadClass(declared)
+            clazz.getDeclaredConstructor().newInstance() as android.app.Application
+        }.getOrNull()
+
+        val target = app ?: android.app.Application().also {
+            log("guest Application 使用裸实现（${declared ?: "未声明"}）")
+        }
+        attachBaseContext(target, ctx, log)
+        runCatching { target.onCreate() }
+            .onFailure { log("guest Application.onCreate 异常：${it.javaClass.simpleName}: ${it.message}") }
+        return target
+    }
+
+    private fun attachBaseContext(app: android.app.Application, ctx: Context, log: (String) -> Unit) {
+        var type: Class<*>? = app.javaClass
+        var method: java.lang.reflect.Method? = null
+        while (type != null && method == null) {
+            method = runCatching {
+                type!!.getDeclaredMethod("attachBaseContext", Context::class.java)
+            }.getOrNull()
+            type = type.superclass
+        }
+        if (method == null) {
+            log("找不到 attachBaseContext")
+            return
+        }
+        method.isAccessible = true
+        runCatching { method.invoke(app, ctx) }
+            .onFailure { log("attachBaseContext 失败：${it.javaClass.simpleName}") }
+    }
+
+    private fun buildResources(apk: File, host: Context): Resources {
+        val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
+        AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+            .invoke(am, apk.absolutePath)
+        return Resources(am, host.resources.displayMetrics, host.resources.configuration)
+    }
+}

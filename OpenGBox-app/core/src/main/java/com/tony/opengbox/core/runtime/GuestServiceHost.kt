@@ -1,0 +1,244 @@
+package com.tony.opengbox.core.runtime
+
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.model.InstalledApp
+import java.io.File
+
+/**
+ * 容器内的 **Service 宿主**（GBox 的 Service 代理的最小等价物）。
+ *
+ * 为什么需要它：microG、推送、以及大量 SDK 的能力都挂在 Service 上
+ * （`bindService` 拿 Binder 再调用）。容器只支持 Activity 时，guest 的
+ * `bindService(com.google.android.gms)` 会落到系统 → 找不到组件 → 失败。
+ *
+ * 做法与 Activity 一致：不碰系统组件模型，只在容器进程内把 Service 生命周期跑起来：
+ * ```
+ * 取实例（与 Activity 共享 ClassLoader/Application）
+ *   → instantiate → Service.attach(Context, ActivityThread, className, null, application, null)
+ *   → onCreate() → onBind(intent)  → 把 IBinder 交给 guest 的 ServiceConnection
+ * ```
+ * 连接计数归零时 `onUnbind` + `onDestroy`。
+ *
+ * 已知边界：
+ * - 回调在宿主主线程执行（与真实 Android 的 Service 一致）；
+ * - 跨进程 Service（`android:process`）不隔离，仍在本进程；
+ * - `Activity.bindService`（走 AMS）暂未接管，只有 `Context.bindService` 路径生效。
+ */
+class GuestServiceHost(
+    private val hostContext: Context,
+    private val engine: ContainerEngine,
+    private val log: (String) -> Unit = {},
+) {
+
+    private class Running(
+        val instance: GuestAppInstance,
+        val service: Service,
+        val component: ComponentName,
+        var connections: Int = 0,
+        var binder: IBinder? = null,
+        var started: Boolean = false,
+    )
+
+    private val main = Handler(Looper.getMainLooper())
+    private val running = HashMap<String, Running>()
+    private val connectionOf = HashMap<ServiceConnection, String>()
+    private var nextStartId = 1
+
+    fun isRunning(component: ComponentName): Boolean = running.containsKey(key(component))
+
+    // ---------------------------------------------------------------- bind
+
+    /**
+     * @return true 表示已被容器接管（调用方不必再走系统 bindService）
+     */
+    fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String): Boolean {
+        val resolved = resolve(intent, callerPackage) ?: return false
+        val r = ensureRunning(resolved) ?: return false
+        r.connections++
+        conn?.let { connectionOf[it] = key(r.component) }
+        val binder = r.binder
+        log("service bind: ${r.component.flattenToShortString()} binder=${binder != null}")
+        if (conn != null) {
+            main.post { runCatching { conn.onServiceConnected(r.component, binder) } }
+        }
+        return true
+    }
+
+    fun unbind(conn: ServiceConnection?): Boolean {
+        if (conn == null) return false
+        val k = connectionOf.remove(conn) ?: return false
+        val r = running[k] ?: return false
+        r.connections = (r.connections - 1).coerceAtLeast(0)
+        if (r.connections == 0 && !r.started) {
+            stopInstance(r)
+        }
+        return true
+    }
+
+    // ---------------------------------------------------------------- start/stop
+
+    fun start(intent: Intent, callerPackage: String): ComponentName? {
+        val resolved = resolve(intent, callerPackage) ?: return null
+        val r = ensureRunning(resolved) ?: return null
+        r.started = true
+        val startId = nextStartId++
+        runCatching {
+            r.service.onStartCommand(intent, 0, startId)
+        }.onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        log("service start: ${r.component.flattenToShortString()} startId=$startId")
+        return r.component
+    }
+
+    fun stop(intent: Intent): Boolean {
+        val resolved = resolve(intent, null) ?: return false
+        val r = running[key(resolved)] ?: return false
+        r.started = false
+        if (r.connections == 0) stopInstance(r)
+        return true
+    }
+
+    fun destroyAll() {
+        running.values.toList().forEach { stopInstance(it) }
+        connectionOf.clear()
+    }
+
+    // ---------------------------------------------------------------- 内部
+
+    private fun key(cn: ComponentName): String = "${cn.packageName}/${cn.className}"
+
+    private fun stopInstance(r: Running) {
+        running.remove(key(r.component))
+        runCatching { r.service.onUnbind(Intent()) }
+        runCatching {
+            r.service.onDestroy()
+        }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        log("service 停止：${r.component.flattenToShortString()}")
+    }
+
+    private fun ensureRunning(component: ComponentName): Running? {
+        running[key(component)]?.let { return it }
+        val app = engine.registry.find(component.packageName) ?: run {
+            log("service 目标不在容器库：${component.packageName}")
+            return null
+        }
+        return runCatching {
+            val instance = GuestAppRuntime.get(app, hostContext, log)
+            val clazz = instance.loader.loadClass(component.className)
+            val service = clazz.getDeclaredConstructor().newInstance() as Service
+            val info = findServiceInfo(app, component.className) ?: ServiceInfo().apply {
+                packageName = app.packageName
+                name = component.className
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = app.packageName
+                    instance.fillApplicationInfo(this)
+                }
+            }
+            info.packageName = app.packageName
+            info.name = component.className
+            info.applicationInfo?.let { instance.fillApplicationInfo(it) }
+
+            attach(service, instance, info)
+            service.onCreate()
+            val binder = runCatching { service.onBind(Intent()) }.getOrNull()
+            Running(instance, service, component, binder = binder).also { r ->
+                running[key(component)] = r
+                log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
+            }
+        }.getOrElse { t ->
+            log("service 创建失败 ${component.flattenToShortString()}：${t.javaClass.simpleName}: ${t.message}")
+            null
+        }
+    }
+
+    /**
+     * 解析目标组件。
+     *
+     * 显式组件最可靠；只有 action 时退化为**启发式匹配**：
+     * 用 action 的末段去比 Service 类名（`…droidguard.service.START` → `…DroidGuardService`），
+     * 匹配不到且 APK 里只有一个 Service 才用它。
+     *
+     * TODO：安装期把「action → service」索引写进登记表（GBox 是在安装期预注册组件的），
+     * 这样就能彻底摆脱启发式。
+     */
+    private fun resolve(intent: Intent, callerPackage: String?): ComponentName? {
+        intent.component?.let { cn ->
+            if (engine.registry.find(cn.packageName) != null) return cn
+        }
+        val pkg = intent.`package` ?: callerPackage ?: return null
+        val app = engine.registry.find(pkg) ?: return null
+        val services = archiveServices(app) ?: return null
+        if (services.isEmpty()) return null
+
+        val action = intent.action
+        if (action.isNullOrBlank()) return null
+
+        val wanted = action.substringAfterLast('.').lowercase()
+            .removeSuffix("start").removeSuffix("bind")
+        val matched = services.firstOrNull { info ->
+            val simple = (info.name ?: "").substringAfterLast('.').lowercase()
+            wanted.isNotEmpty() && simple.contains(wanted)
+        } ?: services.singleOrNull()?.takeIf {
+            log("service 按 action 无法匹配，APK 只有 1 个 Service，直接使用：$it.name")
+            wanted.isNotEmpty()
+        }
+
+        return matched?.name?.let { ComponentName(app.packageName, it) }
+    }
+
+    private fun archiveServices(app: InstalledApp): List<ServiceInfo>? = runCatching {
+        hostContext.packageManager
+            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES)
+            ?.services?.toList()
+    }.getOrNull()
+
+    private fun findServiceInfo(app: InstalledApp, className: String): ServiceInfo? = runCatching {
+        val pi = hostContext.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES)
+            ?: return null
+        pi.applicationInfo?.apply {
+            sourceDir = app.apkPath
+            publicSourceDir = app.apkPath
+        }
+        pi.services?.firstOrNull { it.name == className }
+    }.getOrNull()
+
+    /** 反射调用 `Service.attach(Context, ActivityThread, String, IBinder, Application, Object)`。 */
+    private fun attach(service: Service, instance: GuestAppInstance, info: ServiceInfo) {
+        val method = Service::class.java.declaredMethods
+            .filter { it.name == "attach" && it.parameterTypes.firstOrNull() == Context::class.java }
+            .maxByOrNull { it.parameterTypes.size }
+            ?: error("找不到 Service.attach")
+
+        val thread = ActivityThreadCompat.current()
+        val args = method.parameterTypes.map { type ->
+            when {
+                type == Context::class.java -> instance.context
+                type.name.endsWith("ActivityThread") -> thread
+                type == String::class.java -> info.name
+                type == IBinder::class.java -> null
+                type == android.app.Application::class.java -> instance.application
+                else -> null
+            }
+        }.toTypedArray()
+
+        method.isAccessible = true
+        try {
+            method.invoke(service, *args)
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            throw (e.targetException ?: e)
+        }
+    }
+
+    @Suppress("unused")
+    private fun apkOf(app: InstalledApp): File = File(app.apkPath)
+}

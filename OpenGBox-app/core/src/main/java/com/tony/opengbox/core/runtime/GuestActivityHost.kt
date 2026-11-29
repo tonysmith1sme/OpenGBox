@@ -71,111 +71,30 @@ class GuestActivityHost(private val host: Activity) {
         return runCatching {
             val engine = com.tony.opengbox.core.ContainerEngine.get(host)
 
-            // 1) 存储隔离（native 库、odex 都要落在容器私有目录里）
-            val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+            // 1) 应用级实例（存储/native 库/ClassLoader/Resources/Application，Activity 与 Service 共享）
+            val instance = GuestAppRuntime.get(app, host) { logLine(it) }
+            logLine("ClassLoader: ${instance.loader.javaClass.simpleName}")
+            guestContext = instance.context
+            // Service 宿主：让 guest 的 Context.bindService 能打到容器内的 microG 等服务
+            instance.context.serviceHost = engine.services
 
-            // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
-            val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apk)
-            when {
-                nativeLibs.hasLibs -> logLine("guest native：${nativeLibs.files.size} 个 .so（${nativeLibs.abi}）")
-                nativeLibs.abi != null -> logLine("guest native：有 ${nativeLibs.abi} 目录但没解出 .so")
-                else -> logLine("guest native：该 APK 没有本机可用的 .so")
-            }
-            val loader = GuestLoader.create(
-                apk = apk,
-                optDir = File(storage.base, "odex"),
-                libDir = nativeLibs.libDir,
-                parent = ClassLoader.getSystemClassLoader().parent,
-            )
-            logLine("ClassLoader: ${loader.javaClass.simpleName}")
-
-            val clazz = loader.loadClass(cn.className)
+            val clazz = instance.loader.loadClass(cn.className)
             logLine("已加载 ${cn.className}")
 
-            // 3) 独立 Resources + 设备环境（Locale）
-            val resources = buildResources(apk)
-            val profile = engine.deviceProfile()
-            if (DeviceEnvInjector.applyLocale(resources, profile)) {
-                logLine("设备环境：Locale=${profile.locale}")
-            }
-
-            // 4) 反检测 + 完整性拦截
-            val ioStatus = NativeIo.ensureLoaded()
-            logLine("native IO 重定向：${ioStatus.name}")
-            if (ioStatus == NativeIo.Status.LOADED) {
-                val applied = NativeIo.applyRules(
-                    app = app,
-                    guestDataDir = "/data/data/${app.packageName}",
-                    guestExternalDir = "/storage/emulated/0/Android/data/${app.packageName}",
-                    hostDataDir = storage.base.absolutePath,
-                    hostExternalDir = storage.external.absolutePath,
-                )
-                logLine("IO 规则下发：${if (applied) "成功" else "失败"}")
-            }
-
-            // 反检测（照搬 GBox：按包点名 + 隐藏 Hook/伪装 /proc/self）
-            val antiStore = com.tony.opengbox.core.antidetect.AntiDetectStore(host)
-            val antiConfig = antiStore.get(app.packageName)
-            if (antiConfig.anyEnabled) {
-                val ok = com.tony.opengbox.core.antidetect.AntiDetectApplier { logLine(it) }
-                    .apply(app.packageName, antiConfig)
-                logLine("反检测开关：${if (ok) "已下发" else "降级（native 未就绪）"}")
-            }
-
-            val traceSink = if (com.tony.opengbox.core.integrity.TraceSettings(host).enabled) {
-                com.tony.opengbox.core.integrity.TraceSink(host, app.packageName).also {
-                    logLine("协议抓取已开启：${it.path()}")
-                }
-            } else null
-
-            val integrityInterceptor = com.tony.opengbox.core.integrity.IntegrityBindInterceptor(
-                context = host,
-                manager = engine.integrity,
-                antiDetectStore = antiStore,
-                sink = traceSink,
-            ) { logLine(it) }
-            logLine("完整性策略：${engine.integrity.settings.strategy.id}")
-            android.util.Log.i("OpenGBoxTrace", "container start: strategy=${engine.integrity.settings.strategy.id}")
-
-            // 4) Context（含 M5 的 PackageManager 应答层）
-            val packageManager = com.tony.opengbox.core.gmscompat.GuestPackageManager(
-                host.packageManager,
-                engine.gmsPackageState(),
-            )
-            logLine("PackageManager 应答层：GMS=${engine.gmsPackageState().gmsInstalled}")
-
-            val ctx = GuestContext(
-                hostContext = host,
-                guestPackage = app.packageName,
-                guestClassLoader = loader,
-                guestResources = resources,
-                storage = storage,
-                integrityInterceptor = integrityInterceptor,
-                packageManagerOverride = packageManager,
-                traceSink = traceSink,
-                onLog = { logLine(it) },
-            )
-            guestContext = ctx
-
-            // 5) 实例化 + attach
+            // 2) 实例化 + attach
             val activity = clazz.getDeclaredConstructor().newInstance() as Activity
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
                 name = cn.className
             }
-            info.applicationInfo?.apply {
-                sourceDir = apk.absolutePath
-                publicSourceDir = apk.absolutePath
-                // guest 用 ApplicationInfo.nativeLibraryDir 自行加载 .so 时也能找到
-                nativeLibs?.libDir?.let { nativeLibraryDir = it.absolutePath }
-            }
+            info.applicationInfo?.apply { instance.fillApplicationInfo(this) }
             info.packageName = app.packageName
 
             val intent = buildGuestIntent(cn, originalIntentUri)
-            guestApplication = createGuestApplication(loader, info, ctx)?.also {
+            guestApplication = instance.application.also {
                 logLine("guest Application: ${it.javaClass.name}")
             }
-            attach(activity, ctx, info, intent)
+            attach(activity, instance.context, info, intent)
             steps += "attach: ${activity.javaClass.simpleName}"
 
             if (info.theme != 0) {

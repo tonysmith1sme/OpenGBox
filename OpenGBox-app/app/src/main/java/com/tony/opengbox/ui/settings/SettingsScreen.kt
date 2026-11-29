@@ -15,8 +15,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Security
@@ -78,6 +80,8 @@ fun SettingsScreen(
     var rewriteIdentity by remember { mutableStateOf(engine.integrity.settings.rewriteIdentity) }
     var hookStatus by remember { mutableStateOf(engine.frameworkHookStatus()) }
     var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
+    var notificationHook by remember { mutableStateOf(engine.notificationHookStatus()) }
+    val pushStatus = remember { engine.pushStatus() }
     val requestAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -246,6 +250,25 @@ fun SettingsScreen(
                         },
                     )
                 },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
+                headlineContent = { Text("通知转发") },
+                supportingContent = {
+                    Text(
+                        when (val n = notificationHook) {
+                            null -> "随框架 Hook 一起安装（容器内应用的通知会转发到宿主通知栏）"
+                            else -> if (n.installed) n.note else "未接管：${n.note}"
+                        },
+                    )
+                },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.CloudQueue, contentDescription = null) },
+                headlineContent = { Text("推送通道（华为）") },
+                supportingContent = { Text(pushStatus.note) },
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

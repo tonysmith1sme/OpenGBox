@@ -45,6 +45,9 @@ class GuestContext(
         LayoutInflater.from(baseContext).cloneInContext(this)
     }
 
+    /** 容器内的 Service 宿主（由 [GuestActivityHost] 在启动时挂上）。 */
+    var serviceHost: GuestServiceHost? = null
+
     override fun getPackageName(): String = guestPackage
 
     override fun getOpPackageName(): String = guestPackage
@@ -77,6 +80,8 @@ class GuestContext(
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        // 目标在容器内（microG/推送等）→ 由容器自己的 Service 宿主接管
+        if (serviceHost?.bind(service, conn, guestPackage) == true) return true
         return super.bindService(service, trace(conn, service), flags)
     }
 
@@ -88,7 +93,23 @@ class GuestContext(
         conn: ServiceConnection,
     ): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        if (serviceHost?.bind(service, conn, guestPackage) == true) return true
         return super.bindService(service, flags, executor, trace(conn, service))
+    }
+
+    // ---- M3.6：容器内 Service 启动/停止 ----
+
+    override fun startService(service: Intent): ComponentName? {
+        serviceHost?.start(service, guestPackage)?.let {
+            onLog("startService → 容器内：${it.flattenToShortString()}")
+            return it
+        }
+        return super.startService(service)
+    }
+
+    override fun stopService(service: Intent): Boolean {
+        if (serviceHost?.stop(service) == true) return true
+        return super.stopService(service)
     }
 
     private fun trace(conn: ServiceConnection, intent: Intent): ServiceConnection {
@@ -100,6 +121,7 @@ class GuestContext(
 
     override fun unbindService(conn: ServiceConnection) {
         integrityInterceptor?.unbind(conn)
+        if (serviceHost?.unbind(conn) == true) return
         runCatching { super.unbindService(conn) }
     }
 
