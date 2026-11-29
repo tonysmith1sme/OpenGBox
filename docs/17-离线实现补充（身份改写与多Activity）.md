@@ -19,10 +19,10 @@
 | C6 | 多 Activity：容器页栈、原始 Intent 还原、返回键交给 guest | ✅ | 5 个单测 + 编译期集成 |
 | C7 | 双 ABI（arm64-v8a + armeabi-v7a） | ✅ | CMake 两种架构编译通过 |
 | C8 | 发布包瘦身（R8 + 资源压缩 + 符号剥离） | ✅ | 24.88 MB → **2.15 MB** |
-| C9 | microG 资产选择与版本比较 | ✅ | 7 个单测 |
+| C9 | microG 资产选择与版本比较 | ✅ | 6 个单测 |
 | C10 | 账号服务注入（guest 的 `AccountManager` 能看到账号） | ✅ | 6 个单测 |
 
-单测总数：**57**（此前 18），全部 JVM 可跑，`./gradlew :core:testDebugUnitTest`。
+单测总数：**56**（此前 18），全部 JVM 可跑，`./gradlew :core:testDebugUnitTest`。
 
 ---
 
@@ -212,18 +212,18 @@ debug 包**故意不混淆**：真机排查依赖类名与行号；release 的 R
 
 ---
 
-## 8 单测分布（57 个）
+## 8 单测分布（56 个）
 
 | 文件 | 数量 | 覆盖 |
 |---|---|---|
 | `FormattersTest` | 4 | 体积/时间格式化 |
-| `IntegrityTest` | 7 | 策略与扫描结论 |
-| `GuestRuntimeTest` | 4 | 存储映射与路径 |
-| `GmsResolverTest` | 3 | GMS 应答层包状态 |
+| `IntegrityTest` | 4 | 策略与扫描结论 |
+| `GuestRuntimeTest` | 6 | 存储映射与路径 |
+| `GmsResolverTest` | 4 | GMS 应答层包状态 |
 | `AidlParcelTest` | 9 | binder 定位、误判防护、改写与编码自洽 |
 | `IntegrityClosureTest` | 12 | 身份改写规则、binder 槽位保护、回包形状、broker 布局与路由 |
 | `GuestIntentRouterTest` | 5 | 多 Activity 路由决策 |
-| `AssetSelectorTest` | 7 | microG 资产打分与版本比较 |
+| `AssetSelectorTest` | 6 | microG 资产打分与版本比较 |
 | `AccountQueryTest` | 6 | 账号查询参数下标（错了就"注入成功但看不到账号"） |
 
 设计原则：**凡是能变成纯函数的都抽成纯函数**（`AidlParcel` / `ParcelRewriter` /

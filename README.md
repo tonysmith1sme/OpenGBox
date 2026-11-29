@@ -38,7 +38,7 @@ cd OpenGBox-app
 | M4 | microG 组件：官方 Release 打分选包/校验/装进容器；账号桥（列表 + 取 token）+ **guest 可见的账号服务注入** | ✅ 代码完成，待真机验证 |
 | M5 | GMS 应答：PackageManager 应答层 + **GMS broker 网关**（`IGmsServiceBroker.getService`） | ✅ 代码完成，待真机验证 |
 
-产物与质量：`app-debug.apk` 24.9 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.15 MB**（R8 + 符号剥离）；**57 个单测**全绿。
+产物与质量：`app-debug.apk` 24.8 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.16 MB**（R8 + 符号剥离）；**56 个单测**全绿。
 
 **M1 已实现的功能**
 
