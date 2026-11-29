@@ -1,0 +1,125 @@
+package com.tony.opengbox.ui
+
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.storage.AppSettings
+import com.tony.opengbox.ui.about.AboutScreen
+import com.tony.opengbox.ui.detail.AppDetailSheet
+import com.tony.opengbox.ui.home.HomeScreen
+import com.tony.opengbox.ui.home.HomeViewModel
+import com.tony.opengbox.ui.home.MessageEffect
+import com.tony.opengbox.ui.settings.SettingsScreen
+
+/** 应用骨架：底部导航（首页 / 设置）+ 详情弹层 + 关于页。 */
+@Composable
+fun OpenGBoxApp(
+    themeMode: AppSettings.ThemeMode,
+    appVersion: String,
+    onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
+) {
+    val vm: HomeViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var detail by remember { mutableStateOf<InstalledApp?>(null) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+
+    val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            vm.install(uri)
+        }
+    }
+
+    MessageEffect(state.message, snackbar, vm::consumeMessage)
+
+    if (showAbout) {
+        AboutScreen(version = appVersion, onBack = { showAbout = false })
+        return
+    }
+
+    val bottomBar: @Composable () -> Unit = {
+        NavigationBar {
+            NavigationBarItem(
+                selected = tab == 0,
+                onClick = { tab = 0 },
+                icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                label = { Text("首页") },
+            )
+            NavigationBarItem(
+                selected = tab == 1,
+                onClick = { tab = 1 },
+                icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                label = { Text("设置") },
+            )
+        }
+    }
+
+    when (tab) {
+        0 -> HomeScreen(
+            state = state,
+            snackbarHostState = snackbar,
+            onQueryChange = vm::onQueryChange,
+            onAddClick = { pickApk.launch(arrayOf(APK_MIME)) },
+            onAppClick = { detail = it },
+            bottomBar = bottomBar,
+        )
+
+        else -> SettingsScreen(
+            themeMode = themeMode,
+            gmsStatus = state.gms,
+            usedBytes = state.usedBytes,
+            appVersion = appVersion,
+            onThemeModeChange = onThemeModeChange,
+            onAboutClick = { showAbout = true },
+            bottomBar = bottomBar,
+        )
+    }
+
+    detail?.let { app ->
+        AppDetailSheet(
+            app = app,
+            onDismiss = { detail = null },
+            onLaunch = {
+                vm.launch(app)
+                detail = null
+            },
+            onUninstall = {
+                vm.uninstall(app) { detail = null }
+            },
+        )
+    }
+}
+
+private const val APK_MIME = "application/vnd.android.package-archive"
