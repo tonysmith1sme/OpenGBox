@@ -22,6 +22,7 @@
 - 第十三部分 M3 native IO 重定向设计
 - 第十四部分 反检测与 Integrity 照搬实现
 - 第十五部分 M4/M5 实现说明
+- 第十六部分 真机协议抓取结果
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -3382,6 +3383,125 @@ GuestContext.getPackageManager()
 | T5.2 | `IActivityManager/IPackageManager` 代理：覆盖 `startActivity`、`getCallingPackage` 等 | 同上 |
 | T5.3 | `PackageInfo.signatures` 定向替换（按调用栈白名单） | T5.2 |
 | T5.4 | 真机验证：装 microG → 启动依赖 GMS 的应用 → 观察 `GoogleApiAvailability` 结果 | 设备 |
+
+---
+
+
+# 第十六部分 真机协议抓取结果
+
+> 设备：HUAWEI NOP-AN00（Android 12 / SDK 31 / arm64-v8a），已装官方 GMS `26.29.32 (262932029)`。
+> 工具：`ProbeActivity`（app 内）+ `TracingConnection`（core，日志 tag `OpenGBoxTrace`）。
+> 结论：**GMS 的所有业务服务都走同一个 Broker**，这修正了我们此前"每个校验业务各有独立 AIDL"的假设。
+
+---
+
+### 1. 实测数据（原始日志）
+
+```
+bind com.google.android.play.core.integrity.service.START      → false
+bind com.google.android.play.core.expressintegrityservice.START → false
+bind com.google.android.gms.safetynet.service.START             → true
+bind com.google.android.gms.droidguard.service.START            → true
+bind com.google.android.gms.auth.api.signin.service.START       → true
+bind com.google.android.gms.common.service.START                → true
+
+≡ connected droidguard.service.START
+    component=com.google.android.gms/.droidguard.DroidGuardService
+    desc=com.google.android.gms.common.internal.IGmsServiceBroker
+
+≡ connected safetynet.service.START
+    component=com.google.android.gms/.chimera.GmsBoundBrokerService
+    desc=com.google.android.gms.common.internal.IGmsServiceBroker
+
+≡ connected auth.api.signin.service.START
+    component=com.google.android.gms/.chimera.GmsApiService
+    desc=com.google.android.gms.common.internal.IGmsServiceBroker
+
+≡ connected common.service.START
+    component=com.google.android.gms/.chimera.GmsApiService
+    desc=com.google.android.gms.common.internal.IGmsServiceBroker
+```
+
+### 2. 结论
+
+| 问题 | 答案 |
+|---|---|
+| Play Integrity 绑定哪个 action？ | 官方 GMS **不**提供 `...integrity.service.START`；Play Core 的 Integrity 客户端走的是 `com.google.android.gms.common.service.START`（即 Broker） |
+| 各服务的 Binder 描述符？ | 统一 `com.google.android.gms.common.internal.IGmsServiceBroker` |
+| 业务服务（DroidGuard/SafetyNet/Auth）怎么拿到？ | 通过 Broker 的 `getService(callback, accountId, packageName, …)` 换取真正的业务 Binder |
+| 组件名 | droidguard → `.droidguard.DroidGuardService`；safetynet → `.chimera.GmsBoundBrokerService`；auth/common → `.chimera.GmsApiService` |
+
+**对实现的影响**：要拦截 Integrity / SafetyNet / DroidGuard，必须实现 `IGmsServiceBroker` 代理
+（`getService` 里按服务名返回我们的桩 Binder），而不是像之前那样按 action 拦 `bindService`。
+GBox 的 `com.vlite.sdk.gms.proxy`（11 个类、包装 `IGmsServiceBroker`）正是这个原因。
+
+---
+
+### 3. 已落地的工具
+
+| 工具 | 位置 | 用途 |
+|---|---|---|
+| `TraceSink` | `core/integrity/BinderTrace.kt` | logcat `OpenGBoxTrace` + `files/trace/<pkg>-<ts>.log` |
+| `TracingBinder` | 同上 | 实现 `IBinder`（`Binder.transact` 是 final），记录 code/size/hex 前后快照 |
+| `TracingConnection` | 同上 | 把 GMS 返回的 Binder 换成 TracingBinder |
+| `TraceSettings` | 同上 | 设置页开关（默认关） |
+| `ProbeActivity` | `app/ProbeActivity.kt` | 直连官方 GMS，打印组件与描述符 |
+| `GuestContext` 接入 | `runtime/GuestContext.kt` | 容器内 guest 的 `bindService` 在开关打开时自动包 tracer |
+
+---
+
+### 4. 抓包方法（可复现）
+
+```bash
+adb install -r -t app-debug.apk
+adb logcat -c
+adb shell am start -n com.tony.opengbox/.ProbeActivity   # 只探测描述符
+adb logcat -d -s OpenGBoxTrace
+
+## 抓 guest 真实请求：设置页打开"协议抓取" → 从本机导入一个用 Play Integrity 的应用 → 打开
+adb logcat -d -s OpenGBoxTrace | grep -E 'code=|desc='
+```
+
+---
+
+### 6. 真机容器运行验证（同一台设备）
+
+除了协议探测，本次也在真机上把**容器运行时**跑了一轮（guest = `com.openai.chatgpt`，87 MB）：
+
+| 步骤 | 结果 |
+|---|---|
+| native IO 重定向 | ✅ `LOADED`，规则下发成功（`libopengbox-io.so` 在 API 31 arm64 上正常安装 Hook） |
+| 反检测开关 | ✅ 已下发（`setHookProcMaps`） |
+| Locale 注入 | ✅ `zh-CN` |
+| 类加载 | ✅ `PathClassLoader` 载入 `com.openai.chatgpt.MainActivity` |
+| guest Application | ✅ 实际执行了 guest 的 `MainApplication.onCreate` |
+| Activity attach | ✅（targetSdk 28 后 `Activity.attach` 可反射） |
+| 完整启动 | ❌ guest 自己抛 `SecurityException: getHistoricalProcessExitReasons requires DUMP` —— 说明**需要 PMS/AM 应答或权限伪造**才能继续 |
+
+**两个关键经验（已写进代码注释）**：
+
+1. **ClassLoader 的 parent 不能是宿主 ClassLoader**：否则 guest 自带的 androidx 会和宿主的同名类混用，直接 `VerifyError`。改为 `ClassLoader.getSystemClassLoader().parent`（boot）后正常。
+2. **`Activity.attach` 在 targetSdk ≥ 29 时被 hidden-API 屏蔽**：把宿主 `targetSdk` 降到 **28**（GBox 也是 28）后恢复可反射。这是容器类应用必须接受的取舍。
+
+### 7. 抓包下一步（guest 侧真实请求）
+
+本轮探针只拿到了 `bindService` 与描述符；要抓到 **`IGmsServiceBroker.getService` 的 parcel 结构**，需要一个"一定会发完整性请求"的 guest：
+
+1. 新建 `probe-guest` 模块（依赖 `com.google.android.play:integrity`），只做一件事：调 `requestIntegrityToken`；
+2. 装到宿主 → 用我们的「从本机添加」导入容器 → `adb shell am start` 直接拉 `ProxyActivity`（绕开"优先宿主入口"）；
+3. 抓取开关打开（debug 默认开）→ `adb logcat -s OpenGBoxTrace` 即可看到 `getService` 的 code 与 parcel 预览；
+4. 拿到结构后把 `IntegrityStubBinder` 升级成 `IGmsServiceBroker` 桩（按服务名返回我们的 Integrity/DroidGuard 桩）。
+
+1. **`IGmsServiceBroker` 代理**（替代按 action 拦截）：
+   ```
+   guest 绑定 common.service.START
+     → 我们返回 TradingBinder/StubBroker（实现 IGmsServiceBroker）
+     → getService(callback, accountId, pkg, params) 解析出请求的服务名
+        ├─ integrity / droidguard → 返回我们的桩（空快照或远程代签结果）
+        └─ 其它 → 转发给真实 Broker，取回真实 Binder
+   ```
+2. 需要 `getService` 的 **parcel 结构**：参数顺序、服务名字段位置（可用本次 tracer 抓真实调用反推）。
+3. 抓到后把 `IntegrityStubBinder` 从 "action 级" 升级为 "服务级"，同时保留 action 级兜底。
 
 ---
 
