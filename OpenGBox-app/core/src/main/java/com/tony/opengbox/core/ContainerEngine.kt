@@ -74,6 +74,36 @@ class ContainerEngine private constructor(context: Context) {
 
     fun gmsStatus(): GmsStatus = gms.detect()
 
+    // ---------------------------------------------------------------- 框架 Hook
+
+    @Volatile
+    private var amHookResult: com.tony.opengbox.core.hook.AmHook.Result? = null
+
+    /**
+     * 安装 AM/ATMS 代理（幂等）。
+     *
+     * 这是 guest `Activity.startActivity()` 能被接管的**唯一**挂点：那条路径走
+     * `Instrumentation.execStartActivity`（隐藏 API，不可覆写），最终落到 AM 服务。
+     */
+    @Synchronized
+    fun installFrameworkHooks(): com.tony.opengbox.core.hook.AmHook.Result {
+        amHookResult?.let { return it }
+        val hook = com.tony.opengbox.core.hook.AmHook(
+            hostPackage = appContext.packageName,
+            containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
+            log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
+        )
+        val result = hook.install()
+        android.util.Log.i(
+            "OpenGBoxTrace",
+            "framework hook installed=${result.installed} target=${result.target} note=${result.note}",
+        )
+        amHookResult = result
+        return result
+    }
+
+    fun frameworkHookStatus(): com.tony.opengbox.core.hook.AmHook.Result? = amHookResult
+
     /** 容器占用空间（APK + 图标）。 */
     fun usedBytes(): Long = runCatching {
         paths.appsDir(settings.currentUserId).walkTopDown()

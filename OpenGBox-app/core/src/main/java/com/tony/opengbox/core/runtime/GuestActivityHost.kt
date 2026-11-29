@@ -52,12 +52,18 @@ class GuestActivityHost(private val host: Activity) {
         synchronized(steps) { steps += message }
     }
 
-    fun start(app: InstalledApp, container: ViewGroup): Outcome {
+    fun start(
+        app: InstalledApp,
+        container: ViewGroup,
+        componentOverride: String? = null,
+        originalIntentUri: String? = null,
+    ): Outcome {
         steps.clear()
         val apk = File(app.apkPath)
         if (!apk.isFile) return fail("APK 不存在：${app.apkPath}")
 
-        val component = app.launchComponent
+        val component = componentOverride?.takeIf { it.isNotBlank() }
+            ?: app.launchComponent
             ?: return fail("该 APK 没有可启动的 Activity")
         val cn = ComponentName.unflattenFromString(component)
             ?: return fail("组件名无法解析：$component")
@@ -150,7 +156,7 @@ class GuestActivityHost(private val host: Activity) {
             }
             info.packageName = app.packageName
 
-            val intent = Intent().setComponent(cn)
+            val intent = buildGuestIntent(cn, originalIntentUri)
             guestApplication = createGuestApplication(loader, info, ctx)?.also {
                 logLine("guest Application: ${it.javaClass.name}")
             }
@@ -202,6 +208,19 @@ class GuestActivityHost(private val host: Activity) {
     }
 
     fun isFinishing(): Boolean = guest?.isFinishing == true
+
+    /**
+     * 把返回键交给 guest 自己处理。
+     * @return true 表示 guest 消费了（页面保留）；false 表示可以关掉本代理页
+     */
+    fun back(): Boolean {
+        val g = guest ?: return false
+        val before = g.isFinishing
+        runCatching {
+            findLifecycleMethod(g.javaClass, "onBackPressed", emptyArray())?.invoke(g)
+        }.onFailure { logLine("guest onBackPressed 异常：${it.javaClass.simpleName}") }
+        return !before && !g.isFinishing
+    }
 
     // ---- 内部实现 ----
 
@@ -260,6 +279,24 @@ class GuestActivityHost(private val host: Activity) {
 
     private inline fun guard(block: () -> Unit) {
         runCatching(block)
+    }
+
+    /**
+     * guest 页面的启动 Intent。
+     *
+     * 优先用 AM 代理转过来的原始 Intent（`Intent.parseUri` 还原），这样 guest 页面
+     * 拿到的 action/data/extras 与它自己 `startActivity` 时一致；解析失败再退回"只有组件"。
+     */
+    private fun buildGuestIntent(cn: ComponentName, originalUri: String?): Intent {
+        if (!originalUri.isNullOrBlank()) {
+            val restored = runCatching { Intent.parseUri(originalUri, Intent.URI_INTENT_SCHEME) }.getOrNull()
+            if (restored != null) {
+                steps += "原始 Intent 已还原：${restored.action ?: restored.component?.flattenToShortString()}"
+                return restored.setComponent(cn)
+            }
+            steps += "原始 Intent 还原失败，退回仅组件启动"
+        }
+        return Intent().setComponent(cn)
     }
 
     private fun buildResources(apk: File): Resources {

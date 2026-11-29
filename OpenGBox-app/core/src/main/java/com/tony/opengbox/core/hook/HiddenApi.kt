@@ -1,0 +1,196 @@
+package com.tony.opengbox.core.hook
+
+import java.lang.reflect.Field
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
+
+/**
+ * hidden API 访问层。
+ *
+ * 容器要在**自己的进程里**接管框架服务（`IActivityTaskManager` / `IPackageManager` 的缓存实例），
+ * 必然要碰 `@hide` 的类与字段。Android 9 起对反射访问做分级拦截，而 `Field.set` / `Method.invoke`
+ * 都会被拦。这里的手段：
+ *
+ * 1. 先尝试 `VMRuntime.setHiddenApiExemptions`（老版本/部分 ROM 仍然有效）；
+ * 2. 字段读写一律走 `sun.misc.Unsafe`（`Unsafe` 本身在公开 API 里，
+ *    且 `putObject(base, offset, v)` 不经过反射访问检查，因此不受 hidden API 策略影响）；
+ * 3. `Method.invoke` 被拦时把异常如实抛出，由调用方降级——**不静默假装成功**。
+ */
+object HiddenApi {
+
+    data class Status(
+        val unsafeReady: Boolean,
+        val exemptionsApplied: Boolean,
+        val note: String,
+    ) {
+        val usable: Boolean get() = unsafeReady
+    }
+
+    private val unsafeClass: Class<*>? = runCatching { Class.forName("sun.misc.Unsafe") }.getOrNull()
+    private val unsafe: Any? = runCatching {
+        val f = unsafeClass!!.getDeclaredField("theUnsafe")
+        f.isAccessible = true
+        f.get(null)
+    }.getOrNull()
+
+    private val staticFieldBase: Method? = runCatching {
+        unsafeClass!!.getMethod("staticFieldBase", Field::class.java)
+    }.getOrNull()
+
+    private val staticFieldOffset: Method? = runCatching {
+        unsafeClass!!.getMethod("staticFieldOffset", Field::class.java)
+    }.getOrNull()
+
+    private val objectFieldOffset: Method? = runCatching {
+        unsafeClass!!.getMethod("objectFieldOffset", Field::class.java)
+    }.getOrNull()
+
+    private val putObject: Method? = runCatching {
+        unsafeClass!!.getMethod(
+            "putObject",
+            Any::class.java,
+            java.lang.Long.TYPE,
+            Any::class.java,
+        )
+    }.getOrNull()
+
+    private val getObject: Method? = runCatching {
+        unsafeClass!!.getMethod("getObject", Any::class.java, java.lang.Long.TYPE)
+    }.getOrNull()
+
+    /** 只执行一次，结果缓存。 */
+    val status: Status by lazy { install() }
+
+    private fun install(): Status {
+        if (unsafe == null || staticFieldBase == null || staticFieldOffset == null) {
+            return Status(false, false, "Unsafe 不可用")
+        }
+        val exemptions = runCatching { setHiddenApiExemptions() }.getOrDefault(false)
+        return Status(
+            unsafeReady = true,
+            exemptionsApplied = exemptions,
+            note = if (exemptions) "hidden API 已豁免" else "hidden API 豁免失败（改用 Unsafe 直读字段）",
+        )
+    }
+
+    /**
+     * `VMRuntime.setHiddenApiExemptions(new String[]{"Landroid/", "Lcom/android/"})`
+     * 多层兜底：先拿 runtime 实例（Unsafe 读静态字段），再反射调用。
+     */
+    private fun setHiddenApiExemptions(): Boolean {
+        val runtimeClass = Class.forName("dalvik.system.VMRuntime")
+        val runtime = getStaticObject(runtimeClass, "theRuntime")
+            ?: runtimeClass.getDeclaredMethod("getRuntime").apply { isAccessible = true }.invoke(null)
+            ?: return false
+        val method = runtimeClass.getDeclaredMethod("setHiddenApiExemptions", Array<String>::class.java)
+        method.isAccessible = true
+        method.invoke(runtime, arrayOf("Landroid/", "Lcom/android/", "Ldalvik/"))
+        return true
+    }
+
+    fun getStaticObject(clazz: Class<*>, name: String): Any? {
+        val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return null
+        return runCatching {
+            val base = staticFieldBase!!.invoke(unsafe, field)
+            val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
+            getObject!!.invoke(unsafe, base, offset)
+        }.getOrNull()
+    }
+
+    fun setStaticObject(clazz: Class<*>, name: String, value: Any?): Boolean {
+        val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return false
+        return runCatching {
+            val base = staticFieldBase!!.invoke(unsafe, field)
+            val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
+            putObject!!.invoke(unsafe, base, offset, value)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun getInstanceObject(target: Any, name: String): Any? {
+        val field = runCatching { target.javaClass.getDeclaredField(name) }
+            .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
+            .getOrNull() ?: return null
+        return runCatching {
+            val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
+            getObject!!.invoke(unsafe, target, offset)
+        }.getOrNull()
+    }
+
+    fun setInstanceObject(target: Any, name: String, value: Any?): Boolean {
+        val field = runCatching { target.javaClass.getDeclaredField(name) }
+            .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
+            .getOrNull() ?: return false
+        return runCatching {
+            val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
+            putObject!!.invoke(unsafe, target, offset, value)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 取一个隐藏方法（只取 `Method`，真正 invoke 时如果被拦会抛，由上层降级）。 */
+    fun method(clazz: Class<*>, name: String, vararg params: Class<*>): Method? =
+        runCatching { clazz.getDeclaredMethod(name, *params).apply { isAccessible = true } }.getOrNull()
+
+    fun forName(name: String): Class<*>? = runCatching { Class.forName(name) }.getOrNull()
+}
+
+/**
+ * 框架服务动态代理：把 `IActivityTaskManager` 这类隐藏接口的调用拦下来，
+ * 命中 [intercept] 就自己处理，否则原样转发给真实对象。
+ */
+class FrameworkProxy(
+    private val real: Any,
+    private val label: String,
+    private val log: (String) -> Unit,
+    private val intercept: (Method, Array<Any?>) -> Any?,
+) : InvocationHandler {
+
+    override fun invoke(proxy: Any, method: Method, args: Array<Any?>?): Any? {
+        val argv = args ?: emptyArray()
+        when (method.name) {
+            "toString" -> return "$label(proxy)"
+            "hashCode" -> return System.identityHashCode(proxy)
+            "equals" -> return proxy === argv.getOrNull(0)
+        }
+        runCatching { intercept(method, argv) }
+            .onSuccess { if (it != null) return it }
+            .onFailure { log("$label.${method.name} 拦截异常：${it.javaClass.simpleName}: ${it.message}") }
+        return forward(method, argv)
+    }
+
+    private fun forward(method: Method, argv: Array<Any?>): Any? = try {
+        method.invoke(real, *argv)
+    } catch (e: java.lang.reflect.InvocationTargetException) {
+        throw (e.targetException ?: e)
+    } catch (e: IllegalAccessException) {
+        // hidden API 拒绝反射调用：明确上报，让上层把 Hook 标为不可用
+        throw IllegalStateException("$label.${method.name} 反射被拒（hidden API）：${e.message}", e)
+    }
+
+    companion object {
+        fun create(
+            interfaceName: String,
+            real: Any,
+            label: String,
+            log: (String) -> Unit,
+            intercept: (Method, Array<Any?>) -> Any?,
+        ): Any? {
+            val iface = HiddenApi.forName(interfaceName) ?: run {
+                log("$label 接口不存在：$interfaceName")
+                return null
+            }
+            return runCatching {
+                Proxy.newProxyInstance(
+                    iface.classLoader,
+                    arrayOf(iface),
+                    FrameworkProxy(real, label, log, intercept),
+                )
+            }.getOrElse {
+                log("$label 代理创建失败：${it.javaClass.simpleName}: ${it.message}")
+                null
+            }
+        }
+    }
+}

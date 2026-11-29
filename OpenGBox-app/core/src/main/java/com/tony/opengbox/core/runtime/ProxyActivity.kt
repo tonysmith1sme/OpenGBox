@@ -16,7 +16,9 @@ import com.tony.opengbox.core.ContainerEngine
  * 容器代理 Activity。
  *
  * - 正常路径：把容器库里的 guest Activity 跑在代理页里（见 [GuestActivityHost]），并把生命周期转发给它；
- * - 失败路径：把每一步的诊断信息显示出来（哪一步挂了、异常类型、message），方便继续做 M2。
+ * - 多页面：AM 代理（`hook/AmHook`）把 guest 的 `startActivity` 改写成"再开一个本页"，
+ *   目标组件通过 [EXTRA_COMPONENT]、原始 Intent 通过 [EXTRA_ORIGINAL_URI] 传进来；
+ * - 失败路径：把每一步的诊断信息显示出来（哪一步挂了、异常类型、message）。
  */
 class ProxyActivity : Activity() {
 
@@ -25,6 +27,9 @@ class ProxyActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 装框架 Hook（幂等）：guest 的 Activity.startActivity 从这里被接管
+        val hook = runCatching { ContainerEngine.get(this).installFrameworkHooks() }.getOrNull()
 
         val root = FrameLayout(this)
         setContentView(root)
@@ -43,14 +48,25 @@ class ProxyActivity : Activity() {
 
         val host = GuestActivityHost(this)
         guestHost = host
-        val outcome = host.start(app, root)
+        val outcome = host.start(
+            app = app,
+            container = root,
+            componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
+            originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
+        )
         if (!outcome.ok) {
             showDiagnostics(
                 title = "无法以容器模式运行",
-                message = outcome.message,
+                message = outcome.message + hookLine(hook),
                 steps = outcome.steps,
             )
         }
+    }
+
+    private fun hookLine(hook: com.tony.opengbox.core.hook.AmHook.Result?): String = when {
+        hook == null -> "\n框架 Hook：安装失败（异常）"
+        hook.installed -> "\n框架 Hook：${hook.target} 已接管"
+        else -> "\n框架 Hook：不可用（${hook.note}）——多页面跳转将退回单页模式"
     }
 
     override fun onResume() {
@@ -75,6 +91,9 @@ class ProxyActivity : Activity() {
     }
 
     override fun onBackPressed() {
+        // guest 页面自己处理返回：交给 guest 的 onBackPressed，它若是 finish() 就跟着结束本页
+        val handled = guestHost?.let { it.back() } ?: false
+        if (handled) return
         val finishing = guestHost?.isFinishing() ?: true
         if (finishing) {
             super.onBackPressed()
@@ -91,9 +110,6 @@ class ProxyActivity : Activity() {
                 appendLine("执行步骤：")
                 steps.forEachIndexed { i, s -> appendLine("${i + 1}. $s") }
             }
-            appendLine()
-            appendLine("M2 说明：当前为“单 Activity + 独立 Resources”的最小容器；")
-            appendLine("startActivity 跳转、Service/Provider、系统服务 Hook 在后续步骤接入。")
         }
 
         val content = LinearLayout(this).apply {
@@ -131,5 +147,8 @@ class ProxyActivity : Activity() {
         const val EXTRA_COMPONENT = "opengbox.extra.component"
         const val EXTRA_LABEL = "opengbox.extra.label"
         const val EXTRA_APK = "opengbox.extra.apk"
+
+        /** AM 代理把原始 Intent 序列化后放这里（`Intent.toUri` / `parseUri` 往返）。 */
+        const val EXTRA_ORIGINAL_URI = "opengbox.extra.original_uri"
     }
 }
