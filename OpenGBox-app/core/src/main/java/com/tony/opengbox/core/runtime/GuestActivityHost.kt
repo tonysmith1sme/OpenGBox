@@ -107,7 +107,13 @@ class GuestActivityHost(private val host: Activity) {
                 antiDetectStore = antiStore,
             ) { logLine(it) }
 
-            // 4) Context
+            // 4) Context（含 M5 的 PackageManager 应答层）
+            val packageManager = com.tony.opengbox.core.gmscompat.GuestPackageManager(
+                host.packageManager,
+                engine.gmsPackageState(),
+            )
+            logLine("PackageManager 应答层：GMS=${engine.gmsPackageState().gmsInstalled}")
+
             val ctx = GuestContext(
                 hostContext = host,
                 guestPackage = app.packageName,
@@ -115,6 +121,7 @@ class GuestActivityHost(private val host: Activity) {
                 guestResources = resources,
                 storage = storage,
                 integrityInterceptor = integrityInterceptor,
+                packageManagerOverride = packageManager,
                 onLog = { logLine(it) },
             )
             guestContext = ctx

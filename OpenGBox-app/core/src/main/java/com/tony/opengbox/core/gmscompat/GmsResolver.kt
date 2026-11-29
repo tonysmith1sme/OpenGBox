@@ -1,0 +1,288 @@
+package com.tony.opengbox.core.gmscompat
+
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import com.tony.opengbox.core.model.GmsProfile
+import com.tony.opengbox.core.model.InstalledApp
+
+/**
+ * 容器内包应答所需的快照（避免在 PackageManager 调用里做 IO）。
+ */
+data class GmsPackageState(
+    val containerApps: List<InstalledApp>,
+    val profile: GmsProfile,
+) {
+    private val byName: Map<String, InstalledApp> by lazy { containerApps.associateBy { it.packageName } }
+
+    fun installed(pkg: String): InstalledApp? = byName[pkg]
+
+    val gmsInstalled: Boolean get() = byName.containsKey(GMS_PACKAGE)
+
+    /** GMS 三件套是否要"报存在"：装了 microG 就报（GBox 的 `l` 集合语义）。 */
+    val reportTrio: Boolean get() = gmsInstalled
+
+    companion object {
+        const val GMS_PACKAGE = "com.google.android.gms"
+        const val GSF_PACKAGE = "com.google.android.gsf"
+        const val VENDING_PACKAGE = "com.android.vending"
+    }
+}
+
+/** 由容器登记信息生成 PackageInfo / ApplicationInfo。 */
+object GmsPackageSynthesizer {
+
+    fun toApplicationInfo(app: InstalledApp, asSystem: Boolean): ApplicationInfo =
+        ApplicationInfo().apply {
+            packageName = app.packageName
+            name = app.packageName
+            sourceDir = app.apkPath
+            publicSourceDir = app.apkPath
+            dataDir = ""
+            targetSdkVersion = app.targetSdk
+            minSdkVersion = app.minSdk
+            enabled = true
+            flags = if (asSystem) flags or ApplicationInfo.FLAG_SYSTEM else flags
+        }
+
+    fun toPackageInfo(
+        app: InstalledApp,
+        versionCode: Long = app.versionCode,
+        versionName: String = app.versionName,
+        asSystem: Boolean = false,
+    ): PackageInfo =
+        PackageInfo().apply {
+            packageName = app.packageName
+            this.versionCode = versionCode.toInt()
+            this.versionName = versionName
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                this.longVersionCode = versionCode
+            }
+            applicationInfo = toApplicationInfo(app, asSystem)
+        }
+
+    /** GMS 三件套里"并未真的安装"的包（gsf / vending）：给一个最小可用的占位。 */
+    fun placeholderPackageInfo(
+        packageName: String,
+        versionCode: Long,
+        versionName: String,
+        gmsSourceDir: String,
+    ): PackageInfo =
+        PackageInfo().apply {
+            this.packageName = packageName
+            this.versionCode = versionCode.toInt()
+            this.versionName = versionName
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                this.longVersionCode = versionCode
+            }
+            applicationInfo = ApplicationInfo().apply {
+                this.packageName = packageName
+                name = packageName
+                sourceDir = gmsSourceDir
+                publicSourceDir = gmsSourceDir
+                enabled = true
+                flags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_INSTALLED
+                targetSdkVersion = 29
+            }
+        }
+}
+
+/**
+ * GMS 应答表：PackageManager 的 8 个查询方法都落到这里（M5）。
+ *
+ * 规则与 GBox 对齐：
+ * - 装了 microG → `com.google.android.gms` 报 profile 里的版本号 + `FLAG_SYSTEM`；
+ * - 同时"报存在" `com.google.android.gsf`（很多 SDK 会查它）；
+ * - 容器内应用在 `getInstalledPackages` 里可见；
+ * - GMS 的常见 service action 能 `queryIntentServices` 到（供 `bindService` 使用）。
+ */
+object GmsResolver {
+
+    private val SERVICE_ACTIONS: List<Pair<String, String>> = listOf(
+        "com.google.android.gms.common.service.START" to "com.google.android.gms.common.internal.service.CommonService",
+        "com.google.android.gms.auth.api.signin.service.START" to "com.google.android.gms.auth.api.signin.service.SignInService",
+        "com.google.android.gms.auth.service.START" to "com.google.android.gms.auth.service.AuthService",
+        "com.google.android.gms.safetynet.service.START" to "com.google.android.gms.safetynet.service.SafetyNetService",
+        "com.google.android.play.core.integrity.service.START" to "com.google.android.gms.integrity.IntegrityService",
+        "com.google.android.play.core.expressintegrityservice.START" to "com.google.android.gms.integrity.ExpressIntegrityService",
+        "com.google.android.gms.droidguard.service.START" to "com.google.android.gms.droidguard.DroidGuardService",
+        "com.google.android.gms.gcm.service.START" to "com.google.android.gms.gcm.GcmService",
+        "com.google.android.gms.location.internal.LocationService" to "com.google.android.gms.location.internal.LocationService",
+    )
+
+    @JvmStatic
+    fun getPackageInfo(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        name: String,
+        flags: Int,
+    ): PackageInfo {
+        synthesize(state, name)?.let { return it }
+        return base.getPackageInfo(name, flags)
+    }
+
+    @JvmStatic
+    fun getPackageInfo(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        versioned: android.content.pm.VersionedPackage,
+        flags: Int,
+    ): PackageInfo {
+        synthesize(state, versioned.packageName)?.let { return it }
+        return base.getPackageInfo(versioned, flags)
+    }
+
+    @JvmStatic
+    fun getApplicationInfo(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        name: String,
+        flags: Int,
+    ): ApplicationInfo {
+        synthesize(state, name)?.applicationInfo?.let { return it }
+        return base.getApplicationInfo(name, flags)
+    }
+
+    @JvmStatic
+    fun getInstalledPackages(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        flags: Int,
+    ): List<PackageInfo> {
+        val host = runCatching { base.getInstalledPackages(flags) }.getOrDefault(emptyList())
+        val extra = state.containerApps.map { GmsPackageSynthesizer.toPackageInfo(it) }
+        return mergeByName(host, extra)
+    }
+
+    @JvmStatic
+    fun getInstalledApplications(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        flags: Int,
+    ): List<ApplicationInfo> {
+        val host = runCatching { base.getInstalledApplications(flags) }.getOrDefault(emptyList())
+        val extra = state.containerApps.map { GmsPackageSynthesizer.toApplicationInfo(it, asSystem = false) }
+        val merged = LinkedHashMap<String, ApplicationInfo>()
+        host.forEach { merged[it.packageName] = it }
+        extra.forEach { merged[it.packageName] = it }
+        return merged.values.toList()
+    }
+
+    @JvmStatic
+    fun queryIntentServices(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        intent: android.content.Intent?,
+        flags: Int,
+    ): List<android.content.pm.ResolveInfo> {
+        val host: List<android.content.pm.ResolveInfo> =
+            runCatching { intent?.let { base.queryIntentServices(it, flags) } }
+                .getOrNull() ?: emptyList()
+        val synthetic = syntheticServices(state, intent)
+        return if (synthetic.isEmpty()) host else mergeResolve(host, synthetic)
+    }
+
+    @JvmStatic
+    fun resolveService(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        intent: android.content.Intent?,
+        flags: Int,
+    ): android.content.pm.ResolveInfo? {
+        syntheticServices(state, intent).firstOrNull()?.let { return it }
+        return runCatching { intent?.let { base.resolveService(it, flags) } }.getOrNull()
+    }
+
+    @JvmStatic
+    fun getPackageUid(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        name: String,
+        flags: Int,
+    ): Int {
+        state.installed(name)?.let { return it.virtualUid }
+        return base.getPackageUid(name, flags)
+    }
+
+    @JvmStatic
+    fun getPackagesForUid(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        uid: Int,
+    ): Array<String> {
+        val virtual = state.containerApps.filter { it.virtualUid == uid }.map { it.packageName }
+        if (virtual.isNotEmpty()) return virtual.toTypedArray()
+        return runCatching { base.getPackagesForUid(uid) }.getOrNull() ?: emptyArray()
+    }
+
+    // ---- 内部 ----
+
+    private fun synthesize(state: GmsPackageState, name: String): PackageInfo? {
+        val gms = state.installed(GmsPackageState.GMS_PACKAGE)
+
+        if (name == GmsPackageState.GMS_PACKAGE && gms != null) {
+            return GmsPackageSynthesizer.toPackageInfo(
+                gms,
+                versionCode = state.profile.reportedVersionCode,
+                versionName = state.profile.reportedVersionName,
+                asSystem = state.profile.reportSystemApp,
+            )
+        }
+
+        if (state.reportTrio && name == GmsPackageState.GSF_PACKAGE && gms != null) {
+            return GmsPackageSynthesizer.placeholderPackageInfo(
+                name,
+                state.profile.reportedVersionCode,
+                state.profile.reportedVersionName,
+                gms.apkPath,
+            )
+        }
+
+        if (state.reportTrio && name == GmsPackageState.VENDING_PACKAGE) {
+            state.installed(name)?.let { return GmsPackageSynthesizer.toPackageInfo(it, asSystem = true) }
+        }
+
+        state.installed(name)?.let { return GmsPackageSynthesizer.toPackageInfo(it) }
+        return null
+    }
+
+    private fun syntheticServices(
+        state: GmsPackageState,
+        intent: android.content.Intent?,
+    ): List<android.content.pm.ResolveInfo> {
+        val gms = state.installed(GmsPackageState.GMS_PACKAGE) ?: return emptyList()
+        val action = intent?.action ?: intent?.component?.className ?: return emptyList()
+        val className = SERVICE_ACTIONS.firstOrNull { it.first == action }?.second ?: return emptyList()
+
+        val si = android.content.pm.ServiceInfo().apply {
+            packageName = GmsPackageState.GMS_PACKAGE
+            name = className
+            exported = true
+            enabled = true
+            applicationInfo = GmsPackageSynthesizer.toApplicationInfo(gms, asSystem = true)
+        }
+        return listOf(android.content.pm.ResolveInfo().apply {
+            serviceInfo = si
+            isDefault = true
+        })
+    }
+
+    private fun mergeByName(host: List<PackageInfo>, extra: List<PackageInfo>): List<PackageInfo> {
+        val merged = LinkedHashMap<String, PackageInfo>()
+        host.forEach { merged[it.packageName] = it }
+        extra.forEach { merged[it.packageName] = it }
+        return merged.values.toList()
+    }
+
+    private fun mergeResolve(
+        host: List<android.content.pm.ResolveInfo>,
+        extra: List<android.content.pm.ResolveInfo>,
+    ): List<android.content.pm.ResolveInfo> {
+        val seen = host.mapNotNull { it.serviceInfo?.let { s -> s.packageName + "/" + s.name } }.toMutableSet()
+        val out = host.toMutableList()
+        extra.forEach { r ->
+            val key = r.serviceInfo?.let { s -> s.packageName + "/" + s.name }
+            if (key != null && seen.add(key)) out.add(r)
+        }
+        return out
+    }
+}

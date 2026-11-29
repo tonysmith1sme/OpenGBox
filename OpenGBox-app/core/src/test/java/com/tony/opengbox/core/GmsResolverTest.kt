@@ -1,0 +1,81 @@
+package com.tony.opengbox.core
+
+import android.content.pm.ApplicationInfo
+import com.tony.opengbox.core.gmscompat.GmsPackageState
+import com.tony.opengbox.core.gmscompat.GmsPackageSynthesizer
+import com.tony.opengbox.core.model.GmsProfile
+import com.tony.opengbox.core.model.InstalledApp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GmsResolverTest {
+
+    private fun app(pkg: String, vc: Long = 123, versionName: String = "1.2.3") = InstalledApp(
+        packageName = pkg,
+        label = pkg,
+        versionName = versionName,
+        versionCode = vc,
+        userId = 0,
+        virtualUid = 10001,
+        slot = 1,
+        abi = "arm64-v8a",
+        minSdk = 26,
+        targetSdk = 34,
+        installedAt = 0L,
+        apkPath = "/data/app/$pkg/base.apk",
+        iconPath = null,
+        launchComponent = "$pkg/.MainActivity",
+        signatures = emptyList(),
+        sizeBytes = 1,
+    )
+
+    @Test
+    fun `gms package info reports profile version and system flag`() {
+        val gms = app(GmsPackageState.GMS_PACKAGE, vc = 2313, versionName = "0.3.13")
+        val info = GmsPackageSynthesizer.toPackageInfo(
+            gms,
+            versionCode = 250_952_077L,
+            versionName = "25.09.52",
+            asSystem = true,
+        )
+
+        assertEquals(GmsPackageState.GMS_PACKAGE, info.packageName)
+        assertEquals("25.09.52", info.versionName)
+        // 单测里 longVersionCode 的 setter 是 stub，这里校验 int 字段与版本名
+        assertEquals(250_952_077, info.versionCode)
+        assertTrue((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0)
+    }
+
+    @Test
+    fun `placeholder reports gsf as system app`() {
+        val info = GmsPackageSynthesizer.placeholderPackageInfo(
+            packageName = GmsPackageState.GSF_PACKAGE,
+            versionCode = 250_952_077L,
+            versionName = "25.09.52",
+            gmsSourceDir = "/data/app/gms/base.apk",
+        )
+        assertEquals(GmsPackageState.GSF_PACKAGE, info.packageName)
+        assertTrue((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0)
+    }
+
+    @Test
+    fun `trio is reported only when microg installed`() {
+        val without = GmsPackageState(containerApps = listOf(app("com.example.app")), profile = GmsProfile())
+        assertFalse(without.reportTrio)
+
+        val with = GmsPackageState(
+            containerApps = listOf(app(GmsPackageState.GMS_PACKAGE)),
+            profile = GmsProfile(),
+        )
+        assertTrue(with.reportTrio)
+        assertTrue(with.gmsInstalled)
+    }
+
+    @Test
+    fun `uid lookup uses virtual uid`() {
+        val state = GmsPackageState(listOf(app("com.example.app")), GmsProfile())
+        assertEquals(10001, state.installed("com.example.app")?.virtualUid)
+    }
+}

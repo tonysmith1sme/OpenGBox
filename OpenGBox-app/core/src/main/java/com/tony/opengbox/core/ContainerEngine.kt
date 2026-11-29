@@ -30,12 +30,33 @@ class ContainerEngine private constructor(context: Context) {
     val runtime = ContainerRuntime(appContext)
     val gms = GmsEnvironment(appContext)
     val integrity = IntegrityManager(appContext)
+    val presets by lazy {
+        com.tony.opengbox.core.preset.PresetManager(appContext, installer, registry)
+    }
+    val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
     private val profileStore by lazy {
         com.tony.opengbox.core.storage.DeviceProfileStore(
             java.io.File(paths.userDir(settings.currentUserId), "profile.json")
         )
     }
+    private val gmsProfileStore by lazy {
+        com.tony.opengbox.core.gmscompat.GmsProfileStore(
+            java.io.File(paths.userDir(settings.currentUserId), "gms-profile.json")
+        )
+    }
+
+    /** GMS 应答策略（版本号 / FLAG_SYSTEM / 模块）。 */
+    fun gmsProfile(): com.tony.opengbox.core.model.GmsProfile = gmsProfileStore.load()
+
+    fun saveGmsProfile(profile: com.tony.opengbox.core.model.GmsProfile) = gmsProfileStore.save(profile)
+
+    /** 供 guest 的 PackageManager 应答层使用的快照。 */
+    fun gmsPackageState(): com.tony.opengbox.core.gmscompat.GmsPackageState =
+        com.tony.opengbox.core.gmscompat.GmsPackageState(
+            containerApps = registry.list(),
+            profile = gmsProfile(),
+        )
 
     /** 当前容器的设备信息模板（默认 = 本机真实值）。 */
     fun deviceProfile(): com.tony.opengbox.core.model.DeviceProfile = profileStore.load()

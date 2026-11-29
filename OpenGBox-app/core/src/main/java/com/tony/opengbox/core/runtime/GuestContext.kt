@@ -36,6 +36,7 @@ class GuestContext(
     private val guestResources: Resources,
     private val storage: GuestStorage? = null,
     private val integrityInterceptor: IntegrityBindInterceptor? = null,
+    private val packageManagerOverride: PackageManager? = null,
     private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
@@ -55,7 +56,7 @@ class GuestContext(
 
     override fun getApplicationContext(): Context = this
 
-    override fun getPackageManager(): PackageManager = baseContext.packageManager
+    override fun getPackageManager(): PackageManager = packageManagerOverride ?: baseContext.packageManager
 
     // ---- M3：私有目录隔离 ----
 
