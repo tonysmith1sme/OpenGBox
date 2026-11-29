@@ -94,8 +94,8 @@ class AppInstaller(
         return runCatching {
             pkgDir.mkdirs()
             if (target.exists()) target.delete()
-            if (!apk.renameTo(target) && !apk.copyTo(target, overwrite = true).let { true }) {
-                error("拷贝 APK 失败")
+            if (!apk.renameTo(target)) {
+                apk.copyTo(target, overwrite = true)
             }
 
             val iconPath = info.icon?.let { bmp -> saveIcon(bmp, iconFile) }
