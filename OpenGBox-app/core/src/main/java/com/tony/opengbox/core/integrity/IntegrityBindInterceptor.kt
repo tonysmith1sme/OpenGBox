@@ -83,6 +83,17 @@ class IntegrityBindInterceptor(
             "com.google.android.gms.droidguard.service.BIND" to IntegrityApi.DROIDGUARD,
         )
 
+        /**
+         * 真机实测（Android 12 / GMS 26.29.32）：
+         * - Play Integrity / Express 的 `...integrity.service.START` **绑定不到**（GMS 没声明该 action）；
+         * - SafetyNet / DroidGuard / Auth / Common **全部绑到同一个 Broker 服务**，
+         *   描述符统一是 `com.google.android.gms.common.internal.IGmsServiceBroker`；
+         * - 也就是说，真正要拦截的是 `IGmsServiceBroker.getService(...)`（GBox 的 `gms/proxy` 包正是这么做的），
+         *   而不是各业务服务的 AIDL。
+         */
+        const val BROKER_ACTION = "com.google.android.gms.common.service.START"
+        const val BROKER_DESCRIPTOR = "com.google.android.gms.common.internal.IGmsServiceBroker"
+
         /** Binder 描述符：客户端用 `Stub.asInterface()` 时按描述符匹配。 */
         fun descriptorOf(api: IntegrityApi): String = when (api) {
             IntegrityApi.PLAY_INTEGRITY -> "com.google.android.play.core.integrity.service.IIntegrityService"

@@ -37,6 +37,7 @@ class GuestContext(
     private val storage: GuestStorage? = null,
     private val integrityInterceptor: IntegrityBindInterceptor? = null,
     private val packageManagerOverride: PackageManager? = null,
+    private val traceSink: com.tony.opengbox.core.integrity.TraceSink? = null,
     private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
@@ -76,7 +77,7 @@ class GuestContext(
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage) == true) return true
-        return super.bindService(service, conn, flags)
+        return super.bindService(service, trace(conn, service), flags)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -87,7 +88,14 @@ class GuestContext(
         conn: ServiceConnection,
     ): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage) == true) return true
-        return super.bindService(service, flags, executor, conn)
+        return super.bindService(service, flags, executor, trace(conn, service))
+    }
+
+    private fun trace(conn: ServiceConnection, intent: Intent): ServiceConnection {
+        val sink = traceSink ?: return conn
+        val tag = intent.action ?: intent.component?.className ?: "bindService"
+        onLog("trace: $tag")
+        return com.tony.opengbox.core.integrity.TracingConnection(conn, tag, sink)
     }
 
     override fun unbindService(conn: ServiceConnection) {

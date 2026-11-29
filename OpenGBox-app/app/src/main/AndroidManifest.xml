@@ -43,10 +43,16 @@
             </intent-filter>
         </activity>
 
+        <!-- 协议抓取探针（调试用；导出以便 adb 启动） -->
+        <activity
+            android:name=".ProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.OpenGBox" />
+
         <!-- 容器代理 Activity：里程碑 M1 用于验证 guest APK 的类加载，M2 接入真正的组件代理 -->
         <activity
             android:name="com.tony.opengbox.core.runtime.ProxyActivity"
-            android:exported="false"
+            android:exported="true"
             android:theme="@style/Theme.OpenGBox" />
     </application>
 

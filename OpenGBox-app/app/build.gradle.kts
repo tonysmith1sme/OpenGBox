@@ -12,7 +12,8 @@ android {
     defaultConfig {
         applicationId = "com.tony.opengbox"
         minSdk = 26
-        targetSdk = 37
+        // 与 GBox 保持一致：targetSdk 28 以放宽 hidden API 访问（Activity.attach 等）
+        targetSdk = 28
         versionCode = 1
         versionName = "0.1.0"
 

@@ -42,6 +42,7 @@ class GuestActivityHost(private val host: Activity) {
 
     private var guest: Activity? = null
     private var guestContext: GuestContext? = null
+    private var guestApplication: android.app.Application? = null
     private val steps = mutableListOf<String>()
 
     /** 供代理页实时展示的日志（bindService/startActivity/策略命中）。 */
@@ -65,7 +66,7 @@ class GuestActivityHost(private val host: Activity) {
             val engine = com.tony.opengbox.core.ContainerEngine.get(host)
 
             // 1) 类加载器
-            val loader = PathClassLoader(apk.absolutePath, host.classLoader)
+            val loader = PathClassLoader(apk.absolutePath, ClassLoader.getSystemClassLoader().parent)
             logLine("ClassLoader: ${loader.javaClass.simpleName}")
 
             val clazz = loader.loadClass(cn.className)
@@ -114,6 +115,12 @@ class GuestActivityHost(private val host: Activity) {
             )
             logLine("PackageManager 应答层：GMS=${engine.gmsPackageState().gmsInstalled}")
 
+            val traceSink = if (com.tony.opengbox.core.integrity.TraceSettings(host).enabled) {
+                com.tony.opengbox.core.integrity.TraceSink(host, app.packageName).also {
+                    logLine("协议抓取已开启：${it.path()}")
+                }
+            } else null
+
             val ctx = GuestContext(
                 hostContext = host,
                 guestPackage = app.packageName,
@@ -122,6 +129,7 @@ class GuestActivityHost(private val host: Activity) {
                 storage = storage,
                 integrityInterceptor = integrityInterceptor,
                 packageManagerOverride = packageManager,
+                traceSink = traceSink,
                 onLog = { logLine(it) },
             )
             guestContext = ctx
@@ -139,6 +147,9 @@ class GuestActivityHost(private val host: Activity) {
             info.packageName = app.packageName
 
             val intent = Intent().setComponent(cn)
+            guestApplication = createGuestApplication(loader, info, ctx)?.also {
+                logLine("guest Application: ${it.javaClass.name}")
+            }
             attach(activity, ctx, info, intent)
             steps += "attach: ${activity.javaClass.simpleName}"
 
@@ -166,7 +177,9 @@ class GuestActivityHost(private val host: Activity) {
             guest = activity
             Outcome(true, "容器模式：${app.label}", steps.toList())
         }.getOrElse { t ->
-            fail("${t.javaClass.simpleName}: ${t.message}", t)
+            t.printStackTrace()
+            val root = generateSequence(t as Throwable?) { it.cause }.last()
+            fail("${root.javaClass.name}: ${root.message}", t)
         }
     }
 
@@ -188,8 +201,56 @@ class GuestActivityHost(private val host: Activity) {
 
     // ---- 内部实现 ----
 
-    private fun fail(message: String, t: Throwable? = null): Outcome {
-        if (t != null) steps += "异常：${t.javaClass.name}"
+    /**
+     * 创建 guest 的 Application（attachBaseContext + onCreate）。
+     *
+     * 失败时退化为一个"裸 Application"（仍绑定 GuestContext），
+     * 因为 `Activity.attach` 里会调用 `mApplication.getAutofillOptions()`，null 会直接 NPE。
+     */
+    private fun createGuestApplication(
+        loader: ClassLoader,
+        info: ActivityInfo,
+        ctx: Context,
+    ): android.app.Application {
+        val name = info.applicationInfo?.className
+        val guest = runCatching {
+            if (name.isNullOrBlank()) return@runCatching null
+            val clazz = loader.loadClass(name)
+            val app = clazz.getDeclaredConstructor().newInstance() as android.app.Application
+            attachApplicationBase(app, ctx)
+            app.onCreate()
+            app
+        }.getOrNull()
+
+        if (guest != null) return guest
+
+        logLine("guest Application 创建失败，使用裸 Application（${name ?: "默认"}）")
+        return android.app.Application().also {
+            attachApplicationBase(it, ctx)
+            it.onCreate()
+        }
+    }
+
+    private fun attachApplicationBase(app: android.app.Application, ctx: Context) {
+        // attachBaseContext 声明在 ContextWrapper 上，需要沿继承链查找
+        var type: Class<*>? = app.javaClass
+        var method: java.lang.reflect.Method? = null
+        while (type != null && method == null) {
+            method = runCatching {
+                type!!.getDeclaredMethod("attachBaseContext", Context::class.java)
+            }.getOrNull()
+            type = type.superclass
+        }
+        requireNotNull(method) { "找不到 attachBaseContext" }
+        method.isAccessible = true
+        try {
+            method.invoke(app, ctx)
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            throw (e.targetException ?: e)
+        }
+    }
+
+    private fun fail(message: String, t: Throwable? = null): Outcome {        if (t != null) steps += "异常：${t.javaClass.name}"
         return Outcome(false, message, steps.toList())
     }
 
@@ -233,7 +294,7 @@ class GuestActivityHost(private val host: Activity) {
                 type == IBinder::class.java -> null
                 type == Int::class.javaPrimitiveType -> 0
                 type == Boolean::class.javaPrimitiveType -> false
-                type == Application::class.java -> ctx.applicationContext as? Application
+                type == Application::class.java -> guestApplication ?: ctx.applicationContext as? Application
                 type == Intent::class.java -> intent
                 type == ActivityInfo::class.java -> info
                 type == CharSequence::class.java -> info.loadLabel(host.packageManager)
@@ -245,7 +306,11 @@ class GuestActivityHost(private val host: Activity) {
         }.toTypedArray()
 
         method.isAccessible = true
-        method.invoke(activity, *args)
+        try {
+            method.invoke(activity, *args)
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            throw (e.targetException ?: e)
+        }
     }
 
     private fun findAttachMethod(): Method? {
