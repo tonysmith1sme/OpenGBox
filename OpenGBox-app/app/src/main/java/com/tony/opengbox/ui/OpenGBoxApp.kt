@@ -39,6 +39,8 @@ import com.tony.opengbox.ui.settings.SettingsScreen
 fun OpenGBoxApp(
     themeMode: AppSettings.ThemeMode,
     appVersion: String,
+    pendingApk: android.net.Uri? = null,
+    onPendingApkConsumed: () -> Unit = {},
     onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
 ) {
     val vm: HomeViewModel = viewModel()
@@ -49,6 +51,7 @@ fun OpenGBoxApp(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<InstalledApp?>(null) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showImport by rememberSaveable { mutableStateOf(false) }
 
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -63,6 +66,14 @@ fun OpenGBoxApp(
     }
 
     MessageEffect(state.message, snackbar, vm::consumeMessage)
+
+    // 从系统"打开方式"进来的 APK
+    androidx.compose.runtime.LaunchedEffect(pendingApk) {
+        if (pendingApk != null) {
+            vm.install(pendingApk)
+            onPendingApkConsumed()
+        }
+    }
 
     if (showAbout) {
         AboutScreen(version = appVersion, onBack = { showAbout = false })
@@ -92,6 +103,10 @@ fun OpenGBoxApp(
             snackbarHostState = snackbar,
             onQueryChange = vm::onQueryChange,
             onAddClick = { pickApk.launch(arrayOf(APK_MIME)) },
+            onImportClick = {
+                vm.loadHostApps()
+                showImport = true
+            },
             onAppClick = { detail = it },
             bottomBar = bottomBar,
         )
@@ -118,6 +133,16 @@ fun OpenGBoxApp(
             onUninstall = {
                 vm.uninstall(app) { detail = null }
             },
+        )
+    }
+
+    if (showImport) {
+        com.tony.opengbox.ui.importsheets.HostImportSheet(
+            apps = state.hostApps,
+            loading = state.loadingHostApps,
+            importing = state.installing,
+            onImport = vm::importHost,
+            onDismiss = { showImport = false },
         )
     }
 }

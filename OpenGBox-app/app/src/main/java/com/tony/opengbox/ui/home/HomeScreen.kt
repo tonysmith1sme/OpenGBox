@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +60,7 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     onQueryChange: (String) -> Unit,
     onAddClick: () -> Unit,
+    onImportClick: () -> Unit,
     onAppClick: (InstalledApp) -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -79,6 +81,9 @@ fun HomeScreen(
                 TopAppBar(
                     title = { Text("GBox") },
                     actions = {
+                        IconButton(onClick = onImportClick) {
+                            Icon(Icons.Outlined.PhoneAndroid, contentDescription = "从本机添加")
+                        }
                         IconButton(onClick = { searchActive = true }) {
                             Icon(Icons.Outlined.Search, contentDescription = "搜索")
                         }

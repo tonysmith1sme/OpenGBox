@@ -23,6 +23,8 @@ data class HomeUiState(
     val query: String = "",
     val loading: Boolean = true,
     val installing: Boolean = false,
+    val hostApps: List<com.tony.opengbox.core.installer.HostApp> = emptyList(),
+    val loadingHostApps: Boolean = false,
     val message: String? = null,
 ) {
     val visibleApps: List<InstalledApp>
@@ -97,5 +99,34 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() {
         _state.value = _state.value.copy(message = null)
+    }
+
+    /** 扫描宿主已安装应用（"可克隆"列表）。 */
+    fun loadHostApps() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loadingHostApps = true)
+            val list = withContext(Dispatchers.IO) { engine.importableHostApps() }
+            _state.value = _state.value.copy(hostApps = list, loadingHostApps = false)
+        }
+    }
+
+    /** 从宿主导入（克隆）：复制系统 APK 进容器库。 */
+    fun importHost(app: com.tony.opengbox.core.installer.HostApp) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(installing = true, message = null)
+            when (val r = engine.installer.importFromHost(app.apkPath)) {
+                is InstallOutcome.Success -> {
+                    refresh()
+                    _state.value = _state.value.copy(
+                        installing = false,
+                        message = "已导入 ${r.app.label}",
+                    )
+                }
+
+                is InstallOutcome.Failure -> {
+                    _state.value = _state.value.copy(installing = false, message = "导入失败：${r.reason}")
+                }
+            }
+        }
     }
 }
