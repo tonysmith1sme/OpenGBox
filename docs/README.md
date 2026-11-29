@@ -18,7 +18,7 @@
 | 它怎么骗过系统？ | 组件代理（100 槽位 Stub）、7 组系统服务 Hook、native IO 重定向（ByteHook）、包/签名/版本伪造、Binder 调用身份改写、自建 AccountManager 服务 |
 | 难在哪？ | 不在容器，在**让 Play 商店与第三方 SDK 相信 microG 就是官方 GMS**（版本号/签名/服务应答/账号链路） |
 | 能复刻吗？ | 能。自研容器（Apache-2.0）+ 官方 microG（Apache-2.0）+ 开源商店客户端（GPL 隔离）即可覆盖 90% 场景 |
-| 最大的坑？ | 法律：不能用 VirtualApp 系代码、不能分发 Play 商店 APK、不做反检测/风控绕过 |
+| 最大的坑？ | 借用 VirtualApp 系代码的许可问题、分发 Play 商店 APK、以及"服务端验签的完整性校验无法在客户端伪造"这一物理边界 |
 
 ---
 
@@ -45,6 +45,8 @@
 | [13 M3 native IO 重定向设计](13-M3-native-IO重定向设计.md) | ByteHook 方案、需 Hook 的函数清单、JNI 契约、施工步骤与降级策略 | native/系统 |
 | [14 反检测与 Integrity 照搬实现](14-反检测与Integrity照搬实现.md) | GBox 原始做法 → 本项目实现对照、空快照/云机等价物、阻塞点 | 系统/逆向 |
 | [15 M4/M5 实现说明](15-M4M5实现说明.md) | microG 下载安装、账号数据面、PackageManager 应答层与已知限制 | 系统/应用 |
+| [16 真机协议抓取结果](16-真机协议抓取结果.md) | 真机上抓到的 Integrity 链路、Play 商店提供方、`-7 APP_UID_MISMATCH` 的来由 | 系统/逆向 |
+| [17 离线实现补充](17-离线实现补充（身份改写与多Activity）.md) | 身份自洽化、回调注入、GMS broker 网关、AM 代理与多 Activity、双 ABI 与瘦身、真机验收清单 | 系统/应用 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -101,4 +103,7 @@ python .analysis\scripts\manifest_to_csv.py .analysis\raw\manifest_tree.txt docs
 
 ## 使用边界（简述）
 
-本项目面向“在缺少 Google 服务的设备上运行依赖 GMS 的普通应用”，并明确**不提供**：绕过应用风控/反检测、静默安装、账号池/代登录、破解与去 DRM、分发 Google 专有二进制。详见 [10 风险与合规](10-风险许可证与合规.md)。
+本项目面向“在缺少 Google 服务的设备上运行依赖 GMS 的普通应用”，在实现上**照搬 GBox 的容器与反检测手法**
+（组件代理、系统服务 Hook、native IO/属性重定向、Binder 身份自洽、完整性请求接管，见 [14](14-反检测与Integrity照搬实现.md) 与 [17](17-离线实现补充（身份改写与多Activity）.md)）；
+仍然**不提供**：静默安装分发、账号池/代登录、破解与去 DRM、分发 Google 专有二进制。
+Play Integrity 这类由 Google 服务器签发 verdict 的校验，客户端只能"直通/远程代签/空快照"，无法凭空生成可通过验签的 token —— 这是协议边界，不是实现取舍。

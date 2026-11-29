@@ -30,13 +30,15 @@ cd OpenGBox-app
 |---|---|---|
 | M0 | 工程骨架（多模块、Compose、MD3、CI 可构建） | ✅ |
 | M1 | **可用版**：容器库（APK 私有化安装/卸载/导入）、应用网格、详情、设置、GMS 环境识别 | ✅ |
-| M2 | 容器运行时：单 Activity + 独立 Resources + `Activity.attach` 跑通 guest；Context 路径的 `startActivity` 转发、`bindService` 接管 | ✅ 基础可用（Activity 内部跳转待框架 Hook） |
-| M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 本地桩 Binder + 远程代签客户端 | ✅ 框架可用，远程 token 回填待补 |
-| M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64-v8a）** | ✅ 已构建，待真机验证 |
-| M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ |
-| M2.5+ | Play 商店 Integrity 空快照（GBox 式）、DroidGuard 绑定拦截 | ✅ |
-| M4 | microG 组件：官方 Release 下载/校验/装进容器；账号桥（列表 + 取 token） | ✅ 代码完成，待真机验证 |
-| M5 | GMS 应答：PackageManager 应答层（版本/FLAG_SYSTEM/gsf/可见性/服务查询） | ✅ 代码完成，待真机验证 |
+| M2 | 容器运行时：单 Activity + 独立 Resources + `Activity.attach` 跑通 guest；Context 路径的 `startActivity` 转发、`bindService` 接管 | ✅ 真机跑通 |
+| M2.6 | **多 Activity**：hidden API 层（Unsafe）、AM/ATMS 缓存实例替换、意图路由、容器页栈与返回键 | ✅ 代码完成，待真机验证 |
+| M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
+| M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
+| M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |
+| M4 | microG 组件：官方 Release 打分选包/校验/装进容器；账号桥（列表 + 取 token） | ✅ 代码完成，待真机验证 |
+| M5 | GMS 应答：PackageManager 应答层 + **GMS broker 网关**（`IGmsServiceBroker.getService`） | ✅ 代码完成，待真机验证 |
+
+产物与质量：`app-debug.apk` 24.9 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.15 MB**（R8 + 符号剥离）；**51 个单测**全绿。
 
 **M1 已实现的功能**
 
@@ -49,10 +51,12 @@ cd OpenGBox-app
 
 **已知限制**
 
-- `ProxyActivity` 目前只做类加载验证，**还不能真正运行容器内的应用**（M2 目标：Instrumentation 注入 + Context/Resources 伪造 + 组件代理）
+- 包名改写受 parcel 布局限制（仅等长生效）；`startActivityForResult` 尚未打通
+- Service / ContentProvider / 通知的容器化未做（完整性服务的 bindService 已接管）
+- hidden API 依赖 `sun.misc.Unsafe`；若被收走，框架 Hook 会明确失败并退回单页模式
 - 启动组件是启发式识别（优先 `MainActivity`），少数 APK 可能识别不准
-- 未做多用户/多开、通知代理、快捷方式
-- 未接入 microG 的容器内安装（当前只做环境识别与引导）
+- Play Integrity 的 verdict 由 Google 服务器签发：只能直通 / 远程真机代签 / 空快照，不能凭空生成
+- 未做多用户/多开、快捷方式；release 包尚未真机验证（首次验证请用 debug）
 
 **提交规范**：Conventional Commits（`feat` / `fix` / `refactor` / `docs` / `build` / `test` / `chore`），每个里程碑内按功能点拆分提交。
 
@@ -78,8 +82,12 @@ OpenGBox-app/
 │   ├── model/               数据模型（InstalledApp / DeviceProfile / GmsProfile）
 │   ├── storage/             注册表与文件布局（users/<id>/apps.json）
 │   ├── installer/           APK 解析、安装/卸载、签名与体积校验
-│   ├── runtime/             启动入口、ProxyActivity、类加载器
-│   └── gms/                 GMS 兼容配置与 microG 预置管理
+│   ├── runtime/             启动入口、ProxyActivity、类加载器、GuestContext
+│   ├── hook/                hidden API 层、AM/ATMS 代理、意图路由
+│   ├── integrity/           完整性策略、Binder 解析与身份改写、回包注入
+│   ├── gms/                 GMS 兼容配置、broker 网关、microG 预置管理
+│   └── cpp/                 native IO / 属性重定向（ShadowHook）
+├── probe-guest/             最小 GMS guest 探针（真机协议抓取用）
 └── docs/                    文档集（见仓库根 docs/）
 ```
 
