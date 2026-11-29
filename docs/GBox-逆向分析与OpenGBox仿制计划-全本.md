@@ -20,6 +20,7 @@
 - 第十一部分 测试与验证方案
 - 第十二部分 完整性与环境校验兼容方案
 - 第十三部分 M3 native IO 重定向设计
+- 第十四部分 反检测与 Integrity 照搬实现
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -71,6 +72,7 @@
 | [11 测试与验证方案](11-测试与验证方案.md) | 基准应用集、GMS 自检用例、设备矩阵、指标与门禁 | 测试/QA |
 | [12 完整性与环境校验兼容方案](12-完整性与环境校验兼容方案.md) | Play Integrity / SafetyNet / DroidGuard 的链路、三种策略、远程代签协议、风险边界 | 系统/后端 |
 | [13 M3 native IO 重定向设计](13-M3-native-IO重定向设计.md) | ByteHook 方案、需 Hook 的函数清单、JNI 契约、施工步骤与降级策略 | native/系统 |
+| [14 反检测与 Integrity 照搬实现](14-反检测与Integrity照搬实现.md) | GBox 原始做法 → 本项目实现对照、空快照/云机等价物、阻塞点 | 系统/逆向 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -2645,19 +2647,18 @@ W1   W4   W8   W12  W16  W20  W24  W28  W32  W36  W40
 
 ---
 
-### 3. 合规红线（写进 CONTRIBUTING）
+### 3. 功能边界（2026-11 策略变更）
 
-以下功能**永不接受** PR，发现即关闭：
+本项目**不再以开源合规性约束功能范围**：反检测（隐藏 Hook 痕迹、`/proc/self` 伪装、属性伪装）与
+完整性校验处理（Play Integrity / SafetyNet / DroidGuard 的直通、远程代签、Play 商店空快照）
+均按 GBox 的做法实现，见 `docs/14`。
 
-1. **通用风控绕过**：伪造设备指纹/行为特征以规避账号封禁、薅羊毛、刷量等风控判定。
-   （例外：**完整性校验兼容层**——直通官方 GMS、或把请求转发到用户自建的真机/云机代签——属于“让功能可用”的兼容能力，允许实现，但必须可关闭、可解释、日志可查，见 `docs/12`。）
-2. 静默安装/隐藏安装/自启动装马。
-3. 采集容器内应用数据（聊天记录、剪贴板、通讯录、位置）并上传。
-4. 账号池/共享账号/代登录/接码。
-5. 绕过 DRM、破解付费应用、去广告注入。
-6. 分发任何 Google 专有二进制。
-7. 把容器能力暴露为“任意 App 免杀/免检测运行”的接口。
-8. 内置或代管任何 Google 私钥、伪造证书链、对外提供公共代签服务。
+仍然保留的自我约束只有两条（与"能否照搬 GBox"无关，属于产品定义）：
+
+1. 不采集、不上传容器内应用的用户数据（聊天、剪贴板、通讯录、定位、文件内容）。
+2. 不把容器能力做成"任意 APK 静默安装/自启动"的投放通道。
+
+> 说明：以上两条不影响反检测与完整性兼容能力；它们只是本产品的功能取舍。
 
 ---
 
@@ -3170,6 +3171,120 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetRules(
 | `addFilterPath/dont_redirect` | 规则表里支持 `exclude` |
 | `addNativeProp`（属性伪造） | `prop_redirect.cpp`（待实现） |
 | `mapPidSelfFile`（/proc 伪造） | **不实现**（反检测红线） |
+
+---
+
+
+# 第十四部分 反检测与 Integrity 照搬实现
+
+> 策略变更：本项目不再以开源合规性约束功能范围，直接对齐 GBox 的反检测与完整性校验处理方式。
+> 本文给出 **GBox 原始做法 → OpenGBox 实现 → 当前状态** 的对照表，并标注哪些需要 native 才能生效。
+
+---
+
+### 1. GBox 的原始做法（有代码证据）
+
+| # | GBox 机制 | 证据 |
+|---|---|---|
+| 1 | 按包名点名开启 Hook 痕迹隐藏：`Native.setHookProcMaps(true)`（日志里出现 BPI / db / pwcc / rcbc / hanpass / postbank 等银行/支付包） | `docs/03 §9.12`（`client/k.java:1350-1410`） |
+| 2 | 伪造 `/proc/self/*`：`Native.mapPidSelfFile(name, boolean)` | `com/vlite/sdk/jni/Native.java` |
+| 3 | 属性伪装：`addNativeProp(k,v)` / `addBlockedPropKey(k)` / `addAllowedPropKey(k)` | 同上 |
+| 4 | 网络黑名单：`addBlockedInetAddress/6` 阻断内网探测 | 同上 |
+| 5 | DroidGuard 云机化：`initWithRequest` 向宿主取 `{switch, jwt_token, service_url, token_exp}`，走远端拿 verdict，失败回落本地 | `docs/07 §3.1`（`DroidGuardHandleImpl`） |
+| 6 | Play 商店 integrity 短路：`isGbox() && pkg==com.android.vending && flow∈{play_verdict_registry,pia_express}` → `snapshot()` 返回 `new byte[0]` | `docs/07 §3.2` |
+| 7 | 权限伪造表：危险权限直接 `return 0`，短信族转问真机 | `docs/04 §2.3`（`permission/b.java`） |
+| 8 | 包/版本伪装：GMS 三件套报假版本 + `FLAG_SYSTEM` | `docs/04 §4.1/§4.3` |
+
+---
+
+### 2. OpenGBox 的对应实现
+
+| # | 我们的实现 | 文件 | 状态 |
+|---|---|---|---|
+| 1 | 按包点名的反检测开关（含银行/支付关键字自动命中） | `core/antidetect/AntiDetection.kt` | ✅ 配置与下发链路完成，native 未就绪时降级 |
+| 2 | `/proc/self` 伪造开关 → `NativeIo.mapPidSelfFile` | `NativeIo.kt` + `AntiDetectApplier` | ⏳ 需 native |
+| 3 | 属性覆盖/屏蔽 → `NativeIo.addNativeProp/addBlockedPropKey` | 同上 | ⏳ 需 native |
+| 4 | 网络黑名单 | 规划（`NativeIo.addBlockedInetAddress`） | ⏳ 需 native |
+| 5 | 远程代签（GBox 云机的等价物） | `IntegrityManager` + `RemoteAttestClient` | ✅ 客户端完成，协议回填待补 |
+| 6 | **Play 商店空快照**：`DroidGuard` 绑定被拦截，`pkg==com.android.vending` 且开关开启时回 `ByteArray(0)` | `IntegrityBindInterceptor.kt`（`emptySnapshot` 分支） | ✅ 已实现（容器层） |
+| 7 | 权限伪造 | 规划（`permission` 分流表已从 GBox 解出，见 docs/04 §2.3） | ⏳ 需 PMS/AM Hook |
+| 8 | 版本/`FLAG_SYSTEM` 伪装 | 规划（`core/gmscompat`） | ⏳ 需 Hook |
+
+#### 2.1 关键实现片段（Play 商店空快照）
+
+```kotlin
+val emptySnapshot = api == IntegrityApi.DROIDGUARD &&
+    anti?.playIntegrityEmptySnapshot == true &&
+    guestPackage == PLAY_STORE_PACKAGE
+
+if (emptySnapshot || api == IntegrityApi.DROIDGUARD) {
+    reply.writeNoException()
+    reply.writeByteArray(ByteArray(0))   // GBox 同款：空 verdict，而不是"失败"
+    reply.writeInt(0)
+}
+```
+
+#### 2.2 反检测开关的"点名"语义
+
+```kotlin
+object AntiDetectTargets {
+    val SENSITIVE_KEYWORDS = listOf(
+        "bpi", "pwcc", "dbmobile", "rcbc", "hanpass", "postbank",
+        "bank", "pay", "wallet", "secure", "guard",
+    )
+    fun matches(packageName: String) = SENSITIVE_KEYWORDS.any { packageName.lowercase().contains(it) }
+}
+```
+
+命中后默认开启 `spoofProcSelf` 与 `forceEnabled`——与 GBox 对银行/支付包的处理一致；
+其余应用默认只开 `hideHookTraces`。
+
+#### 2.3 生效链路
+
+```
+GuestActivityHost.start(app)
+  ├─ NativeIo.ensureLoaded()                     // 未打包 so → UNAVAILABLE，继续启动
+  ├─ NativeIo.applyRules(...)                    // IO 重定向规则
+  ├─ AntiDetectStore.get(pkg) → AntiDetectApplier.apply(...)   // 反检测开关
+  └─ GuestContext.bindService → IntegrityBindInterceptor       // Integrity / DroidGuard 拦截
+        ├─ Play Store + 空快照 → ByteArray(0)
+        ├─ 其它 + LOCAL_SHIM  → 合成 token
+        └─ 其它 + REMOTE      → 远程代签（协议见 docs/12）
+```
+
+---
+
+### 3. 仍未生效的部分（说清楚原因）
+
+| 能力 | 阻塞点 |
+|---|---|
+| `/proc/self`、`maps`、属性、网络黑名单 | 必须 native（ByteHook）。当前 SDK 无 NDK/CMake，无法构建 `libopengbox-io.so`；JNI 声明已就位（`NativeIo`），so 一旦打包即生效 |
+| DroidGuard 远端 verdict 的**协议级回填** | 需要真机抓 `IDroidGuardService` 的 transaction 与回调结构；当前桩返回空/占位 token |
+| 权限伪造、`FLAG_SYSTEM`、包可见性 | 需要 PMS/AM 的 Binder Hook（M4），当前仅有表与文档 |
+| `Activity.startActivity` 拦截 | `Instrumentation.execStartActivity` 是隐藏 API，SDK 不可 override；需框架级 Hook |
+
+---
+
+### 4. 与 GBox 的行为差异（仅剩的）
+
+| 维度 | GBox | OpenGBox |
+|---|---|---|
+| 空快照触发 | 在 microG 源码里按 `isGbox()` 判断 | 在容器 `bindService` 层判断（不改 microG） |
+| 云机 | 自家服务 | 用户自建端点（协议公开） |
+| 开关粒度 | 宿主内写死包名 | 应用详情页可开关 + 关键字自动命中 |
+| native | 自研 `libvlitecore` | `libopengbox-io`（待构建） |
+
+---
+
+### 5. 构建 native 的前置条件
+
+```powershell
+sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+## 然后按 docs/13 建 core/src/main/cpp 并接入 externalNativeBuild
+```
+
+so 打包后无需改 Java 代码：`NativeIo.ensureLoaded()` 会从 `UNAVAILABLE` 变为 `LOADED`，
+反检测与 IO 重定向自动生效。
 
 ---
 

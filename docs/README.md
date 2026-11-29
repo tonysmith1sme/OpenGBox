@@ -43,6 +43,7 @@
 | [11 测试与验证方案](11-测试与验证方案.md) | 基准应用集、GMS 自检用例、设备矩阵、指标与门禁 | 测试/QA |
 | [12 完整性与环境校验兼容方案](12-完整性与环境校验兼容方案.md) | Play Integrity / SafetyNet / DroidGuard 的链路、三种策略、远程代签协议、风险边界 | 系统/后端 |
 | [13 M3 native IO 重定向设计](13-M3-native-IO重定向设计.md) | ByteHook 方案、需 Hook 的函数清单、JNI 契约、施工步骤与降级策略 | native/系统 |
+| [14 反检测与 Integrity 照搬实现](14-反检测与Integrity照搬实现.md) | GBox 原始做法 → 本项目实现对照、空快照/云机等价物、阻塞点 | 系统/逆向 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |

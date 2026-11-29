@@ -33,6 +33,8 @@ cd OpenGBox-app
 | M2 | 容器运行时：单 Activity + 独立 Resources + `Activity.attach` 跑通 guest；Context 路径的 `startActivity` 转发、`bindService` 接管 | ✅ 基础可用（Activity 内部跳转待框架 Hook） |
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 本地桩 Binder + 远程代签客户端 | ✅ 框架可用，远程 token 回填待补 |
 | M3 | Java 层：guest 私有存储隔离、Locale 注入、设备模板持久化；native IO 重定向 JNI 桥（未打包 so 时降级） | 🚧 Java 层完成，native 待 NDK 构建 |
+| M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 链路完成，native 生效待 so |
+| M2.5+ | Play 商店 Integrity 空快照（GBox 式）、DroidGuard 绑定拦截 | ✅ 容器层已实现 |
 | M4 | microG 一键安装进容器 + 账号桥 | 规划中 |
 | M5 | GMS 兼容应答（版本/FLAG_SYSTEM/模块声明） | 规划中 |
 
