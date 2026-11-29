@@ -28,9 +28,16 @@ class ContainerEngine private constructor(context: Context) {
     val installer = AppInstaller(appContext, paths, registry, inspector)
     val runtime = ContainerRuntime(appContext)
     val gms = GmsEnvironment(appContext)
+    private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
 
     fun apps(): List<InstalledApp> =
         registry.list().sortedBy { it.label.lowercase() }
+
+    /** 宿主已安装、但还没进容器库的应用（"可克隆"列表）。 */
+    fun importableHostApps(): List<com.tony.opengbox.core.installer.HostApp> {
+        val installed = registry.list().map { it.packageName }.toSet()
+        return hostScanner.scan(excludePackages = installed)
+    }
 
     fun gmsStatus(): GmsStatus = gms.detect()
 

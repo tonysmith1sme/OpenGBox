@@ -56,6 +56,31 @@ class AppInstaller(
             }
         }
 
+    /**
+     * 从宿主已安装应用导入（"克隆"）：把系统的 `base.apk` 复制进容器库。
+     * 与 GBox 的 `SDK().y("package:" + pkg, cfg)` 语义一致——容器自己保存一份 APK。
+     */
+    suspend fun importFromHost(
+        hostApkPath: String?,
+        userId: Int = ContainerPaths.DEFAULT_USER_ID,
+    ): InstallOutcome = withContext(Dispatchers.IO) {
+        if (hostApkPath.isNullOrBlank()) {
+            return@withContext InstallOutcome.Failure("无法读取该应用的安装包路径")
+        }
+        val src = File(hostApkPath)
+        if (!src.isFile) return@withContext InstallOutcome.Failure("安装包不可读：$hostApkPath")
+
+        val staged = File(paths.stagingDir(context), "import-${System.currentTimeMillis()}.apk")
+        try {
+            src.copyTo(staged, overwrite = true)
+            installFile(staged, userId)
+        } catch (t: Throwable) {
+            InstallOutcome.Failure(t.message ?: t.javaClass.simpleName)
+        } finally {
+            staged.delete()
+        }
+    }
+
     private fun commit(info: ApkInfo, apk: File, userId: Int): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
