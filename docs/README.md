@@ -1,0 +1,100 @@
+# GBox 逆向分析与 OpenGBox 开源仿制计划
+
+本仓库是两件事的合集：
+
+1. **逆向分析**：对 `GBox_1.8.4.02.apk`（包名 `com.gbox.android`）做静态分析，还原它“在容器里跑 GMS”的完整工作原理；
+2. **仿制计划**：给出一个**开源、可复现、合规**的等价实现方案（代号 **OpenGBox**）的总体设计、路线图、风险与验收方案。
+
+> 分析样本 SHA-256：`E19F71B249AE190067C52DE84C586696315B8E305192C56710961FA72334F5AD`
+> 分析产物目录：`.analysis/`（反编译代码、提取的内置 APK、脚本、中间数据）
+
+---
+
+## 一分钟结论
+
+| 问题 | 结论 |
+|---|---|
+| GBox 是什么？ | 一个“容器 + 假 GMS”的产品：自研容器内核 `com.vlite.sdk` + 内置 microG 改造版冒充 `com.google.android.gms` + 真 Play 商店 + 伴生 helper |
+| 它怎么骗过系统？ | 组件代理（100 槽位 Stub）、7 组系统服务 Hook、native IO 重定向（ByteHook）、包/签名/版本伪造、Binder 调用身份改写、自建 AccountManager 服务 |
+| 难在哪？ | 不在容器，在**让 Play 商店与第三方 SDK 相信 microG 就是官方 GMS**（版本号/签名/服务应答/账号链路） |
+| 能复刻吗？ | 能。自研容器（Apache-2.0）+ 官方 microG（Apache-2.0）+ 开源商店客户端（GPL 隔离）即可覆盖 90% 场景 |
+| 最大的坑？ | 法律：不能用 VirtualApp 系代码、不能分发 Play 商店 APK、不做反检测/风控绕过 |
+
+---
+
+## 文档导航
+
+**想一次读完**：看 [`GBox-逆向分析与OpenGBox仿制计划-全本.md`](GBox-逆向分析与OpenGBox仿制计划-全本.md)（各分册合并版），或直接打开 [`GBox-逆向分析与OpenGBox仿制计划.docx`](GBox-逆向分析与OpenGBox仿制计划.docx)（含 216 个标题 / 87 张表，适合评审与批注）。
+
+**想按主题查阅**：见下表。
+
+| 文档 | 内容 | 读者 |
+|---|---|---|
+| [01 逆向方法与原始数据](01-逆向方法与原始数据.md) | 工具链、APK 结构、dex/native/组件统计、内置三件套、后端域名、包结构地图 | 想复现分析的人 |
+| [02 运行架构总览](02-运行架构总览.md) | 三层架构图、进程模型、启动时序、GMS 拼装方式、与 VirtualApp 的异同 | 所有人（先读这篇） |
+| [03 容器内核 vlite](03-容器内核-vlite.md) | 生命周期代理、组件代理、系统服务 Hook 清单、IO/属性重定向、隔离模型 | 系统工程师 |
+| [04 GMS·账号·认证链路](04-GMS与账号链路.md) | GMS 桥、Binder 身份代理、账号服务、签名与版本伪装 | 系统/逆向 |
+| [05 商店与下载管线](05-商店与下载管线.md) | Play 协议客户端、token 来源、OBB/splits、安装与状态同步 | 应用/后端 |
+| [06 宿主业务与运营模块](06-宿主业务与运营模块.md) | 首启流程、预置包、应用管理、后端接口、商业化、帮助中心 | 产品/应用 |
+| [07 microG 改造分析](07-microG改造分析.md) | 改造点清单、与上游差异、复刻时的取舍 | 逆向/系统 |
+| [08 开源仿制总体设计](08-开源仿制总体设计.md) | 技术选型（含被否方案）、模块划分、接口契约、数据布局、伪造策略 | 架构师 |
+| [09 实施路线图与里程碑](09-实施路线图与里程碑.md) | P0–P4 阶段、任务拆解、估时、人力、门禁 | 项目负责人 |
+| [10 风险、许可证与合规](10-风险许可证与合规.md) | 许可证矩阵、法律风险登记、合规红线、隐私设计、发布渠道 | 负责人/法务 |
+| [11 测试与验证方案](11-测试与验证方案.md) | 基准应用集、GMS 自检用例、设备矩阵、指标与门禁 | 测试/QA |
+| [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
+| [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
+| [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
+| `.analysis/reports/01..05-*.md` | 五份专题长篇报告（82KB/53KB/169KB/39KB/…），逐行证据与未解之谜 | 深挖用 |
+
+---
+
+## 目录结构
+
+```
+OpenGBox/
+├── GBox_1.8.4.02.apk        # 分析样本（不随发布分发）
+├── docs/                    # 本套文档（交付物主体）
+│   └── appendix/
+├── OpenGBox-app/            # 仿制工程的 Android 脚手架（待按 08 的模块划分改造）
+└── .analysis/               # 逆向产物（体积大，不入库）
+    ├── apktool/             # apktool 解包：Manifest、res、smali
+    ├── jadx/                # jadx 反编译 Java 源码
+    ├── samples/             # 提取的内置 APK 与原生库
+    ├── raw/                 # 清单树、badging、字符串表、URL 表
+    ├── scripts/             # 分析脚本（可复跑）
+    └── reports/             # 各专题分析中间报告
+```
+
+---
+
+## 复现分析
+
+```powershell
+# 1) 工具链（首次）
+#    下载 Temurin JDK17 / apktool 3.0.3 / jadx 1.5.7 到 .tools/（步骤见 01）
+
+# 2) 反编译
+$env:JAVA_HOME='E:\OpenGBox\.tools\jdk-17.0.21.1+2'
+java -Xmx4g -jar .tools\apktool.jar d -f -o .analysis\apktool GBox_1.8.4.02.apk
+.tools\jadx\bin\jadx.bat -d .analysis\jadx --no-res --no-imports -j 8 GBox_1.8.4.02.apk
+
+# 3) 统计数据
+python .analysis\scripts\dex_stats.py GBox_1.8.4.02.apk
+python .analysis\scripts\manifest_procs.py .analysis\raw\manifest_tree.txt
+python .analysis\scripts\manifest_to_csv.py .analysis\raw\manifest_tree.txt docs\appendix\A-组件清单.csv
+```
+
+---
+
+## 仿制工程的下一步
+
+1. 读 [02](02-运行架构总览.md) → [08](08-开源仿制总体设计.md) → [09](09-实施路线图与里程碑.md)；
+2. 按 08 §3 把 `OpenGBox-app/` 从“单模块脚手架”改成 `app / core-api / core-container / core-native / core-gmscompat / preset / helper` 多模块；
+3. 从 09 的 **T0.2 Stub 生成器** 开始动手（这是所有后续工作的前置）；
+4. 每完成一个里程碑，按 [11](11-测试与验证方案.md) 跑门禁。
+
+---
+
+## 使用边界（简述）
+
+本项目面向“在缺少 Google 服务的设备上运行依赖 GMS 的普通应用”，并明确**不提供**：绕过应用风控/反检测、静默安装、账号池/代登录、破解与去 DRM、分发 Google 专有二进制。详见 [10 风险与合规](10-风险许可证与合规.md)。
