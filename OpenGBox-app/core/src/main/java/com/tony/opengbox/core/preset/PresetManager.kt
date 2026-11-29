@@ -47,21 +47,25 @@ class PresetManager(
                 val json = JSONObject(body)
                 val version = json.optString("tag_name", json.optString("name", "unknown"))
                 val assets = json.optJSONArray("assets") ?: error("Release 没有资产")
-                var found: PresetRelease? = null
+                val candidates = ArrayList<AssetInfo>(assets.length())
                 for (i in 0 until assets.length()) {
                     val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name")
-                    if (!preset.assetPattern.matches(name)) continue
-                    found = PresetRelease(
-                        preset = preset,
-                        versionName = version,
-                        downloadUrl = a.optString("browser_download_url"),
+                    candidates += AssetInfo(
+                        name = a.optString("name"),
+                        url = a.optString("browser_download_url"),
                         size = a.optLong("size"),
-                        digest = a.optString("digest").takeIf { it.startsWith("sha256:") },
+                        digest = a.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
                     )
-                    break
                 }
-                found ?: error("Release 中没有匹配 ${preset.assetPattern} 的 APK")
+                val picked = AssetSelector.select(candidates, preset)
+                    ?: error("Release 中没有匹配 ${preset.assetPattern} 的 APK")
+                PresetRelease(
+                    preset = preset,
+                    versionName = version,
+                    downloadUrl = picked.url,
+                    size = picked.size,
+                    digest = picked.digest,
+                )
             }
         }
 

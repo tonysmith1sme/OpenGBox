@@ -15,11 +15,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -72,6 +75,8 @@ fun SettingsScreen(
 
     val engine = com.tony.opengbox.core.ContainerEngine.get(context)
     var accountCount by remember { mutableStateOf(engine.accounts.count()) }
+    var rewriteIdentity by remember { mutableStateOf(engine.integrity.settings.rewriteIdentity) }
+    var hookStatus by remember { mutableStateOf(engine.frameworkHookStatus()) }
     val requestAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -187,6 +192,38 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Security, contentDescription = null) },
+                headlineContent = { Text("出站身份自洽化") },
+                supportingContent = {
+                    Text("把请求体里 guest 自述的 uid / 包名改成内核实际盖章的身份，修 APP_UID_MISMATCH")
+                },
+                trailingContent = {
+                    Switch(
+                        checked = rewriteIdentity,
+                        onCheckedChange = {
+                            rewriteIdentity = it
+                            engine.integrity.settings.rewriteIdentity = it
+                        },
+                    )
+                },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Extension, contentDescription = null) },
+                headlineContent = { Text("框架 Hook（多页面跳转）") },
+                supportingContent = {
+                    Text(
+                        when {
+                            hookStatus == null -> "点一下安装并查看状态"
+                            hookStatus!!.installed -> "${hookStatus!!.target} 已接管，guest 可多页跳转"
+                            else -> "不可用：${hookStatus!!.note}"
+                        },
+                    )
+                },
+                modifier = Modifier.clickable { hookStatus = engine.installFrameworkHooks() },
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
