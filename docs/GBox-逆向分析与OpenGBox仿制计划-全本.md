@@ -4272,6 +4272,19 @@ stopService(Intent)
 
 ---
 
+#### 2.5 ContentProvider 初始化（顺带补上）
+
+真实 Android 的顺序是 `attachBaseContext → ContentProvider.onCreate → Application.onCreate`。
+容器没有 AMS，所以系统永远不会替 guest 建 Provider → **依赖 `Provider.onCreate` 初始化的 SDK
+（androidx Startup、Firebase、各类启动库）在容器里等于没初始化**。
+
+`GuestProviderHost` 在 Application.onCreate **之前**扫描 APK 声明的 Provider，逐个
+`instantiate → attachInfo → onCreate`，顺序与真实系统一致。
+
+边界：只做**同进程初始化**；跨进程 `ContentResolver.query()` 需要 ContentResolver Hook，未做。
+
+---
+
 ### 3 通知转发
 
 #### 3.1 为什么不能直接放行
@@ -4380,7 +4393,7 @@ adb logcat -s OpenGBoxTrace | Select-String "service|notify|push"
 |---|---|---|
 | Activity 代理 | ✅ | ✅（单页 + 多页跳转） |
 | Service 代理 | ✅ | ✅ 本轮（bind/start/stop，单进程） |
-| ContentProvider | ✅ | ❌ |
+| ContentProvider | ✅ | 🟡 本轮（同进程初始化；跨进程 query 未做） |
 | 多进程 `:vlappXX` | ✅ | ❌ |
 | 通知统一管理 | ✅ | ✅ 本轮（标题/正文级） |
 | 角标/快捷方式/悬浮窗 | ✅ | ❌ |
