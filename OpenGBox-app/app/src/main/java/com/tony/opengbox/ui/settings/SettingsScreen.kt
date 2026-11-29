@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.tony.opengbox.core.model.GmsStatus
 import com.tony.opengbox.core.storage.AppSettings
-import com.tony.opengbox.ui.detail.formatSize
+import com.tony.opengbox.core.util.formatSize
 
 /**
  * 设置页：外观 / 运行环境 / 存储 / 关于。
