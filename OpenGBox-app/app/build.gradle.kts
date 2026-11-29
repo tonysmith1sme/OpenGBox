@@ -17,11 +17,39 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        // 只打包容器支持的 ABI（compose 自带的 x86 版 libandroidx.graphics.path.so 会被剔除）
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    lint {
+        // 刻意保持 targetSdk 28（hidden API 放宽，与 GBox 一致），也不上架 Google Play，
+        // 因此关闭 release 期的 targetSdk 过期检查
+        checkReleaseBuilds = false
+        disable += setOf("ExpiredTargetSdkVersion")
     }
 
     buildFeatures {
         compose = true
+    }
+
+    buildTypes {
+        debug {
+            // 调试包保留完整符号，方便真机抓协议
+            isMinifyEnabled = false
+        }
+        release {
+            // R8 会把未引用的 material-icons-extended 图标整类删掉（约 9 MB）
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
     }
 
     compileOptions {

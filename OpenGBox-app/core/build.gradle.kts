@@ -16,7 +16,8 @@ android {
         consumerProguardFiles("consumer-rules.pro")
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // arm64 为主，arm32 兼容老设备（ShadowHook 两种 ABI 都支持）
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 

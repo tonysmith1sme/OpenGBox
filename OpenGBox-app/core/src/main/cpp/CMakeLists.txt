@@ -39,3 +39,8 @@ target_include_directories(opengbox-io PRIVATE
 
 target_compile_options(opengbox-io PRIVATE -Os -fvisibility=hidden -fno-exceptions -fno-rtti)
 target_link_libraries(opengbox-io log)
+
+# 发布包去掉符号表：ShadowHook 的符号表能占 3 MB/ABI 以上，而这些符号只在调试期有用
+if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    target_link_options(opengbox-io PRIVATE -Wl,-s)
+endif()
