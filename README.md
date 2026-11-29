@@ -35,10 +35,10 @@ cd OpenGBox-app
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |
-| M4 | microG 组件：官方 Release 打分选包/校验/装进容器；账号桥（列表 + 取 token） | ✅ 代码完成，待真机验证 |
+| M4 | microG 组件：官方 Release 打分选包/校验/装进容器；账号桥（列表 + 取 token）+ **guest 可见的账号服务注入** | ✅ 代码完成，待真机验证 |
 | M5 | GMS 应答：PackageManager 应答层 + **GMS broker 网关**（`IGmsServiceBroker.getService`） | ✅ 代码完成，待真机验证 |
 
-产物与质量：`app-debug.apk` 24.9 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.15 MB**（R8 + 符号剥离）；**51 个单测**全绿。
+产物与质量：`app-debug.apk` 24.9 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.15 MB**（R8 + 符号剥离）；**57 个单测**全绿。
 
 **M1 已实现的功能**
 

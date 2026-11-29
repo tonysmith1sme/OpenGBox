@@ -20,8 +20,9 @@
 | C7 | 双 ABI（arm64-v8a + armeabi-v7a） | ✅ | CMake 两种架构编译通过 |
 | C8 | 发布包瘦身（R8 + 资源压缩 + 符号剥离） | ✅ | 24.88 MB → **2.15 MB** |
 | C9 | microG 资产选择与版本比较 | ✅ | 7 个单测 |
+| C10 | 账号服务注入（guest 的 `AccountManager` 能看到账号） | ✅ | 6 个单测 |
 
-单测总数：**51**（此前 18），全部 JVM 可跑，`./gradlew :core:testDebugUnitTest`。
+单测总数：**57**（此前 18），全部 JVM 可跑，`./gradlew :core:testDebugUnitTest`。
 
 ---
 
@@ -211,7 +212,7 @@ debug 包**故意不混淆**：真机排查依赖类名与行号；release 的 R
 
 ---
 
-## 8 单测分布（51 个）
+## 8 单测分布（57 个）
 
 | 文件 | 数量 | 覆盖 |
 |---|---|---|
@@ -223,6 +224,7 @@ debug 包**故意不混淆**：真机排查依赖类名与行号；release 的 R
 | `IntegrityClosureTest` | 12 | 身份改写规则、binder 槽位保护、回包形状、broker 布局与路由 |
 | `GuestIntentRouterTest` | 5 | 多 Activity 路由决策 |
 | `AssetSelectorTest` | 7 | microG 资产打分与版本比较 |
+| `AccountQueryTest` | 6 | 账号查询参数下标（错了就"注入成功但看不到账号"） |
 
 设计原则：**凡是能变成纯函数的都抽成纯函数**（`AidlParcel` / `ParcelRewriter` /
 `CallbackProtocol` / `BrokerRequest` / `GuestIntentRouter` / `AssetSelector`），
@@ -230,7 +232,44 @@ debug 包**故意不混淆**：真机排查依赖类名与行号；release 的 R
 
 ---
 
-## 9 下一轮真机验证清单
+## 9 账号服务注入（T5.1）
+
+`AccountBridge`（M4）只打通了**数据面**：宿主自己能列出 `com.google` 账号、能代取 token。
+但 guest 调 `AccountManager.getAccountsByType("com.google")` 走的是系统的 `account` 服务，
+拿到的仍是空结果 —— 于是出现"账号桥就绪，但应用里看不到账号"。
+
+关键差异：`AccountManager.get(context)` **每次**都从 `ServiceManager.getService("account")` 取服务
+（不像 PM/AM 有静态缓存），所以只要把 `ServiceManager.sCache["account"]` 换掉，
+guest 之后的所有账号调用都会落到我们这里。
+
+`BinderTap` 是这个能力的通用底座：
+
+| 情况 | 行为 |
+|---|---|
+| 我们接管的 code（`getAccounts*`） | 自己回包：`writeNoException` + `writeTypedArray(Account[], 0)` |
+| 其它 code（加账号/取 token/删账号…） | **同一个 parcel 原样透传**给真实 binder |
+
+透传是安全的：接口描述符与参数布局完全一致，`transact` 只是换了个接收者。
+这样既不用实现几百个方法，也不会改变其它账号行为。
+
+`TRANSACTION_*` 的具体数字**不写死**：运行期从 `android.accounts.IAccountManager$Stub`
+的静态字段读（`HiddenApi.getStaticInt`，走 `Unsafe.getInt`），因此跨 Android 版本不需要改代码。
+
+参数下标是最容易错的地方（各方法顺序不同）：
+
+| 方法 | 账号类型所在位置 |
+|---|---|
+| `getAccountsAsUser(accountType, userId, opPackageName)` | 第 1 个字符串 |
+| `getAccountsForPackage(packageName, uid, accountType)` | 第 3 个字符串 |
+| `getAccountsByTypeForPackage(type, packageName, opPackageName)` | 第 1 个字符串 |
+| `getAccounts(accountType, opPackageName)` | 第 1 个字符串 |
+
+下标错了的表现是"注入成功但返回 0 个账号"，在真机上极难定位，
+所以这段判断被抽成纯函数 `AccountQuery` 并钉了 6 个单测。
+
+---
+
+## 10 下一轮真机验证清单
 
 > 手机插回来后按顺序执行；每一步都给"期望日志"，判读标准写在后面。
 
@@ -254,6 +293,7 @@ adb logcat -c; adb logcat -s OpenGBoxTrace OpenGBoxProbeGuest
 | 7 | 同上 | `callback bundle code=1 ok=true` | 若全为 `ok=false`/异常，把整段 `files/trace/*.log` 取回来，按实际形状补一个枚举 |
 | 8 | 直通 + 自洽化开启 | `身份改写：int@0x... 10000→10123` / `bind forwarded` | 若出现 `-7` 仍在，说明 mismatch 不来自请求体字段，需按第 5 步的真实 dump 再定位 |
 | 9 | SafetyNet/DroidGuard 类应用 | `broker getService svc=... → 容器桩` + `broker reply status=0` | `status=8` 表示该服务名不在路由表，需补后缀 |
+| 10 | guest 里调 `AccountManager.getAccountsByType("com.google")` | `account 服务已注入：...` + `account.getAccountsAsUser 请求 type=com.google → 返回 N 个` | 注入成功但 N=0：多半是参数下标问题（对比 §9 的表）；若日志里没有这一行，说明客户端走的是别的 code |
 
 取日志：
 
@@ -264,7 +304,7 @@ adb shell run-as com.tony.opengbox cat files/trace/<pkg>-<time>.log > trace.txt
 
 ---
 
-## 10 已知限制
+## 11 已知限制
 
 1. **包名改写受长度限制**：不等长包名不改（见 §2）。要做完整改写需重建 parcel。
 2. **`startActivityForResult` 未打通**：AM 代理转发的代理页拿不到 guest 的 `requestCode` 返回值；
@@ -278,7 +318,7 @@ adb shell run-as com.tony.opengbox cat files/trace/<pkg>-<time>.log > trace.txt
 
 ---
 
-## 11 代码地图
+## 12 代码地图
 
 | 文件 | 职责 |
 |---|---|
@@ -297,7 +337,7 @@ adb shell run-as com.tony.opengbox cat files/trace/<pkg>-<time>.log > trace.txt
 
 ---
 
-## 12 小结
+## 13 小结
 
 本轮把"不需要手机就能推进的部分"推进到了尽头：
 
