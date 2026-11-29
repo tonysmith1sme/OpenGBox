@@ -3053,8 +3053,10 @@ microG 自身不产生 Play Integrity verdict（它没有 Google 私钥）。若
 
 # 第十三部分 M3 native IO 重定向设计
 
-> 状态：**Java 层已完成，native 层待构建**。
-> 本文把 M3 的 native 部分写成可直接施工的规格，避免“知道要做但不知道怎么做”。
+> 状态：**已实现并打包**（`lib/arm64-v8a/libopengbox-io.so`）。
+> Hook 基座用 **ShadowHook**（ByteHook 同团队后继项目，MIT），而不是原计划的 ByteHook——
+> 原因：`bytedance/android-inline-hook` 仓库已迁移到 ShadowHook，API 更稳定。
+> 待办：真机验证（本机无可用虚拟化，无法跑模拟器）。
 
 ---
 
@@ -3137,18 +3139,15 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetRules(
 
 ---
 
-### 3. 施工步骤（有 NDK 的机器上）
+### 3. 施工步骤（已完成）
 
-1. `sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"`
-2. 把 ByteHook 以 submodule 或源码方式放入 `third_party/bhook`；
-3. `core/build.gradle.kts` 增加：
-   ```kotlin
-   android { externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } } }
-   ```
-4. `io_redirect.cpp` 里用 `bytehook_hook_all("libc.so", "open", (void*) proxy_open, nullptr, &orig_open)`；
-5. `JNI_OnLoad` 里初始化 bhook，并注册规则；
-6. 在 `GuestActivityHost.start()` 里调用 `NativeIo.applyRules(...)`（已留好位置）；
-7. 验收：guest 写 `/data/data/<pkg>/x` → 落到容器目录；`stat` 能读到；`/sdcard/Android/data/<pkg>` 同理。
+1. 下载 NDK r28b（`28.1.13356709`）与 CMake 3.22.1，写入 `local.properties` 的 `cmake.dir`；
+2. 在 `core/build.gradle.kts` 设置 `ndkPath` / `ndkVersion` / `abiFilters("arm64-v8a")` 与 `externalNativeBuild.cmake`；
+3. ShadowHook 以源码 vendored 到 `core/src/main/cpp/third_party/bhook`（MIT，见其 `VENDORED.md`），
+   由我们的 `CMakeLists.txt` 直接编译其 `.c/.S`，避免其 `cmake_minimum_required(4.0)` 与 AGP 冲突；
+4. `io_redirect.cpp` 在 `JNI_OnLoad` 里 `shadowhook_init` 并安装 hook；
+5. 产物：`core/src/main/cpp` → `libopengbox-io.so`，随 APK 打包（已验证 APK 内含该 so）；
+6. 验收：guest 写 `/data/data/<pkg>/x` → 落到容器目录；`stat` 能读到；`/sdcard/Android/data/<pkg>` 同理（真机待验）。
 
 ---
 
@@ -3201,14 +3200,17 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetRules(
 
 | # | 我们的实现 | 文件 | 状态 |
 |---|---|---|---|
-| 1 | 按包点名的反检测开关（含银行/支付关键字自动命中） | `core/antidetect/AntiDetection.kt` | ✅ 配置与下发链路完成，native 未就绪时降级 |
-| 2 | `/proc/self` 伪造开关 → `NativeIo.mapPidSelfFile` | `NativeIo.kt` + `AntiDetectApplier` | ⏳ 需 native |
-| 3 | 属性覆盖/屏蔽 → `NativeIo.addNativeProp/addBlockedPropKey` | 同上 | ⏳ 需 native |
-| 4 | 网络黑名单 | 规划（`NativeIo.addBlockedInetAddress`） | ⏳ 需 native |
+| 1 | 按包点名的反检测开关（含银行/支付关键字自动命中） | `core/antidetect/AntiDetection.kt` | ✅ |
+| 2 | `/proc/self` 伪造（maps 过滤 / cmdline 预留） | `cpp/io_redirect.cpp` | ✅ 已编译进 so（真机待验） |
+| 3 | 属性覆盖/屏蔽（`__system_property_get`） | `cpp/prop_redirect.cpp` | ✅ 已编译进 so（真机待验） |
+| 4 | 网络黑名单 | 规划（`NativeIo.addBlockedInetAddress`） | ⏳ |
 | 5 | 远程代签（GBox 云机的等价物） | `IntegrityManager` + `RemoteAttestClient` | ✅ 客户端完成，协议回填待补 |
-| 6 | **Play 商店空快照**：`DroidGuard` 绑定被拦截，`pkg==com.android.vending` 且开关开启时回 `ByteArray(0)` | `IntegrityBindInterceptor.kt`（`emptySnapshot` 分支） | ✅ 已实现（容器层） |
-| 7 | 权限伪造 | 规划（`permission` 分流表已从 GBox 解出，见 docs/04 §2.3） | ⏳ 需 PMS/AM Hook |
+| 6 | **Play 商店空快照**：`DroidGuard` 绑定被拦截，`pkg==com.android.vending` 且开关开启时回 `ByteArray(0)` | `IntegrityBindInterceptor.kt` | ✅ |
+| 7 | 权限伪造 | 规划（分流表已从 GBox 解出，见 docs/04 §2.3） | ⏳ 需 PMS/AM Hook |
 | 8 | 版本/`FLAG_SYSTEM` 伪装 | 规划（`core/gmscompat`） | ⏳ 需 Hook |
+
+> native 侧已落地：`libopengbox-io.so`（arm64-v8a）随 APK 打包，`NativeIo.ensureLoaded()` 在启动时会真正安装 Hook；
+> 只有设备/模拟器验证尚未做（本机无虚拟化）。
 
 #### 2.1 关键实现片段（Play 商店空快照）
 

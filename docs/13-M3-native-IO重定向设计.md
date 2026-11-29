@@ -1,7 +1,9 @@
-# 13 M3 native IO 重定向设计（待接入 NDK）
+# 13 M3 native IO 重定向（已实现，arm64-v8a）
 
-> 状态：**Java 层已完成，native 层待构建**。
-> 本文把 M3 的 native 部分写成可直接施工的规格，避免“知道要做但不知道怎么做”。
+> 状态：**已实现并打包**（`lib/arm64-v8a/libopengbox-io.so`）。
+> Hook 基座用 **ShadowHook**（ByteHook 同团队后继项目，MIT），而不是原计划的 ByteHook——
+> 原因：`bytedance/android-inline-hook` 仓库已迁移到 ShadowHook，API 更稳定。
+> 待办：真机验证（本机无可用虚拟化，无法跑模拟器）。
 
 ---
 
@@ -84,18 +86,15 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetRules(
 
 ---
 
-## 3. 施工步骤（有 NDK 的机器上）
+## 3. 施工步骤（已完成）
 
-1. `sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"`
-2. 把 ByteHook 以 submodule 或源码方式放入 `third_party/bhook`；
-3. `core/build.gradle.kts` 增加：
-   ```kotlin
-   android { externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } } }
-   ```
-4. `io_redirect.cpp` 里用 `bytehook_hook_all("libc.so", "open", (void*) proxy_open, nullptr, &orig_open)`；
-5. `JNI_OnLoad` 里初始化 bhook，并注册规则；
-6. 在 `GuestActivityHost.start()` 里调用 `NativeIo.applyRules(...)`（已留好位置）；
-7. 验收：guest 写 `/data/data/<pkg>/x` → 落到容器目录；`stat` 能读到；`/sdcard/Android/data/<pkg>` 同理。
+1. 下载 NDK r28b（`28.1.13356709`）与 CMake 3.22.1，写入 `local.properties` 的 `cmake.dir`；
+2. 在 `core/build.gradle.kts` 设置 `ndkPath` / `ndkVersion` / `abiFilters("arm64-v8a")` 与 `externalNativeBuild.cmake`；
+3. ShadowHook 以源码 vendored 到 `core/src/main/cpp/third_party/bhook`（MIT，见其 `VENDORED.md`），
+   由我们的 `CMakeLists.txt` 直接编译其 `.c/.S`，避免其 `cmake_minimum_required(4.0)` 与 AGP 冲突；
+4. `io_redirect.cpp` 在 `JNI_OnLoad` 里 `shadowhook_init` 并安装 hook；
+5. 产物：`core/src/main/cpp` → `libopengbox-io.so`，随 APK 打包（已验证 APK 内含该 so）；
+6. 验收：guest 写 `/data/data/<pkg>/x` → 落到容器目录；`stat` 能读到；`/sdcard/Android/data/<pkg>` 同理（真机待验）。
 
 ---
 

@@ -24,14 +24,17 @@
 
 | # | 我们的实现 | 文件 | 状态 |
 |---|---|---|---|
-| 1 | 按包点名的反检测开关（含银行/支付关键字自动命中） | `core/antidetect/AntiDetection.kt` | ✅ 配置与下发链路完成，native 未就绪时降级 |
-| 2 | `/proc/self` 伪造开关 → `NativeIo.mapPidSelfFile` | `NativeIo.kt` + `AntiDetectApplier` | ⏳ 需 native |
-| 3 | 属性覆盖/屏蔽 → `NativeIo.addNativeProp/addBlockedPropKey` | 同上 | ⏳ 需 native |
-| 4 | 网络黑名单 | 规划（`NativeIo.addBlockedInetAddress`） | ⏳ 需 native |
+| 1 | 按包点名的反检测开关（含银行/支付关键字自动命中） | `core/antidetect/AntiDetection.kt` | ✅ |
+| 2 | `/proc/self` 伪造（maps 过滤 / cmdline 预留） | `cpp/io_redirect.cpp` | ✅ 已编译进 so（真机待验） |
+| 3 | 属性覆盖/屏蔽（`__system_property_get`） | `cpp/prop_redirect.cpp` | ✅ 已编译进 so（真机待验） |
+| 4 | 网络黑名单 | 规划（`NativeIo.addBlockedInetAddress`） | ⏳ |
 | 5 | 远程代签（GBox 云机的等价物） | `IntegrityManager` + `RemoteAttestClient` | ✅ 客户端完成，协议回填待补 |
-| 6 | **Play 商店空快照**：`DroidGuard` 绑定被拦截，`pkg==com.android.vending` 且开关开启时回 `ByteArray(0)` | `IntegrityBindInterceptor.kt`（`emptySnapshot` 分支） | ✅ 已实现（容器层） |
-| 7 | 权限伪造 | 规划（`permission` 分流表已从 GBox 解出，见 docs/04 §2.3） | ⏳ 需 PMS/AM Hook |
+| 6 | **Play 商店空快照**：`DroidGuard` 绑定被拦截，`pkg==com.android.vending` 且开关开启时回 `ByteArray(0)` | `IntegrityBindInterceptor.kt` | ✅ |
+| 7 | 权限伪造 | 规划（分流表已从 GBox 解出，见 docs/04 §2.3） | ⏳ 需 PMS/AM Hook |
 | 8 | 版本/`FLAG_SYSTEM` 伪装 | 规划（`core/gmscompat`） | ⏳ 需 Hook |
+
+> native 侧已落地：`libopengbox-io.so`（arm64-v8a）随 APK 打包，`NativeIo.ensureLoaded()` 在启动时会真正安装 Hook；
+> 只有设备/模拟器验证尚未做（本机无虚拟化）。
 
 ### 2.1 关键实现片段（Play 商店空快照）
 
