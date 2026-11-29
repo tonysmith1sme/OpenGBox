@@ -30,6 +30,10 @@ enum class IntegrityApi(val label: String, val note: String) {
         "Widevine DRM",
         "流媒体版权保护，L1/L3 等级与设备证明相关。",
     ),
+    GMS_BROKER(
+        "GMS Service Broker",
+        "GMS 的统一服务入口（IGmsServiceBroker）：SafetyNet/DroidGuard/Auth 都从这里取服务句柄。",
+    ),
 }
 
 /** 单个 APK 的扫描结论。 */

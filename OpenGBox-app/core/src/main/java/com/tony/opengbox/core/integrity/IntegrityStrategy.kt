@@ -60,11 +60,22 @@ class IntegritySettings(context: Context) {
         get() = sp.getString(KEY_TOKEN, "").orEmpty()
         set(value) = sp.edit().putString(KEY_TOKEN, value.trim()).apply()
 
+    /**
+     * 出站身份自洽化（uid/包名改写）。
+     *
+     * 开启后容器会自己 bind 真实服务并做中间人，把请求体里"guest 自述的 uid/包名"
+     * 换成内核实际盖章的值，避免 `-7 APP_UID_MISMATCH` 这类"声明与事实不符"的拒绝。
+     */
+    var rewriteIdentity: Boolean
+        get() = sp.getBoolean(KEY_REWRITE, true)
+        set(value) = sp.edit().putBoolean(KEY_REWRITE, value).apply()
+
     fun isRemoteConfigured(): Boolean = remoteEndpoint.startsWith("http")
 
     private companion object {
         const val KEY_STRATEGY = "strategy"
         const val KEY_ENDPOINT = "remote_endpoint"
         const val KEY_TOKEN = "remote_token"
+        const val KEY_REWRITE = "rewrite_identity"
     }
 }

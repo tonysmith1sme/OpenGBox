@@ -76,7 +76,7 @@ class GuestContext(
     // ---- T2.5：完整性服务拦截 ----
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
-        if (integrityInterceptor?.intercept(service, conn, this, guestPackage) == true) return true
+        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         return super.bindService(service, trace(conn, service), flags)
     }
 
@@ -87,7 +87,7 @@ class GuestContext(
         executor: Executor,
         conn: ServiceConnection,
     ): Boolean {
-        if (integrityInterceptor?.intercept(service, conn, this, guestPackage) == true) return true
+        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         return super.bindService(service, flags, executor, trace(conn, service))
     }
 

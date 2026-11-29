@@ -103,9 +103,17 @@ class GuestActivityHost(private val host: Activity) {
                 logLine("反检测开关：${if (ok) "已下发" else "降级（native 未就绪）"}")
             }
 
+            val traceSink = if (com.tony.opengbox.core.integrity.TraceSettings(host).enabled) {
+                com.tony.opengbox.core.integrity.TraceSink(host, app.packageName).also {
+                    logLine("协议抓取已开启：${it.path()}")
+                }
+            } else null
+
             val integrityInterceptor = com.tony.opengbox.core.integrity.IntegrityBindInterceptor(
+                context = host,
                 manager = engine.integrity,
                 antiDetectStore = antiStore,
+                sink = traceSink,
             ) { logLine(it) }
             logLine("完整性策略：${engine.integrity.settings.strategy.id}")
             android.util.Log.i("OpenGBoxTrace", "container start: strategy=${engine.integrity.settings.strategy.id}")
@@ -116,12 +124,6 @@ class GuestActivityHost(private val host: Activity) {
                 engine.gmsPackageState(),
             )
             logLine("PackageManager 应答层：GMS=${engine.gmsPackageState().gmsInstalled}")
-
-            val traceSink = if (com.tony.opengbox.core.integrity.TraceSettings(host).enabled) {
-                com.tony.opengbox.core.integrity.TraceSink(host, app.packageName).also {
-                    logLine("协议抓取已开启：${it.path()}")
-                }
-            } else null
 
             val ctx = GuestContext(
                 hostContext = host,
