@@ -64,7 +64,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun provisionBundled() {
         viewModelScope.launch {
-            if (runCatching { engine.provisioner.isUpToDate() }.getOrDefault(true)) {
+            val upToDate = withContext(Dispatchers.IO) {
+                runCatching { engine.provisioner.isUpToDate() }.getOrDefault(true)
+            }
+            if (upToDate) {
                 _state.value = _state.value.copy(provision = ProvisionUi())
                 return@launch
             }
