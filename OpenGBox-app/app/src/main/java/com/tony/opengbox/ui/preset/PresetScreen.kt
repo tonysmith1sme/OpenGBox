@@ -76,9 +76,98 @@ fun PresetScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text(
-                    text = "从 microG 官方仓库下载并安装到容器。OpenGBox 不内置任何 APK。",
+                    text = if (state.bundled.isNotEmpty()) {
+                        "本 APK 已内置 microG ${state.bundledReleaseTag ?: ""}（无需下载、无需在设备上安装任何外部 APK）。" +
+                            "适用于包管理器禁止安装 microG 的环境，例如华为鸿蒙 NEXT 上通过卓易通运行的 Android 容器。"
+                    } else {
+                        "本 APK 未内置 microG（构建时未抓取）。可以用下面的在线方式下载安装。"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            if (state.bundled.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "内置组件（推荐）",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
+                items(state.bundled, key = { "bundled-" + it.preset.id }) { item ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Android, contentDescription = null)
+                                Text(
+                                    text = item.preset.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .weight(1f),
+                                )
+                                Text(
+                                    text = item.preset.versionName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = item.preset.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            Text(
+                                text = "文件 ${item.preset.fileName} · ${item.preset.size / 1024 / 1024} MB · " +
+                                    "sha256 ${item.preset.sha256.take(12)}…\n容器内已装：" +
+                                    (item.installedVersion ?: "未安装"),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            item.error?.let {
+                                Text(
+                                    text = "错误：$it",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+
+                            if (item.installing) {
+                                LinearProgressIndicator(
+                                    progress = { item.progress / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                )
+                                Text(
+                                    text = "${item.stage} ${item.progress}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            } else {
+                                Button(
+                                    onClick = { vm.installBundled(item) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                ) {
+                                    Text(if (item.installedVersion == null) "从内置包装进容器" else "重新安装")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "在线下载（可选）",
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }

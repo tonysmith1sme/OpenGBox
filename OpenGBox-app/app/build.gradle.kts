@@ -32,6 +32,12 @@ android {
         disable += setOf("ExpiredTargetSdkVersion")
     }
 
+    androidResources {
+        // 内置预置包（microG APK）本身已是压缩格式：assets 合并到 app 后是否再压由这里决定。
+        // 不压缩 = 运行时解包是一次裸拷贝（省 1~2 秒的 inflate）。
+        noCompress += listOf("apk")
+    }
+
     buildFeatures {
         compose = true
     }

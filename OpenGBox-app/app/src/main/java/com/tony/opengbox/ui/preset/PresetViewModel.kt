@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.installer.InstallOutcome
+import com.tony.opengbox.core.preset.BundledPreset
 import com.tony.opengbox.core.preset.PresetCatalog
 import com.tony.opengbox.core.preset.PresetPackage
 import com.tony.opengbox.core.preset.PresetRelease
@@ -26,8 +27,24 @@ data class PresetItemUi(
     val error: String? = null,
 )
 
+/** 内置（随 APK 自带）的 microG 条目。 */
+data class BundledItemUi(
+    val preset: BundledPreset,
+    val installedVersion: String? = null,
+    val installing: Boolean = false,
+    val progress: Int = 0,
+    val stage: String = "",
+    val error: String? = null,
+) {
+    val needsUpdate: Boolean
+        get() = installedVersion == null
+}
+
 data class PresetUiState(
     val items: List<PresetItemUi> = PresetCatalog.ALL.map { PresetItemUi(it) },
+    val bundled: List<BundledItemUi> = emptyList(),
+    val bundledReleaseTag: String? = null,
+    val bundledChecked: Boolean = false,
     val message: String? = null,
 )
 
@@ -38,8 +55,20 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<PresetUiState> = _state.asStateFlow()
 
     init {
+        loadBundled()
         refreshInstalled()
         resolveLatest()
+    }
+
+    /** 读 APK 内置的 microG 清单（构建时抓取过才有）。 */
+    private fun loadBundled() {
+        val presets = runCatching { engine.presets.bundledPresets() }.getOrDefault(emptyList())
+        val tag = runCatching { engine.presets.bundledReleaseTag() }.getOrNull()
+        _state.value = _state.value.copy(
+            bundled = presets.map { BundledItemUi(it) },
+            bundledReleaseTag = tag,
+            bundledChecked = true,
+        )
     }
 
     private fun refreshInstalled() {
@@ -47,7 +76,11 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
             val installed = engine.presets.installedVersion(item.preset.packageName)
             item.copy(installedVersion = installed?.first)
         }
-        _state.value = _state.value.copy(items = items)
+        val bundled = _state.value.bundled.map { item ->
+            val installed = engine.presets.installedVersion(item.preset.packageName)
+            item.copy(installedVersion = installed?.first)
+        }
+        _state.value = _state.value.copy(items = items, bundled = bundled)
     }
 
     fun resolveLatest() {
@@ -113,6 +146,30 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 装内置 microG：不用下载、不用在设备上安装任何外部 APK。
+     * 适配"包管理器禁止安装 microG"的环境（鸿蒙 NEXT + 卓易通等）。
+     */
+    fun installBundled(item: BundledItemUi) {
+        viewModelScope.launch {
+            updateBundled(item.preset) { it.copy(installing = true, progress = 0, stage = "准备中", error = null) }
+            val result = engine.presets.installBundled(item.preset) { progress ->
+                updateBundled(item.preset) {
+                    it.copy(progress = progress.percent, stage = progress.stage)
+                }
+            }
+            result.onSuccess { message ->
+                refreshInstalled()
+                updateBundled(item.preset) { it.copy(installing = false, progress = 100, stage = "") }
+                _state.value = _state.value.copy(message = message)
+            }.onFailure { e ->
+                updateBundled(item.preset) {
+                    it.copy(installing = false, error = e.message ?: e.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
     fun consumeMessage() {
         _state.value = _state.value.copy(message = null)
     }
@@ -120,5 +177,10 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
     private fun update(preset: PresetPackage, block: (PresetItemUi) -> PresetItemUi) {
         val items = _state.value.items.map { if (it.preset.packageName == preset.packageName) block(it) else it }
         _state.value = _state.value.copy(items = items)
+    }
+
+    private fun updateBundled(preset: BundledPreset, block: (BundledItemUi) -> BundledItemUi) {
+        val bundled = _state.value.bundled.map { if (it.preset.id == preset.id) block(it) else it }
+        _state.value = _state.value.copy(bundled = bundled)
     }
 }

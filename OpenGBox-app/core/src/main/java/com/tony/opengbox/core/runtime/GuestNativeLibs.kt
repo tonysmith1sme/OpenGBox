@@ -1,0 +1,79 @@
+package com.tony.opengbox.core.runtime
+
+import android.os.Build
+import java.io.File
+import java.util.zip.ZipFile
+
+/**
+ * guest APK 的 native 库解包。
+ *
+ * 为什么必须有这一步：容器里 guest 与宿主同进程，`System.loadLibrary("foo")` 走的是
+ * guest 的 ClassLoader，而 `PathClassLoader` **没有** native 搜索路径。
+ * microG 这种 APK 带 5 个 `.so`（每个 ABI 都有），不解出来就会在 JNI 初始化时崩。
+ *
+ * 做法：把 APK 里 `lib/<首选 ABI>/ *.so` 解到容器私有目录，然后把这个目录作为
+ * `DexClassLoader` 的 librarySearchPath（见 [GuestLoader.create]），
+ * 同时写进 guest `ApplicationInfo.nativeLibraryDir`。
+ */
+class GuestNativeLibs(
+    private val destBase: File,
+    private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
+) {
+
+    data class Result(
+        val libDir: File?,
+        /** 实际解包的 ABI；null 表示该 APK 没有可用 ABI 的库 */
+        val abi: String?,
+        val files: List<String>,
+    ) {
+        val hasLibs: Boolean get() = libDir != null && files.isNotEmpty()
+    }
+
+    fun extract(apk: File): Result {
+        val present = runCatching {
+            ZipFile(apk).use { zip -> zip.entries().asSequence().mapNotNull { entryAbi(it.name) }.toSet() }
+        }.getOrNull() ?: return Result(null, null, emptyList())
+
+        val abi = pickAbi(supportedAbis, present.toList()) ?: return Result(null, null, emptyList())
+        val dir = File(destBase, abi).apply { mkdirs() }
+
+        val extracted = ArrayList<String>(8)
+        runCatching {
+            ZipFile(apk).use { zip ->
+                zip.entries().asSequence()
+                    .filter { entryAbi(it.name) == abi && it.name.endsWith(".so") && !it.isDirectory }
+                    .forEach { entry ->
+                        val name = entry.name.substringAfterLast('/')
+                        val target = File(dir, name)
+                        if (!target.isFile || target.length() != entry.size) {
+                            zip.getInputStream(entry).use { input ->
+                                target.outputStream().use { output -> input.copyTo(output) }
+                            }
+                        }
+                        // 必须可执行，否则 dlopen 会以 EACCES 失败
+                        target.setReadable(true, false)
+                        target.setExecutable(true, false)
+                        extracted += name
+                    }
+            }
+        }.onFailure {
+            // 解包失败不应该让容器起不来：返回已解出的部分，由上层记录日志
+            return Result(dir.takeIf { extracted.isNotEmpty() }, abi, extracted)
+        }
+
+        return Result(dir, abi, extracted)
+    }
+
+    companion object {
+        /** `lib/arm64-v8a/libfoo.so` → `arm64-v8a`；不是 lib 条目返回 null。 */
+        fun entryAbi(entryName: String): String? {
+            if (!entryName.startsWith("lib/")) return null
+            val parts = entryName.split('/')
+            return if (parts.size >= 3 && parts[1].isNotEmpty()) parts[1] else null
+        }
+
+        /** 按设备首选顺序取交集：设备最优先的 ABI 有库就用它。 */
+        fun pickAbi(supported: List<String>, present: List<String>): String? =
+            supported.firstOrNull { it in present }
+    }
+}

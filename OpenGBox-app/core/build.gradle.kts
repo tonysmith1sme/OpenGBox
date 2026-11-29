@@ -32,6 +32,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    androidResources {
+        // 内置预置包（microG APK）本身已是压缩格式：不再二次压缩，
+        // 这样运行时解包是一次裸拷贝，避免每次安装都去 inflate 95 MB。
+        noCompress += listOf("apk")
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -40,4 +46,6 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)
+    // 单测需要真实的 org.json（android.jar 里的是桩，optString 会 NPE）
+    testImplementation(libs.org.json)
 }

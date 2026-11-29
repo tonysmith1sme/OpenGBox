@@ -122,6 +122,58 @@ class PresetManager(
 
     suspend fun install(preset: PresetPackage, apk: File): InstallOutcome = installer.installFile(apk)
 
+    // ---------------------------------------------------------------- 内置包（推荐）
+
+    private val bundledSource by lazy { BundledPresetSource(context) }
+
+    /** 当前 APK 是否自带 microG（构建时抓取过）。 */
+    fun bundledAvailable(): Boolean = bundledSource.isAvailable()
+
+    fun bundledPresets(): List<BundledPreset> = bundledSource.presets()
+
+    fun bundledReleaseTag(): String? = bundledSource.index()?.releaseTag
+
+    /**
+     * 把**内置**在 APK 里的 microG 装进容器。
+     *
+     * 这是"设备禁止安装外部 APK"场景（鸿蒙 NEXT + 卓易通等）的唯一可行路径：
+     * 全程不碰系统 PackageManager，只是 解包 → 校验 sha256 → 复制进容器私有目录 → 登记。
+     */
+    suspend fun installBundled(
+        bundled: BundledPreset,
+        onProgress: (Progress) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val installed = installedVersion(bundled.packageName)
+            if (installed != null && installed.second >= bundled.versionCode) {
+                return@runCatching "容器里已有 ${bundled.displayName} ${installed.first}，无需重复安装"
+            }
+
+            onProgress(Progress("解出内置包 ${bundled.displayName}"))
+            val apk = bundledSource.materialize(
+                bundled,
+                File(context.cacheDir, "preset"),
+            ) { percent -> onProgress(Progress("解出内置包 ${bundled.displayName}", percent)) }
+
+            onProgress(Progress("校验通过，正在安装到容器"))
+            val outcome = try {
+                installer.installFile(apk)
+            } finally {
+                // 装完立刻删掉缓存副本：容器里已经有一份，不占双份 95 MB
+                apk.delete()
+            }
+
+            when (outcome) {
+                is InstallOutcome.Success -> {
+                    onProgress(Progress("完成", 100))
+                    "已从内置包安装 ${outcome.app.label} ${outcome.app.versionName}"
+                }
+
+                is InstallOutcome.Failure -> error(outcome.reason)
+            }
+        }
+    }
+
     suspend fun installFromUri(uri: Uri): InstallOutcome = installer.install(uri)
 
     fun installedVersion(packageName: String): Pair<String, Long>? =

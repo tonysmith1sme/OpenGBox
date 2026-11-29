@@ -71,22 +71,35 @@ class GuestActivityHost(private val host: Activity) {
         return runCatching {
             val engine = com.tony.opengbox.core.ContainerEngine.get(host)
 
-            // 1) 类加载器
-            val loader = PathClassLoader(apk.absolutePath, ClassLoader.getSystemClassLoader().parent)
+            // 1) 存储隔离（native 库、odex 都要落在容器私有目录里）
+            val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+
+            // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
+            val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apk)
+            when {
+                nativeLibs.hasLibs -> logLine("guest native：${nativeLibs.files.size} 个 .so（${nativeLibs.abi}）")
+                nativeLibs.abi != null -> logLine("guest native：有 ${nativeLibs.abi} 目录但没解出 .so")
+                else -> logLine("guest native：该 APK 没有本机可用的 .so")
+            }
+            val loader = GuestLoader.create(
+                apk = apk,
+                optDir = File(storage.base, "odex"),
+                libDir = nativeLibs.libDir,
+                parent = ClassLoader.getSystemClassLoader().parent,
+            )
             logLine("ClassLoader: ${loader.javaClass.simpleName}")
 
             val clazz = loader.loadClass(cn.className)
             logLine("已加载 ${cn.className}")
 
-            // 2) 独立 Resources + 设备环境（Locale）
+            // 3) 独立 Resources + 设备环境（Locale）
             val resources = buildResources(apk)
             val profile = engine.deviceProfile()
             if (DeviceEnvInjector.applyLocale(resources, profile)) {
                 logLine("设备环境：Locale=${profile.locale}")
             }
 
-            // 3) 存储隔离 + 反检测 + 完整性拦截
-            val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+            // 4) 反检测 + 完整性拦截
             val ioStatus = NativeIo.ensureLoaded()
             logLine("native IO 重定向：${ioStatus.name}")
             if (ioStatus == NativeIo.Status.LOADED) {
@@ -144,7 +157,7 @@ class GuestActivityHost(private val host: Activity) {
             )
             guestContext = ctx
 
-            // 4) 实例化 + attach
+            // 5) 实例化 + attach
             val activity = clazz.getDeclaredConstructor().newInstance() as Activity
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
@@ -153,6 +166,8 @@ class GuestActivityHost(private val host: Activity) {
             info.applicationInfo?.apply {
                 sourceDir = apk.absolutePath
                 publicSourceDir = apk.absolutePath
+                // guest 用 ApplicationInfo.nativeLibraryDir 自行加载 .so 时也能找到
+                nativeLibs?.libDir?.let { nativeLibraryDir = it.absolutePath }
             }
             info.packageName = app.packageName
 

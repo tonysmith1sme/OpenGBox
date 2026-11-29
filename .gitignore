@@ -6,6 +6,12 @@
 *.apk
 !OpenGBox-app/**/*.apk
 
+# 内置预置包（microG，约 95 MB，不入库）
+# 用 tools/fetch_bundled_presets.ps1 抓取到 assets，校验由 tools/preset.lock.json 锁定
+vendor/
+OpenGBox-app/core/src/main/assets/preset/*.apk
+OpenGBox-app/core/src/main/assets/preset/index.json
+
 # Gradle / IDE
 .gradle/
 build/

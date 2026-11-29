@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "source": "https://github.com/microg/GmsCore/releases/tag/v0.3.18.252432",
+  "releaseTag": "v0.3.18.252432",
+  "note": "华为/鸿蒙（EMUI/HarmonyOS）原厂系统应使用 -hw 变体（microG 官方说明）。此处只锁定 -hw，避免装错变体。",
+  "entries": [
+    {
+      "id": "microg-gms-hw",
+      "packageName": "com.google.android.gms",
+      "displayName": "microG Services（Huawei/HarmonyOS 版）",
+      "description": "GMS 的开源实现。内置在 APK 里，不需要在设备上安装任何外部 APK。",
+      "assetName": "com.google.android.gms-252432036-hw.apk",
+      "downloadUrl": "https://github.com/microg/GmsCore/releases/download/v0.3.18.252432/com.google.android.gms-252432036-hw.apk",
+      "versionName": "0.3.18.252432",
+      "versionCode": 252432036,
+      "sha256": "6707c9e124bd81c073d701028fcfe86ce6a6a444ddd1b33c46979bbafbb99959",
+      "size": 95445667,
+      "required": true
+    },
+    {
+      "id": "microg-vending-hw",
+      "packageName": "com.android.vending",
+      "displayName": "microG Companion（Huawei/HarmonyOS 版）",
+      "description": "microG 的商店/设置配套组件（可选），提供 com.android.vending 身份。",
+      "assetName": "com.android.vending-84022636-hw.apk",
+      "downloadUrl": "https://github.com/microg/GmsCore/releases/download/v0.3.18.252432/com.android.vending-84022636-hw.apk",
+      "versionName": "84022636",
+      "versionCode": 84022636,
+      "sha256": "290a86f23e51cd9dabc3dd23270fa3251434b890c5a11825c728bf21abfe7969",
+      "size": 4214195,
+      "required": false
+    }
+  ]
+}
