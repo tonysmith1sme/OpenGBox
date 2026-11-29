@@ -29,8 +29,9 @@ cd OpenGBox-app
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
 | M0 | 工程骨架（多模块、Compose、MD3、CI 可构建） | ✅ |
-| M1 | **可用版**：容器库（APK 私有化安装/卸载/导入）、应用网格、详情、设置、GMS 环境识别、代理 Activity 类加载探测 | ✅ |
-| M2 | 真实容器运行时：组件代理（Activity/Service）、Context/Resources 伪造、PMS/AMS Hook | ⏳ 下一步 |
+| M1 | **可用版**：容器库（APK 私有化安装/卸载/导入）、应用网格、详情、设置、GMS 环境识别 | ✅ |
+| M2 | 容器运行时：单 Activity + 独立 Resources + `Activity.attach` 跑通 guest；组件代理与 PMS/AMS Hook 进行中 | 🚧 进行中 |
+| M2.5 | 完整性校验兼容：扫描（Play Integrity / SafetyNet / DroidGuard / KeyAttestation / LVL / Widevine）+ 策略（直通 / 远程真机代签 / 本地桩） | ✅ 框架可用，待接 Binder Hook |
 | M3 | native IO 重定向 + 设备信息注入 | 规划中 |
 | M4 | microG 一键安装进容器 + 账号桥 | 规划中 |
 | M5 | GMS 兼容应答（版本/FLAG_SYSTEM/模块声明） | 规划中 |
