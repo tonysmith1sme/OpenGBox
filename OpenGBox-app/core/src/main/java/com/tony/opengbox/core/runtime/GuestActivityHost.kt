@@ -107,6 +107,8 @@ class GuestActivityHost(private val host: Activity) {
                 manager = engine.integrity,
                 antiDetectStore = antiStore,
             ) { logLine(it) }
+            logLine("完整性策略：${engine.integrity.settings.strategy.id}")
+            android.util.Log.i("OpenGBoxTrace", "container start: strategy=${engine.integrity.settings.strategy.id}")
 
             // 4) Context（含 M5 的 PackageManager 应答层）
             val packageManager = com.tony.opengbox.core.gmscompat.GuestPackageManager(

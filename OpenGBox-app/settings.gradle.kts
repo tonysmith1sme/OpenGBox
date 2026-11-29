@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "OpenGBox"
 include(":app")
 include(":core")
+include(":probe-guest")
