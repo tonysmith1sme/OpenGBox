@@ -54,6 +54,7 @@ fun OpenGBoxApp(
         mutableStateOf(com.tony.opengbox.core.integrity.IntegrityStrategy.from(engine.integrity.settings.strategy.id))
     }
     var integrityEndpoint by remember { mutableStateOf(engine.integrity.settings.remoteEndpoint) }
+    var deviceProfile by remember { mutableStateOf(engine.deviceProfile()) }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<InstalledApp?>(null) }
@@ -125,12 +126,17 @@ fun OpenGBoxApp(
             appVersion = appVersion,
             integrityStrategy = integrityStrategy,
             integrityEndpoint = integrityEndpoint,
+            deviceProfile = deviceProfile,
             onThemeModeChange = onThemeModeChange,
             onIntegrityChange = { strategy, endpoint ->
                 integrityStrategy = strategy
                 integrityEndpoint = endpoint
                 engine.integrity.settings.strategy = strategy
                 engine.integrity.settings.remoteEndpoint = endpoint
+            },
+            onSaveProfile = { profile ->
+                deviceProfile = profile
+                engine.saveDeviceProfile(profile)
             },
             onAboutClick = { showAbout = true },
             bottomBar = bottomBar,

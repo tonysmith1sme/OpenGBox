@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -55,13 +56,16 @@ fun SettingsScreen(
     appVersion: String,
     integrityStrategy: com.tony.opengbox.core.integrity.IntegrityStrategy,
     integrityEndpoint: String,
+    deviceProfile: com.tony.opengbox.core.model.DeviceProfile,
     onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
     onIntegrityChange: (com.tony.opengbox.core.integrity.IntegrityStrategy, String) -> Unit,
+    onSaveProfile: (com.tony.opengbox.core.model.DeviceProfile) -> Unit,
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIntegrityDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     Scaffold(
@@ -149,6 +153,24 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
+            SectionTitle("设备信息")
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.PhoneAndroid, contentDescription = null) },
+                headlineContent = { Text("机型 / 地区") },
+                supportingContent = {
+                    Text("${deviceProfile.model.ifBlank { "跟随本机" }} · ${deviceProfile.locale} · ${deviceProfile.timezone}")
+                },
+                modifier = Modifier.clickable { showProfileDialog = true },
+            )
+            Text(
+                text = "Locale 已注入到容器内应用；Build.* 与系统属性的完整伪装需要 native 层（docs/13）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
             SectionTitle("存储")
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.Storage, contentDescription = null) },
@@ -201,6 +223,57 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) { Text("完成") }
+            },
+        )
+    }
+
+    if (showProfileDialog) {
+        var modelDraft by remember(deviceProfile.model) { mutableStateOf(deviceProfile.model) }
+        var localeDraft by remember(deviceProfile.locale) { mutableStateOf(deviceProfile.locale) }
+
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            title = { Text("机型 / 地区") },
+            text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = modelDraft,
+                        onValueChange = { modelDraft = it },
+                        singleLine = true,
+                        label = { Text("机型名称（如 Pixel 8）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = localeDraft,
+                        onValueChange = { localeDraft = it },
+                        singleLine = true,
+                        label = { Text("地区（如 en-US / zh-CN）") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                    Text(
+                        text = "留空或保持默认即“跟随本机”。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveProfile(
+                        deviceProfile.copy(
+                            model = modelDraft.trim(),
+                            label = modelDraft.trim().ifBlank { deviceProfile.label },
+                            locale = localeDraft.trim().ifBlank { deviceProfile.locale },
+                        )
+                    )
+                    showProfileDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProfileDialog = false }) { Text("取消") }
             },
         )
     }
