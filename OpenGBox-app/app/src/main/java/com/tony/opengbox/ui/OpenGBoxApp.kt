@@ -144,6 +144,11 @@ fun OpenGBoxApp(
     }
 
     detail?.let { app ->
+        val antiStore = remember(app.packageName) {
+            com.tony.opengbox.core.antidetect.AntiDetectStore(context)
+        }
+        var antiConfig by remember(app.packageName) { mutableStateOf(antiStore.get(app.packageName)) }
+
         AppDetailSheet(
             app = app,
             onDismiss = { detail = null },
@@ -155,6 +160,11 @@ fun OpenGBoxApp(
                 vm.uninstall(app) { detail = null }
             },
             onScanIntegrity = { vm.scanIntegrity(app) },
+            antiDetect = antiConfig,
+            onAntiDetectChange = { newConfig ->
+                antiConfig = newConfig
+                antiStore.set(app.packageName, newConfig)
+            },
         )
     }
 

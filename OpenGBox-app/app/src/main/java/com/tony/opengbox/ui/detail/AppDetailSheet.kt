@@ -43,6 +43,9 @@ fun AppDetailSheet(
     onLaunch: () -> Unit,
     onUninstall: () -> Unit,
     onScanIntegrity: () -> Unit = {},
+    antiDetect: com.tony.opengbox.core.antidetect.AntiDetectConfig =
+        com.tony.opengbox.core.antidetect.AntiDetectConfig(),
+    onAntiDetectChange: (com.tony.opengbox.core.antidetect.AntiDetectConfig) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -106,6 +109,32 @@ fun AppDetailSheet(
             ) {
                 Text("检测完整性校验（Play Integrity / SafetyNet 等）")
             }
+
+            HorizontalDivider()
+
+            Text(
+                text = "反检测（照搬 GBox）",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SwitchRow(
+                title = "隐藏 Hook 痕迹",
+                subtitle = "setHookProcMaps：处理 /proc/self/maps",
+                checked = antiDetect.hideHookTraces,
+                onCheckedChange = { onAntiDetectChange(antiDetect.copy(hideHookTraces = it)) },
+            )
+            SwitchRow(
+                title = "伪装 /proc/self",
+                subtitle = "mapPidSelfFile：maps/status/cmdline 等",
+                checked = antiDetect.spoofProcSelf,
+                onCheckedChange = { onAntiDetectChange(antiDetect.copy(spoofProcSelf = it)) },
+            )
+            SwitchRow(
+                title = "Play 商店空快照",
+                subtitle = "GBox 式：对 Play 的 integrity flow 返回空 verdict",
+                checked = antiDetect.playIntegrityEmptySnapshot,
+                onCheckedChange = { onAntiDetectChange(antiDetect.copy(playIntegrityEmptySnapshot = it)) },
+            )
         }
     }
 }
@@ -124,5 +153,28 @@ private fun InfoRow(label: String, value: String) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(0.65f),
         )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
