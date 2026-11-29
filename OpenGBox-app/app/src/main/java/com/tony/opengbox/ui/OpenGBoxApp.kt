@@ -125,6 +125,8 @@ fun OpenGBoxApp(
                 showImport = true
             },
             onAppClick = { detail = it },
+            onPresetsClick = { showPresets = true },
+            onRetryProvision = vm::provisionBundled,
             bottomBar = bottomBar,
         )
 

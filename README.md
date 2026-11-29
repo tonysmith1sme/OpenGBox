@@ -27,7 +27,9 @@ cd OpenGBox-app
 | 构建 | 体积 | 说明 |
 |---|---|---|
 | 不抓取内置包 | ~25 MB | 只有容器本体，microG 需在应用内在线下载 |
-| 抓取内置包后 | ~115 MB（debug）/ **97 MB**（release） | 自带 microG `-hw` 变体，离线可用 |
+| 抓取内置包后 | ~120 MB（debug）/ **97 MB**（release） | 自带 microG `-hw` 变体；**首次启动自动装进容器**，之后打开就能用 |
+
+> 内置包是"容器内的 microG"，不是系统安装：卸载 OpenGBox 即一并消失，也不需要在设备上打开"允许安装未知来源"。
 
 ---
 
@@ -42,7 +44,7 @@ cd OpenGBox-app
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |
-| M4 | microG 组件：**内置 microG（免外部安装，适配鸿蒙 NEXT/卓易通）** + 官方 Release 打分选包/校验 + 账号桥与 guest 可见的账号服务注入 | ✅ 代码完成，待真机验证 |
+| M4 | microG 组件：**内置 microG + 首装即就绪（装完打开就已经在容器里，删了自动补回）** + 官方 Release 打分选包 + 账号桥与 guest 可见的账号服务注入 | ✅ 代码完成，待真机验证 |
 | M5 | GMS 应答：PackageManager 应答层 + **GMS broker 网关**（`IGmsServiceBroker.getService`） | ✅ 代码完成，待真机验证 |
 
 产物与质量：`app-debug.apk` 24.8 MB（双 ABI、保留符号，供抓协议）/ `app-release-unsigned.apk` **2.16 MB**（R8 + 符号剥离）；**56 个单测**全绿。

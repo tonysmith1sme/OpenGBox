@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -32,6 +33,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +64,8 @@ fun HomeScreen(
     onAddClick: () -> Unit,
     onImportClick: () -> Unit,
     onAppClick: (InstalledApp) -> Unit,
+    onPresetsClick: () -> Unit = {},
+    onRetryProvision: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     var searchActive by rememberSaveable { mutableStateOf(false) }
@@ -119,7 +123,57 @@ fun HomeScreen(
                 else -> AppGrid(
                     apps = state.visibleApps,
                     showGmsHint = state.gms?.kind == com.tony.opengbox.core.model.GmsStatus.Kind.NONE,
+                    bundledAvailable = state.bundledAvailable,
+                    provision = state.provision,
                     onAppClick = onAppClick,
+                    onPresetsClick = onPresetsClick,
+                    onRetryProvision = onRetryProvision,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 首装即就绪的进度条 / 失败重试条。
+ *
+ * 这一条是"装完 App 容器里就有 microG"的可见证据：首次启动会走一次解包 + 安装。
+ */
+@Composable
+private fun ProvisionBanner(
+    provision: com.tony.opengbox.ui.home.ProvisionUi,
+    onRetry: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.padding(bottom = 8.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = if (provision.error != null) "内置 microG 未就绪" else "正在准备内置 microG",
+                style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+            )
+            if (provision.error != null) {
+                Text(
+                    text = provision.error,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                TextButton(onClick = onRetry) { Text("重试") }
+            } else {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { provision.percent / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+                Text(
+                    text = "${provision.stage} ${provision.percent}%",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
@@ -130,7 +184,11 @@ fun HomeScreen(
 private fun AppGrid(
     apps: List<InstalledApp>,
     showGmsHint: Boolean,
+    bundledAvailable: Boolean,
+    provision: com.tony.opengbox.ui.home.ProvisionUi,
     onAppClick: (InstalledApp) -> Unit,
+    onPresetsClick: () -> Unit,
+    onRetryProvision: () -> Unit,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 88.dp),
@@ -138,9 +196,18 @@ private fun AppGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (provision.visible || (provision.percent in 1..99)) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                ProvisionBanner(provision = provision, onRetry = onRetryProvision)
+            }
+        }
         if (showGmsHint) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                com.tony.opengbox.ui.components.GmsHintCard(modifier = Modifier.padding(bottom = 4.dp))
+                com.tony.opengbox.ui.components.GmsHintCard(
+                    bundledAvailable = bundledAvailable,
+                    onOpenPresets = onPresetsClick,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
         }
         items(apps, key = { it.packageName }) { app ->

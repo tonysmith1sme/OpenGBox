@@ -11,11 +11,14 @@ data class GmsStatus(
         /** 没有 com.google.android.gms。 */
         NONE,
 
-        /** 有 GMS，且表现为官方 Google 版本。 */
+        /** 有 GMS，且表现为官方 Google 版本（宿主系统）。 */
         GOOGLE,
 
-        /** 有 GMS，且表现为 microG（版本号远小于官方）。 */
+        /** 宿主上的 GMS 表现为 microG（版本号远小于官方）。 */
         MICROG,
+
+        /** 容器内自带 microG（内置预置包，不需要设备上装任何东西）。 */
+        CONTAINER,
     }
 
     val installed: Boolean get() = kind != Kind.NONE

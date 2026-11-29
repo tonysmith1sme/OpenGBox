@@ -16,6 +16,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class ProvisionUi(
+    val running: Boolean = false,
+    val stage: String = "",
+    val percent: Int = 0,
+    val error: String? = null,
+) {
+    val visible: Boolean get() = running || error != null
+}
+
 data class HomeUiState(
     val apps: List<InstalledApp> = emptyList(),
     val gms: GmsStatus? = null,
@@ -26,6 +35,8 @@ data class HomeUiState(
     val hostApps: List<com.tony.opengbox.core.installer.HostApp> = emptyList(),
     val loadingHostApps: Boolean = false,
     val integrityReport: com.tony.opengbox.core.integrity.IntegrityReport? = null,
+    val provision: ProvisionUi = ProvisionUi(),
+    val bundledAvailable: Boolean = false,
     val message: String? = null,
 ) {
     val visibleApps: List<InstalledApp>
@@ -42,18 +53,74 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     init {
+        provisionBundled()
         refresh()
     }
 
-    fun refresh() {
+    /**
+     * 首装即就绪：把 APK 内置的 microG 装进容器（GBox 的行为）。
+     *
+     * 已就绪时只读一次登记表；用户手动删掉 microG 后下次启动会自动补装。
+     */
+    fun provisionBundled() {
         viewModelScope.launch {
-            val (apps, gms, used) = withContext(Dispatchers.IO) {
-                Triple(engine.apps(), engine.gmsStatus(), engine.usedBytes())
+            if (runCatching { engine.provisioner.isUpToDate() }.getOrDefault(true)) {
+                _state.value = _state.value.copy(provision = ProvisionUi())
+                return@launch
             }
             _state.value = _state.value.copy(
-                apps = apps,
-                gms = gms,
-                usedBytes = used,
+                provision = ProvisionUi(running = true, stage = "正在准备内置 microG"),
+            )
+            val summary = engine.provisioner.ensureInstalled { stage, percent ->
+                _state.value = _state.value.copy(
+                    provision = _state.value.provision.copy(stage = stage, percent = percent),
+                )
+            }
+            val failed = summary.failed
+            _state.value = _state.value.copy(
+                provision = ProvisionUi(
+                    running = false,
+                    percent = 100,
+                    stage = if (failed.isEmpty()) "内置组件已就绪" else "部分组件安装失败",
+                    error = failed.firstOrNull()?.let { (name, reason) -> "$name：$reason" },
+                ),
+                message = when {
+                    failed.isNotEmpty() -> "内置 microG 安装失败：${failed.first().second}"
+                    summary.changed -> "已内置 microG ${summary.tag ?: ""}，容器已就绪"
+                    else -> _state.value.message
+                },
+            )
+            refresh()
+        }
+    }
+
+    fun dismissProvisionError() {
+        _state.value = _state.value.copy(provision = ProvisionUi())
+    }
+
+    private data class Snapshot(
+        val apps: List<InstalledApp>,
+        val gms: GmsStatus,
+        val used: Long,
+        val bundled: Boolean,
+    )
+
+    fun refresh() {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) {
+                val hidden = engine.presetPackages()
+                Snapshot(
+                    apps = engine.apps().filter { it.packageName !in hidden },
+                    gms = engine.gmsStatus(),
+                    used = engine.usedBytes(),
+                    bundled = runCatching { engine.presets.bundledAvailable() }.getOrDefault(false),
+                )
+            }
+            _state.value = _state.value.copy(
+                apps = snap.apps,
+                gms = snap.gms,
+                usedBytes = snap.used,
+                bundledAvailable = snap.bundled,
                 loading = false,
             )
         }

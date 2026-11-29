@@ -116,6 +116,9 @@ fun SettingsScreen(
                 supportingContent = {
                     Text(
                         when (gmsStatus?.kind) {
+                            GmsStatus.Kind.CONTAINER ->
+                                "microG ${gmsStatus.versionName}（容器内自带，版本码 ${gmsStatus.versionCode}）"
+
                             GmsStatus.Kind.MICROG -> "microG ${gmsStatus.versionName}（版本码 ${gmsStatus.versionCode}）"
                             GmsStatus.Kind.GOOGLE -> "官方 GMS ${gmsStatus.versionName}"
                             GmsStatus.Kind.NONE, null -> "未检测到 GMS（容器内应用将无法使用 Google 服务）"

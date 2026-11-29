@@ -1,7 +1,5 @@
 package com.tony.opengbox.ui.components
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,17 +17,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
- * 未检测到 GMS 时的提示卡片：解释"为什么容器内应用需要 microG"，并给出获取入口。
- * 不内置 microG（合规要求，见 docs/10）。
+ * "容器内还没有 GMS"的提示卡片。
+ *
+ * 正常情况下用户看不到它：内置 microG 会在首次启动时自动装进容器（见 `PresetProvisioner`）。
+ * 它只在这两种情况下出现：
+ * - 这个 APK 构建时没抓取内置包（`bundledAvailable = false`）；
+ * - 内置包安装失败 / 被用户手动移除了。
  */
 @Composable
-fun GmsHintCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-
+fun GmsHintCard(
+    modifier: Modifier = Modifier,
+    bundledAvailable: Boolean = false,
+    onOpenPresets: () -> Unit = {},
+) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -49,28 +52,21 @@ fun GmsHintCard(modifier: Modifier = Modifier) {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "未检测到 Google 服务",
+                    text = "容器内还没有 Google 服务",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Text(
-                    text = "容器内应用若依赖 GMS，需要先安装 microG（OpenGBox 不内置）。",
+                    text = if (bundledAvailable) {
+                        "内置 microG 尚未装进容器：点右侧进入组件页安装（不需要在设备上装任何 APK）。"
+                    } else {
+                        "本 APK 未内置 microG：可在组件页在线下载，或从本地 APK 安装到容器。"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            TextButton(
-                onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/microg/GmsCore/releases"),
-                        )
-                    )
-                }
-            ) {
-                Text("了解")
-            }
+            TextButton(onClick = onOpenPresets) { Text("去处理") }
         }
     }
 }

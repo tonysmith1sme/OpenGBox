@@ -4027,7 +4027,58 @@ assets/preset/index.json          ← BundledPresetIndex.parse（纯逻辑，可
 
 ---
 
-### 5 配套改造：guest 的 native 库
+### 5 首装即就绪（自动预置）
+
+GBox 的行为是：装完它、第一次打开，容器里就已经有 GMS，用户不需要点任何"安装"。
+本节把这一步补上——**用户装完 OpenGBox 打开应用，容器里就已经有 microG**。
+
+#### 触发时机与代价
+
+`HomeViewModel` 初始化时调用 `engine.provisioner.ensureInstalled(...)`：
+
+| 情况 | 行为 | 代价 |
+|---|---|---|
+| 容器里已是最新（常态） | 只读一次登记表 `apps.json`，直接返回 | 毫秒级，不解包 |
+| 首次启动 / 内置包升级 / 用户删掉了 microG | 解包 → 校验 → 装进容器 | 约 1~3 秒（95 MB 裸拷贝）+ 进度条 |
+| 构建时未抓取内置包 | 什么都不做，回退到在线下载/本地安装 | 0 |
+
+"是否真的要装"**以容器登记表为准**，不是只看标记位：
+用户手动删掉 microG 后，下次启动会自动补回来（`ProvisionPlan` 只比较 versionCode）。
+
+#### 计划逻辑（纯函数，可单测）
+
+```kotlin
+ProvisionPlan.plan(bundled, installedVersionCodes)
+  → 过滤出 (installed[pkg] ?: -1) < bundled.versionCode
+  → 必需项（required = true）排前面
+```
+
+覆盖的关键语义：
+
+- 空容器 → 全部安装，microG 先于 Companion；
+- 已装同版本/更高版本 → **不降级、不重装**；
+- 已装旧版本 → 补装（升级）；
+- 只缺一个 → 只装那一个。
+
+#### 用户看到什么
+
+1. 首次启动首页出现一张卡片："正在准备内置 microG XX%"，随后自动消失；
+2. 完成后弹一句"已内置 microG 0.3.18.252432，容器已就绪"；
+3. 设置页「GMS 环境」显示 **"microG 0.3.18.252432（容器内自带，版本码 252432036）"**
+   （`GmsStatus.Kind.CONTAINER`）；
+4. 应用网格里**看不到** microG / Companion —— 它们不是用户装的 App，
+   由 `engine.presetPackages()` 从列表里过滤掉；
+5. 安装失败时卡片变成"内置 microG 未就绪 + 原因 + 重试"，不会静默失败。
+
+#### 为什么不需要"再来一遍"的冗余检查
+
+- 标记位 `opengbox_presets.provisioned_tag` 只用于记录"按哪个内置版本准备过"，
+  用于日志与排障；
+- 真正的幂等性来自登记表比对，因此这标记位即使被清掉也不会导致重复安装 95 MB。
+
+---
+
+### 6 配套改造：guest 的 native 库
 
 microG 的 APK 带 5 个 `.so`（每个 ABI 一套：arm64 30.7 MB / armv7 20.1 MB / x86 48.8 MB / x86_64 62.6 MB）。
 容器之前的类加载器是 `PathClassLoader`，**没有 native 搜索路径**，
@@ -4045,17 +4096,27 @@ APK 里只有模拟器库（x86/x86_64）时**不选**，避免 dlopen 失败留
 
 ---
 
-### 6 真机验证清单（下一轮）
+### 7 真机验证清单（下一轮）
+
+#### A. 首装即就绪（核心行为）
 
 | # | 动作 | 期望 |
 |---|---|---|
-| 1 | 打开 microG 组件页 | 顶部显示"本 APK 已内置 microG v0.3.18.252432"，两个内置卡片带版本/大小/sha256 前缀 |
-| 2 | 点"从内置包装进容器" | 进度从 0→100，阶段文字依次为"解出内置包 → 校验通过，正在安装到容器 → 完成" |
-| 3 | 同上 | 提示"已从内置包安装 microG Services…"；卡片里"容器内已装"变为 `0.3.18.252432` |
-| 4 | 首页 GMS 状态 | 变成"已就绪"（`GmsEnvironment` 读到容器内的 `com.google.android.gms`） |
-| 5 | 启动依赖 GMS 的应用 | 不再报"缺少 Google 服务"；日志里应出现 `guest native：5 个 .so（arm64-v8a）` |
-| 6 | 再点一次安装 | 直接提示"容器里已有 … 无需重复安装"（不重复占空间） |
-| 7 | 磁盘 | 设置页容器占用增加约 95 MB；`cacheDir/preset` 目录为空（副本已删） |
+| 1 | 全新安装后**第一次打开**首页 | 出现"正在准备内置 microG xx%"卡片，1~3 秒内到 100% 并消失 |
+| 2 | 同上 | 提示"已内置 microG 0.3.18.252432，容器已就绪" |
+| 3 | 设置页「GMS 环境」 | "microG 0.3.18.252432（容器内自带，版本码 252432036）" |
+| 4 | 首页应用网格 | **没有** microG / Companion 图标（预置组件被过滤） |
+| 5 | 杀掉进程再打开 | 首页**不再**出现准备卡片（登记表已满足，走快速路径） |
+| 6 | 详情页移除 microG 后再打开首页 | 自动补装（可能不显示卡片，但设置页 GMS 状态恢复） |
+
+#### B. 手动路径与其它
+
+| # | 动作 | 期望 |
+|---|---|---|
+| 7 | 打开 microG 组件页 | 顶部显示"本 APK 已内置 microG v0.3.18.252432"，两个内置卡片带版本/大小/sha256 前缀 |
+| 8 | 点"从内置包装进容器" | 进度 0→100；已装时提示"容器里已有 … 无需重复安装" |
+| 9 | 启动依赖 GMS 的应用 | 不再报"缺少 Google 服务"；日志出现 `guest native：5 个 .so（arm64-v8a）` |
+| 10 | 磁盘 | 设置页容器占用 +≈95 MB；`cacheDir/preset` 为空（副本已删） |
 
 日志筛选：
 
@@ -4065,7 +4126,7 @@ adb logcat -s OpenGBoxTrace | Select-String "内置|native|microG"
 
 ---
 
-### 7 与在线下载的关系
+### 8 与在线下载的关系
 
 两条路都保留：
 
@@ -4077,7 +4138,7 @@ adb logcat -s OpenGBoxTrace | Select-String "内置|native|microG"
 
 ---
 
-### 8 已知限制
+### 9 已知限制
 
 1. **不允许把 APK 装到系统**：本方案只把 microG 放进容器；想让系统级 GMS 生效仍需正常安装（本方案不涉及）。
 2. **安装峰值磁盘 ≈ 190 MB**（两份 95 MB），低存储设备需留足空间。
@@ -4086,28 +4147,38 @@ adb logcat -s OpenGBoxTrace | Select-String "内置|native|microG"
    升级时必须同时改 version/sha256/size，否则构建期与运行期都会拒绝。
 5. **x86 容器不支持**：guest native 库只按 arm64/armv7 解包（本项目只出这两种 ABI）。
 6. 内置包不做任何修改与重签名：改动会破坏 microG 自身的签名相关行为，因此体积无法通过裁剪 ABI 优化。
+7. **首次启动会多花 1~3 秒**（裸拷贝 95 MB）；之后每次启动只读登记表。
+8. 预置组件在应用网格里是隐藏的：想看版本/重装请进「microG 组件」页，不要把 microG 当普通 App 点。
 
 ---
 
-### 9 代码地图
+### 10 代码地图
 
 | 文件 | 职责 |
 |---|---|
 | `tools/preset.lock.json` | 版本 + sha256 + 大小 + 下载地址（唯一可信源，入库） |
 | `tools/fetch_bundled_presets.ps1` | 抓取 / 校验 / 拷进 assets / 生成 index.json |
 | `core/preset/BundledPresets.kt` | 清单解析、asset 解包与 sha256 校验 |
+| `core/preset/PresetProvisioner.kt` | **首装即就绪**：`ProvisionPlan`（纯逻辑）+ 自动补装 |
 | `core/util/Hashes.kt` | sha256 / 边复制边算摘要 |
 | `core/preset/PresetManager.kt` | `installBundled`：解包 → 安装 → 清理 |
 | `core/runtime/GuestNativeLibs.kt` | guest APK 的 `.so` 解包与 ABI 选择 |
 | `core/runtime/GuestLoader.kt` | `DexClassLoader` + librarySearchPath |
-| `app/ui/preset/PresetScreen.kt` | 内置组件区块 UI |
+| `core/model/Gms.kt` | `GmsStatus.Kind.CONTAINER`（容器内自带 microG） |
+| `app/ui/home/HomeViewModel.kt` | 启动时触发准备 + 过滤预置组件 |
+| `app/ui/preset/PresetScreen.kt` | 内置组件区块 UI（手动重装/查看） |
 
 ---
 
-### 10 小结
+### 11 小结
 
 "设备禁止安装 APK"看起来是死路，但因为**容器从不依赖系统安装**，
 只要把 microG 放进自己的 APK，这条路就通了。
+
+再往前一步：由 `PresetProvisioner` 在**首次启动时自动装进容器**，
+用户装完 OpenGBox 打开应用，容器里就已经有 microG（GBox 的行为），
+不需要点任何"安装"按钮，也不需要任何"允许安装未知来源"的开关。
+删掉了也会自动补回来。
 
 代价是体积：release 从 2.16 MB 变成 97.2 MB（其中 95 MB 是 microG 本体）。
 换来的是：在鸿蒙 NEXT + 卓易通这类环境里，用户点一下就能把 microG 装进容器，

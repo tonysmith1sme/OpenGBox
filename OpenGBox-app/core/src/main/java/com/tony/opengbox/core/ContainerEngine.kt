@@ -33,6 +33,25 @@ class ContainerEngine private constructor(context: Context) {
     val presets by lazy {
         com.tony.opengbox.core.preset.PresetManager(appContext, installer, registry)
     }
+
+    /** 内置组件（microG）的"首装即就绪"逻辑。 */
+    val provisioner by lazy {
+        com.tony.opengbox.core.preset.PresetProvisioner(appContext, presets, registry)
+    }
+
+    /** 容器内的 microG（内置预置包装进容器后的登记记录）。 */
+    fun containerMicroG(): InstalledApp? = runCatching {
+        registry.find(com.tony.opengbox.core.preset.PresetCatalog.MICROG_SERVICES.packageName)
+    }.getOrNull()
+
+    /**
+     * 预置组件不应出现在"应用网格"里（它们不是用户装的 App）：
+     * 这里给出需要隐藏的包名集合。
+     */
+    fun presetPackages(): Set<String> = buildSet {
+        com.tony.opengbox.core.preset.PresetCatalog.ALL.forEach { add(it.packageName) }
+        runCatching { presets.bundledPresets().forEach { add(it.packageName) } }
+    }
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
     private val profileStore by lazy {
@@ -72,7 +91,23 @@ class ContainerEngine private constructor(context: Context) {
         return hostScanner.scan(excludePackages = installed)
     }
 
-    fun gmsStatus(): GmsStatus = gms.detect()
+    /**
+     * GMS 状态：**容器内的 microG 优先**。
+     *
+     * 容器里跑应用时，guest 看到的是容器自己应答的 GMS，而不是宿主系统上的那份；
+     * 所以只要容器里装好了内置 microG，就应该报告"已就绪"。
+     */
+    fun gmsStatus(): GmsStatus {
+        containerMicroG()?.let { app ->
+            return GmsStatus(
+                kind = GmsStatus.Kind.CONTAINER,
+                versionName = app.versionName,
+                versionCode = app.versionCode,
+                label = "microG（容器内）",
+            )
+        }
+        return gms.detect()
+    }
 
     // ---------------------------------------------------------------- 框架 Hook
 
