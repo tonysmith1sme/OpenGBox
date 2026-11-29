@@ -24,6 +24,37 @@ cd OpenGBox-app
 
 ---
 
+## 当前进度
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M0 | 工程骨架（多模块、Compose、MD3、CI 可构建） | ✅ |
+| M1 | **可用版**：容器库（APK 私有化安装/卸载/导入）、应用网格、详情、设置、GMS 环境识别、代理 Activity 类加载探测 | ✅ |
+| M2 | 真实容器运行时：组件代理（Activity/Service）、Context/Resources 伪造、PMS/AMS Hook | ⏳ 下一步 |
+| M3 | native IO 重定向 + 设备信息注入 | 规划中 |
+| M4 | microG 一键安装进容器 + 账号桥 | 规划中 |
+| M5 | GMS 兼容应答（版本/FLAG_SYSTEM/模块声明） | 规划中 |
+
+**M1 已实现的功能**
+
+- 添加 APK：右下角 FAB（系统文件选择器），或从文件管理器「用 OpenGBox 打开」
+- 从本机添加：顶栏「手机」图标，把已安装应用复制进容器库（克隆）
+- 应用网格 / 搜索 / 详情底部弹层（版本、大小、ABI、槽位、虚拟 UID、签名指纹）
+- 移除应用：删除 APK、图标与登记记录
+- 设置：主题（跟随系统 / 浅色 / 深色，Android 12+ 支持 Material You 动态取色）、GMS 环境状态、容器占用、关于
+- 启动：优先走宿主已安装入口；仅容器内应用转 `ProxyActivity`，用 `PathClassLoader` 实际加载 guest Activity 类并如实显示结果
+
+**已知限制**
+
+- `ProxyActivity` 目前只做类加载验证，**还不能真正运行容器内的应用**（M2 目标：Instrumentation 注入 + Context/Resources 伪造 + 组件代理）
+- 启动组件是启发式识别（优先 `MainActivity`），少数 APK 可能识别不准
+- 未做多用户/多开、通知代理、快捷方式
+- 未接入 microG 的容器内安装（当前只做环境识别与引导）
+
+**提交规范**：Conventional Commits（`feat` / `fix` / `refactor` / `docs` / `build` / `test` / `chore`），每个里程碑内按功能点拆分提交。
+
+---
+
 ## 产品目标（当前里程碑：可用）
 
 1. **应用库**：把任意 APK 装进 OpenGBox 的“容器库”，独立于系统安装状态；
