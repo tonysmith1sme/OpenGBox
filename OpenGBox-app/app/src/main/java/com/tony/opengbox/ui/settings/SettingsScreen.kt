@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -60,6 +61,7 @@ fun SettingsScreen(
     onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
     onIntegrityChange: (com.tony.opengbox.core.integrity.IntegrityStrategy, String) -> Unit,
     onSaveProfile: (com.tony.opengbox.core.model.DeviceProfile) -> Unit,
+    onPresetsClick: () -> Unit,
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -67,6 +69,14 @@ fun SettingsScreen(
     var showIntegrityDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
+    val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+    var accountCount by remember { mutableStateOf(engine.accounts.count()) }
+    val requestAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) accountCount = engine.accounts.count()
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("设置") }) },
@@ -122,6 +132,34 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Android, contentDescription = null) },
+                headlineContent = { Text("microG 组件") },
+                supportingContent = { Text("从官方 Release 下载并安装到容器（M4）") },
+                modifier = Modifier.clickable { onPresetsClick() },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.AccountCircle, contentDescription = null) },
+                headlineContent = { Text("Google 账号") },
+                supportingContent = {
+                    Text(
+                        when {
+                            !engine.accounts.hasPermission() -> "未授权读取账号（点右侧授权）"
+                            accountCount == 0 -> "未找到 com.google 账号"
+                            else -> "$accountCount 个账号（账号桥已就绪）"
+                        }
+                    )
+                },
+                trailingContent = {
+                    if (!engine.accounts.hasPermission()) {
+                        TextButton(onClick = {
+                            requestAccounts.launch(android.Manifest.permission.GET_ACCOUNTS)
+                        }) { Text("授权") }
+                    }
+                },
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
