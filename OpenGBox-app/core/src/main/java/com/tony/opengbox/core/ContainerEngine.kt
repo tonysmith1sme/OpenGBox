@@ -3,6 +3,7 @@ package com.tony.opengbox.core
 import android.content.Context
 import androidx.annotation.MainThread
 import com.tony.opengbox.core.gms.GmsEnvironment
+import com.tony.opengbox.core.integrity.IntegrityManager
 import com.tony.opengbox.core.installer.ApkInspector
 import com.tony.opengbox.core.installer.AppInstaller
 import com.tony.opengbox.core.model.GmsStatus
@@ -28,6 +29,7 @@ class ContainerEngine private constructor(context: Context) {
     val installer = AppInstaller(appContext, paths, registry, inspector)
     val runtime = ContainerRuntime(appContext)
     val gms = GmsEnvironment(appContext)
+    val integrity = IntegrityManager(appContext)
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
 
     fun apps(): List<InstalledApp> =
