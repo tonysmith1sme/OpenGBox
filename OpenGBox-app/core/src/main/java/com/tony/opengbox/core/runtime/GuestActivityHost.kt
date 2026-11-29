@@ -1,0 +1,225 @@
+package com.tony.opengbox.core.runtime
+
+import android.app.Activity
+import android.app.Application
+import android.app.Instrumentation
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Bundle
+import android.os.IBinder
+import android.view.View
+import android.view.ViewGroup
+import com.tony.opengbox.core.model.InstalledApp
+import dalvik.system.PathClassLoader
+import java.io.File
+import java.lang.reflect.Method
+
+/**
+ * M2 核心：把容器库里的 guest Activity **真的跑起来**。
+ *
+ * 做法（不依赖任何 Hook 框架）：
+ * 1. `PathClassLoader` 加载 guest APK；
+ * 2. `new AssetManager + addAssetPath` 为 guest 建独立 `Resources`；
+ * 3. 反射调用 `Activity.attach(...)`，把 guest 挂到我们伪造的 [GuestContext] 上；
+ * 4. 手动驱动 `onCreate/onStart/onResume`，再把 guest 的 `decorView` 嵌进代理页。
+ *
+ * 这是"单 Activity 跑通"的最小闭环；M2 后续会换成 Instrumentation 注入 + PMS/AMS Hook，
+ * 以支持 `startActivity` 跳转、Service、Provider 等完整组件模型。
+ */
+class GuestActivityHost(private val host: Activity) {
+
+    data class Outcome(
+        val ok: Boolean,
+        val message: String,
+        val steps: List<String>,
+    )
+
+    private var guest: Activity? = null
+    private var guestContext: GuestContext? = null
+    private val steps = mutableListOf<String>()
+
+    fun start(app: InstalledApp, container: ViewGroup): Outcome {
+        steps.clear()
+        val apk = File(app.apkPath)
+        if (!apk.isFile) return fail("APK 不存在：${app.apkPath}")
+
+        val component = app.launchComponent
+            ?: return fail("该 APK 没有可启动的 Activity")
+        val cn = ComponentName.unflattenFromString(component)
+            ?: return fail("组件名无法解析：$component")
+
+        return runCatching {
+            // 1) 类加载器
+            val loader = PathClassLoader(apk.absolutePath, host.classLoader)
+            steps += "ClassLoader: ${loader.javaClass.simpleName}"
+
+            val clazz = loader.loadClass(cn.className)
+            steps += "已加载 ${cn.className}"
+
+            // 2) 独立 Resources
+            val resources = buildResources(apk)
+            steps += "Resources: ${resources.assets.javaClass.simpleName}"
+
+            // 3) Context
+            val ctx = GuestContext(host, app.packageName, loader, resources)
+            guestContext = ctx
+
+            // 4) 实例化 + attach
+            val activity = clazz.getDeclaredConstructor().newInstance() as Activity
+            val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
+                packageName = app.packageName
+                name = cn.className
+            }
+            info.applicationInfo?.apply {
+                sourceDir = apk.absolutePath
+                publicSourceDir = apk.absolutePath
+            }
+            info.packageName = app.packageName
+
+            val intent = Intent().setComponent(cn)
+            attach(activity, ctx, info, intent)
+            steps += "attach: ${activity.javaClass.simpleName}"
+
+            if (info.theme != 0) {
+                runCatching { activity.setTheme(info.theme) }
+            }
+
+            // 5) 生命周期
+            invokeLifecycle(activity, "onCreate", Bundle::class.java to null)
+            invokeLifecycle(activity, "onStart")
+            invokeLifecycle(activity, "onResume")
+            steps += "生命周期: onCreate → onStart → onResume"
+
+            // 6) 把 guest 的画面挂进来
+            val decor = activity.window?.decorView
+                ?: return fail("guest 没有创建 Window（可能不支持无 ActivityThread 的 attach）")
+            (decor.parent as? ViewGroup)?.removeView(decor)
+            container.addView(
+                decor,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            steps += "已嵌入 guest 视图（容器模式运行中）"
+
+            guest = activity
+            Outcome(true, "容器模式：${app.label}", steps.toList())
+        }.getOrElse { t ->
+            fail("${t.javaClass.simpleName}: ${t.message}", t)
+        }
+    }
+
+    fun resume() = guard { guest?.let { invokeLifecycle(it, "onResume") } }
+
+    fun pause() = guard { guest?.let { invokeLifecycle(it, "onPause") } }
+
+    fun stop() = guard { guest?.let { invokeLifecycle(it, "onStop") } }
+
+    fun destroy() = guard {
+        guest?.let {
+            invokeLifecycle(it, "onDestroy")
+            (it.window?.decorView?.parent as? ViewGroup)?.removeView(it.window?.decorView)
+        }
+        guest = null
+    }
+
+    fun isFinishing(): Boolean = guest?.isFinishing == true
+
+    // ---- 内部实现 ----
+
+    private fun fail(message: String, t: Throwable? = null): Outcome {
+        if (t != null) steps += "异常：${t.javaClass.name}"
+        return Outcome(false, message, steps.toList())
+    }
+
+    private inline fun guard(block: () -> Unit) {
+        runCatching(block)
+    }
+
+    private fun buildResources(apk: File): Resources {
+        val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
+        AssetManager::class.java
+            .getMethod("addAssetPath", String::class.java)
+            .invoke(am, apk.absolutePath)
+        return Resources(am, host.resources.displayMetrics, host.resources.configuration)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun findActivityInfo(apk: File, cn: ComponentName): ActivityInfo? {
+        val pm = host.packageManager
+        val pi = pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES) ?: return null
+        pi.applicationInfo?.apply {
+            sourceDir = apk.absolutePath
+            publicSourceDir = apk.absolutePath
+        }
+        return pi.activities?.firstOrNull { it.name == cn.className }
+    }
+
+    /** 反射调用 `Activity.attach(...)`：按参数类型填值，兼容 API 26–37 的不同签名。 */
+    private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent) {
+        val method = findAttachMethod()
+            ?: error("找不到 Activity.attach 方法")
+
+        val thread = ActivityThreadCompat.current()
+        val instr = hostInstrumentation()
+        val config: Configuration = ctx.resources.configuration
+
+        val args = method.parameterTypes.map { type ->
+            when {
+                type == Context::class.java -> ctx
+                type.name.endsWith("ActivityThread") -> thread
+                type == Instrumentation::class.java -> instr
+                type == IBinder::class.java -> null
+                type == Int::class.javaPrimitiveType -> 0
+                type == Boolean::class.javaPrimitiveType -> false
+                type == Application::class.java -> ctx.applicationContext as? Application
+                type == Intent::class.java -> intent
+                type == ActivityInfo::class.java -> info
+                type == CharSequence::class.java -> info.loadLabel(host.packageManager)
+                type == Activity::class.java -> null
+                type == String::class.java -> null
+                type == Configuration::class.java -> config
+                else -> null
+            }
+        }.toTypedArray()
+
+        method.isAccessible = true
+        method.invoke(activity, *args)
+    }
+
+    private fun findAttachMethod(): Method? {
+        val candidates = Activity::class.java.declaredMethods.filter {
+            it.name == "attach" && it.parameterTypes.isNotEmpty() && it.parameterTypes[0] == Context::class.java
+        }
+        // 优先带 ActivityThread 参数的完整签名（参数最多的那个）
+        return candidates.maxByOrNull { it.parameterTypes.size }
+    }
+
+    /** `Activity.getInstrumentation()` 是隐藏 API，只能反射取。 */
+    private fun hostInstrumentation(): Instrumentation? = runCatching {
+        Activity::class.java.getMethod("getInstrumentation").invoke(host) as? Instrumentation
+    }.getOrNull()
+
+    private fun invokeLifecycle(activity: Activity, name: String, vararg args: Pair<Class<*>, Any?>) {
+        val method = findLifecycleMethod(activity.javaClass, name, args.map { it.first }.toTypedArray())
+            ?: return
+        method.isAccessible = true
+        method.invoke(activity, *args.map { it.second }.toTypedArray())
+    }
+
+    private fun findLifecycleMethod(type: Class<*>, name: String, argTypes: Array<Class<*>>): Method? {
+        var c: Class<*>? = type
+        while (c != null) {
+            runCatching {
+                return c.getDeclaredMethod(name, *argTypes)
+            }
+            c = c.superclass
+        }
+        return null
+    }
+}

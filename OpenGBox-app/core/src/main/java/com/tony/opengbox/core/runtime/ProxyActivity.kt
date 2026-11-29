@@ -1,77 +1,127 @@
 package com.tony.opengbox.core.runtime
 
 import android.app.Activity
-import android.content.ComponentName
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.tony.opengbox.core.ContainerEngine
 
 /**
- * 容器代理 Activity（里程碑 M1 的"占位但真实"实现）。
+ * 容器代理 Activity。
  *
- * 它做的不是假动作：会在**当前进程**里用 `PathClassLoader` 尝试加载 guest APK 的目标 Activity 类，
- * 把结果如实显示出来 —— 这验证了"私有目录里的 APK 能被加载"这一容器前提。
- *
- * M2 会把这里替换成真正的组件代理（Instrumentation 注入 + Context 伪造 + 资源注入）。
+ * - 正常路径：把容器库里的 guest Activity 跑在代理页里（见 [GuestActivityHost]），并把生命周期转发给它；
+ * - 失败路径：把每一步的诊断信息显示出来（哪一步挂了、异常类型、message），方便继续做 M2。
  */
 class ProxyActivity : Activity() {
+
+    private var guestHost: GuestActivityHost? = null
+    private var container: FrameLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val root = FrameLayout(this)
+        setContentView(root)
+
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
-        val component = intent.getStringExtra(EXTRA_COMPONENT).orEmpty()
-        val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-        val apkPath = intent.getStringExtra(EXTRA_APK).orEmpty()
+        val app = runCatching { ContainerEngine.get(this).registry.find(pkg) }.getOrNull()
 
-        val probe = GuestLoader.probe(apkPath, component, classLoader)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(32), dp(24), dp(24))
+        if (app == null) {
+            showDiagnostics(
+                title = "容器内没有这个应用",
+                message = "包名：$pkg\n请回到首页重新添加。",
+                steps = emptyList(),
+            )
+            return
         }
 
-        root.addView(title(if (label.isBlank()) pkg else label))
-        root.addView(body("包名：$pkg"))
-        root.addView(body("组件：${ComponentName.unflattenFromString(component)?.flattenToShortString() ?: component}"))
-        root.addView(body("APK：$apkPath"))
-        root.addView(body(if (probe.ok) "✓ ${probe.message}" else "✗ ${probe.message}"))
+        val host = GuestActivityHost(this)
+        guestHost = host
+        val outcome = host.start(app, root)
+        if (!outcome.ok) {
+            showDiagnostics(
+                title = "无法以容器模式运行",
+                message = outcome.message,
+                steps = outcome.steps,
+            )
+        }
+    }
 
-        root.addView(
-            body(
-                "\n当前为里程碑 M1：已完成 APK 私有化、解析与类加载验证；\n" +
-                    "组件代理（Activity/Service/Provider + 系统服务 Hook）将在 M2 接入。"
-            ).apply { setTextColor(0xFF6750A4.toInt()) }
-        )
+    override fun onResume() {
+        super.onResume()
+        guestHost?.resume()
+    }
 
-        root.addView(
+    override fun onPause() {
+        guestHost?.pause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        guestHost?.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        guestHost?.destroy()
+        guestHost = null
+        super.onDestroy()
+    }
+
+    override fun onBackPressed() {
+        val finishing = guestHost?.isFinishing() ?: true
+        if (finishing) {
+            super.onBackPressed()
+        } else {
+            finish()
+        }
+    }
+
+    private fun showDiagnostics(title: String, message: String, steps: List<String>) {
+        val body = buildString {
+            appendLine(message)
+            if (steps.isNotEmpty()) {
+                appendLine()
+                appendLine("执行步骤：")
+                steps.forEachIndexed { i, s -> appendLine("${i + 1}. $s") }
+            }
+            appendLine()
+            appendLine("M2 说明：当前为“单 Activity + 独立 Resources”的最小容器；")
+            appendLine("startActivity 跳转、Service/Provider、系统服务 Hook 在后续步骤接入。")
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(48), dp(24), dp(24))
+        }
+        content.addView(TextView(this).apply {
+            text = title
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.START
+        })
+        content.addView(TextView(this).apply {
+            text = body
+            textSize = 14f
+            setPadding(0, dp(12), 0, 0)
+        })
+        content.addView(
             Button(this).apply {
                 text = "关闭"
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(24) }
+                .apply { topMargin = dp(20) },
         )
 
-        setContentView(ScrollView(this).apply { addView(root) })
-    }
-
-    private fun title(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 22f
-        setTypeface(typeface, Typeface.BOLD)
-        gravity = Gravity.START
-    }
-
-    private fun body(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 14f
-        setPadding(0, dp(8), 0, 0)
+        container?.removeAllViews()
+        setContentView(ScrollView(this).apply { addView(content) })
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
