@@ -21,6 +21,7 @@
 - 第十二部分 完整性与环境校验兼容方案
 - 第十三部分 M3 native IO 重定向设计
 - 第十四部分 反检测与 Integrity 照搬实现
+- 第十五部分 M4/M5 实现说明
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -73,6 +74,7 @@
 | [12 完整性与环境校验兼容方案](12-完整性与环境校验兼容方案.md) | Play Integrity / SafetyNet / DroidGuard 的链路、三种策略、远程代签协议、风险边界 | 系统/后端 |
 | [13 M3 native IO 重定向设计](13-M3-native-IO重定向设计.md) | ByteHook 方案、需 Hook 的函数清单、JNI 契约、施工步骤与降级策略 | native/系统 |
 | [14 反检测与 Integrity 照搬实现](14-反检测与Integrity照搬实现.md) | GBox 原始做法 → 本项目实现对照、空快照/云机等价物、阻塞点 | 系统/逆向 |
+| [15 M4/M5 实现说明](15-M4M5实现说明.md) | microG 下载安装、账号数据面、PackageManager 应答层与已知限制 | 系统/应用 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -3287,6 +3289,99 @@ sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
 
 so 打包后无需改 Java 代码：`NativeIo.ensureLoaded()` 会从 `UNAVAILABLE` 变为 `LOADED`，
 反检测与 IO 重定向自动生效。
+
+---
+
+
+# 第十五部分 M4/M5 实现说明
+
+> 对应里程碑：M4（把 microG 装进容器、账号数据面）、M5（PackageManager 应答、FLAG_SYSTEM、包可见性、服务查询）。
+> 状态：**代码完成并通过构建与单测；运行期仍待真机验证。**
+
+---
+
+### 1. M4：预置组件安装
+
+| 能力 | 实现 | 说明 |
+|---|---|---|
+| 解析官方版本 | `PresetManager.resolveLatest()` | 调 GitHub API `repos/microg/GmsCore/releases/latest`，按资产名匹配 `GmsCore*.apk` / `Companion*` |
+| 下载 | `PresetManager.download()` | 64KB 分块 + 进度回调；支持重定向 |
+| 校验 | 同上 | 先比 `size`，再用 GitHub 的 `digest: sha256:` 比对；任一失败删除文件 |
+| 安装 | `PresetManager.install()` → `AppInstaller.installFile()` | 与普通 APK 同一条路径（落盘 `users/0/apps/<pkg>/base.apk` + 登记） |
+| 本地兜底 | `PresetManager.installFromUri()` | 从文件选择器安装（离线/自编译 microG） |
+| UI | `ui/preset/PresetScreen` | 显示"已安装/最新"、下载进度、重新安装；设置页入口「microG 组件」 |
+
+**不内置 APK**：安装前必须联网或用户自备；这与 docs/10 的"不再受开源合规约束"不冲突——纯粹是体积与更新策略。
+
+---
+
+### 2. M4：账号数据面
+
+| 能力 | 实现 | 限制 |
+|---|---|---|
+| 权限检查 | `AccountBridge.hasPermission()` | 需要 `GET_ACCOUNTS`（设置页可一键授权） |
+| 账号列表 | `AccountBridge.accounts()` | 读宿主 `com.google` 账号 |
+| 取 token | `AccountBridge.token(type)` | `AccountManager.getAuthToken` 回调 → `suspend` |
+| token 类型 | `PLAY_TOKEN_TYPE` | `oauth2:https://www.googleapis.com/auth/googleplay` |
+
+**尚未打通**：容器内应用调用 `AccountManager` 时仍打到系统 AMS——需要 AMS/`IAccountManager` 的 Binder 代理（下一步 T5.1）。
+
+---
+
+### 3. M5：PackageManager 应答层
+
+#### 3.1 结构
+
+```
+GuestContext.getPackageManager()
+   └── GuestPackageManager（javap 生成，94 个抽象方法全部实现）
+         ├─ 8 个查询方法 → GmsResolver
+         └─ 其余 → 宿主 PackageManager
+```
+
+生成方式：`tools/gen_guest_pm.py`（javap 解析 → Java 源码），避免手写 94 个 override 出错。
+
+#### 3.2 应答规则
+
+| 场景 | 行为 |
+|---|---|
+| `getPackageInfo("com.google.android.gms", …)` | 装了 microG 才返回；`versionCode/versionName` 取 `GmsProfile`（默认 `250952077 / 25.09.52`）；`FLAG_SYSTEM` 按 `reportSystemApp` |
+| `getPackageInfo("com.google.android.gsf", …)` | 装了 microG 即"报存在"（占位 PackageInfo，`FLAG_SYSTEM`） |
+| `getPackageInfo("com.android.vending")` | 容器里装了才报，且加 `FLAG_SYSTEM` |
+| 容器内其它应用 | 从登记表合成 PackageInfo / ApplicationInfo（`getInstalledPackages` 可见） |
+| `queryIntentServices / resolveService` | GMS 常见 action（auth / signin / safetynet / integrity / express integrity / droidguard / gcm / location）返回合成 `ResolveInfo` |
+| `getPackageUid / getPackagesForUid` | 容器应用返回**虚拟 UID**，其余透传 |
+| 其余 86 个方法 | 原样委派宿主 |
+
+#### 3.3 已知限制
+
+1. **只在 `GuestContext` 上生效**：guest 通过 Activity/Context 拿到的 PM 会被替换；如果某 SDK 缓存了 `PackageManager` 或经由 `Application` 获取，需要后续 Hook `ContextImpl`。
+2. **签名未伪造**：`PackageInfo.signatures` 仍是 microG 自己的签名（GBox 也只在个别 SDK 上定向替换）。
+3. **服务名是合成的**：`ResolveInfo.serviceInfo.name` 用常见类名占位，`bindService` 能否真正连上取决于容器 binder 代理（Integrity 已走拦截，其余待做）。
+4. **`getPackageInfo` 的 `PackageInfoFlags` 重载**：基类非抽象方法内部会调用 `int` 重载，因此仍能命中我们的实现；若某些 ROM 直接调 binder 则绕过。
+
+---
+
+### 4. 与 GBox 的对照
+
+| 维度 | GBox | OpenGBox |
+|---|---|---|
+| GMS 版本伪装 | microG 构建期写死 | `GmsProfile` + PM 应答层（不改 microG） |
+| `FLAG_SYSTEM` | `pm/y.java` 强制置位 | `GmsProfile.reportSystemApp` → 合成 `ApplicationInfo.flags` |
+| 包可见性 | 容器 PMS 全量接管 | 只接管 `PackageManager` 的 8 个查询入口 |
+| microG 下发 | 内置 assets（37MB） | 官方 Release 在线下载 |
+| 账号 | 宿主自建 IAccountManager 服务 | 数据面（列表/token）；AMS Hook 待做 |
+
+---
+
+### 5. 待办（按优先级）
+
+| # | 任务 | 依赖 |
+|---|---|---|
+| T5.1 | `IAccountManager` Binder 代理：让容器内应用看到宿主账号 | 现有 servicehook 思路 |
+| T5.2 | `IActivityManager/IPackageManager` 代理：覆盖 `startActivity`、`getCallingPackage` 等 | 同上 |
+| T5.3 | `PackageInfo.signatures` 定向替换（按调用栈白名单） | T5.2 |
+| T5.4 | 真机验证：装 microG → 启动依赖 GMS 的应用 → 观察 `GoogleApiAvailability` 结果 | 设备 |
 
 ---
 

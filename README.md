@@ -35,8 +35,8 @@ cd OpenGBox-app
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64-v8a）** | ✅ 已构建，待真机验证 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ |
 | M2.5+ | Play 商店 Integrity 空快照（GBox 式）、DroidGuard 绑定拦截 | ✅ |
-| M4 | microG 一键安装进容器 + 账号桥 | 规划中 |
-| M5 | GMS 兼容应答（版本/FLAG_SYSTEM/模块声明） | 规划中 |
+| M4 | microG 组件：官方 Release 下载/校验/装进容器；账号桥（列表 + 取 token） | ✅ 代码完成，待真机验证 |
+| M5 | GMS 应答：PackageManager 应答层（版本/FLAG_SYSTEM/gsf/可见性/服务查询） | ✅ 代码完成，待真机验证 |
 
 **M1 已实现的功能**
 
