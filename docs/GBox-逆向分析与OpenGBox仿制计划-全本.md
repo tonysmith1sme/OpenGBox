@@ -18,6 +18,7 @@
 - 第九部分 实施路线图与里程碑
 - 第十部分 风险、许可证与合规
 - 第十一部分 测试与验证方案
+- 第十二部分 完整性与环境校验兼容方案
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -67,6 +68,7 @@
 | [09 实施路线图与里程碑](09-实施路线图与里程碑.md) | P0–P4 阶段、任务拆解、估时、人力、门禁 | 项目负责人 |
 | [10 风险、许可证与合规](10-风险许可证与合规.md) | 许可证矩阵、法律风险登记、合规红线、隐私设计、发布渠道 | 负责人/法务 |
 | [11 测试与验证方案](11-测试与验证方案.md) | 基准应用集、GMS 自检用例、设备矩阵、指标与门禁 | 测试/QA |
+| [12 完整性与环境校验兼容方案](12-完整性与环境校验兼容方案.md) | Play Integrity / SafetyNet / DroidGuard 的链路、三种策略、远程代签协议、风险边界 | 系统/后端 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -2258,7 +2260,8 @@ OpenGBox/
 │   ├── api/                     # 对外 Kotlin 接口 + 数据模型（无实现依赖）
 │   ├── container/               # 容器内核（server + client + stubs 生成）
 │   ├── native/                  # CMake：bhook 封装、IO 重定向、属性拦截
-│   └── gmscompat/               # 兼容垫片（FakePM / Binder 身份 / AccountBridge）
+│   ├── gmscompat/               # 兼容垫片（FakePM / Binder 身份 / AccountBridge）
+│   └── integrity/               # 完整性校验兼容（扫描 / 策略 / 远程代签，见 docs/12）
 ├── preset/                      # 预置包管理：microG 下载、校验、安装、版本策略
 ├── store-client/                # 可选：Play 协议客户端（GPL-3 边界）
 ├── helper/                      # 伴生 APK：文件/账号/网页选择器
@@ -2494,6 +2497,24 @@ P4 稳定与发布   W33–W40  兼容性攻坚、性能、文档、首发
 
 ---
 
+### 3.5 P2.5 完整性校验兼容（与 P2 并行，计划变更新增）
+
+> 背景：Play Integrity / SafetyNet 已成为“应用能否正常使用”的硬门槛，原方案把它列为非目标，
+> 现调整为必须支持项（方案见 `docs/12`）。
+
+| 任务 | 产出 | 估时 |
+|---|---|---|
+| T2.5.1 校验扫描：dex 字符串特征识别（Integrity / SafetyNet / DroidGuard / KeyAttestation / LVL / Widevine） | 详情页“检测完整性校验” | 3d |
+| T2.5.2 策略框架：直通 / 远程真机代签 / 本地桩 + 设置页 | `core/integrity` 可用 | 4d |
+| T2.5.3 Binder 层接管 `IntegrityService` / `ExpressIntegrityService`（依赖 T2.3 的 binder 代理） | 请求可被策略处理 | 8d |
+| T2.5.4 远程代签服务端参考实现（真机 + Play Integrity API + 一次性 nonce） | 可自建的 sample server | 5d |
+| T2.5.5 端到端验收：3 个基准应用（游戏 / 流媒体 / 工具） | 验收报告 | 5d |
+
+**退出标准**：宿主有 GMS 时，直通可让基准应用全部通过；无 GMS 时，远程代签可让其中 ≥ 2 个通过；
+本地桩仅用于测试并在 UI 明确标注。
+
+---
+
 ### 4. P3 商店与体验（W25–W32）
 
 | 任务 | 产出 | 估时 |
@@ -2627,13 +2648,15 @@ W1   W4   W8   W12  W16  W20  W24  W28  W32  W36  W40
 
 以下功能**永不接受** PR，发现即关闭：
 
-1. 反检测/过风控：伪造设备指纹以绕过银行、支付、游戏、社交平台的风控或封禁判定。
+1. **通用风控绕过**：伪造设备指纹/行为特征以规避账号封禁、薅羊毛、刷量等风控判定。
+   （例外：**完整性校验兼容层**——直通官方 GMS、或把请求转发到用户自建的真机/云机代签——属于“让功能可用”的兼容能力，允许实现，但必须可关闭、可解释、日志可查，见 `docs/12`。）
 2. 静默安装/隐藏安装/自启动装马。
 3. 采集容器内应用数据（聊天记录、剪贴板、通讯录、位置）并上传。
 4. 账号池/共享账号/代登录/接码。
 5. 绕过 DRM、破解付费应用、去广告注入。
 6. 分发任何 Google 专有二进制。
 7. 把容器能力暴露为“任意 App 免杀/免检测运行”的接口。
+8. 内置或代管任何 Google 私钥、伪造证书链、对外提供公共代签服务。
 
 ---
 
@@ -2830,6 +2853,187 @@ tools/compat-matrix/
 ### 10. 验收定义（Definition of Done）
 
 一个功能“完成”= 代码 + 单测 + 至少 1 台真机验证 + 文档更新 + 兼容清单更新。缺一项不算完成。
+
+---
+
+
+# 第十二部分 完整性与环境校验兼容方案
+
+> 计划变更：原方案把“完整性校验”列为非目标；现按产品需要调整为**必须支持项**。
+> 本文说明这些校验的真实技术链路、能做什么/不能做什么，以及 OpenGBox 的实现与验收方式。
+
+---
+
+### 1. 为什么绕不开
+
+现代应用（尤其游戏、金融、流媒体、社交）在启动或关键操作前会做“环境可信度”检查：
+
+| 校验 | 典型 SDK/位置 | 判定内容 |
+|---|---|---|
+| Play Integrity | `com.google.android.play.core.integrity` | 应用/设备/账号完整性 verdict（由 Google 签发） |
+| Play Integrity (Express) | `...expressintegrityservice` | 精简版，常见于游戏 SDK |
+| SafetyNet Attestation | `com.google.android.gms.safetynet` | 老一代设备证明（已弃用，存量仍在用） |
+| DroidGuard | `com.google.android.gms.droidguard` | Play 服务底层探针，被上面两者间接调用 |
+| Key Attestation | `KeyGenParameterSpec.setAttestationChallenge` | 硬件密钥证书链，判断 Bootloader/Root/模拟器 |
+| Play Licensing (LVL) | `com.google.android.vending.licensing` | 购买状态 |
+| Widevine DRM | `com.google.android.gms.cast` / `media` | L1/L3 等级，与设备证明相关 |
+
+在容器里，这些请求要么找不到服务（直接失败），要么拿到“设备不可信”的 verdict（更糟：会被风控标记）。
+
+---
+
+### 2. 技术链路与可行性边界（必须先讲清楚）
+
+```
+应用代码
+  │ ① 调 Play Integrity API（AIDL 到 GMS）
+  ▼
+com.google.android.gms（官方 GMS 或 microG）
+  │ ② 采集设备信号 → DroidGuard 探针（native/虚拟机）
+  ▼
+Google 服务器
+  │ ③ 生成 verdict，用 **Google 私钥签名** 的 JWS 返回
+  ▼
+应用
+  │ ④ 把 token 发给自己的后端
+  ▼
+应用后端 → 调 Google API 验签 + 读 verdict
+```
+
+关键事实：**verdict 由 Google 私钥签名，客户端无法伪造**。
+所以“本地 hook 一下让它返回成功”只在两种情况下有效：
+1. 应用只做本地判断（token 非空 / 解析字段），不发给后端；
+2. 应用后端**没有**做验签（实现缺陷）。
+
+对正规应用（尤其金融/游戏），必须拿到**真 token**。可行路径只有两条：
+
+| 路径 | 原理 | 代价 | 适用 |
+|---|---|---|---|
+| **A. 直通** | 宿主设备本身有官方 GMS（或签名欺骗的 microG 环境），请求天然可用 | 设备必须有 GMS | 有 GMS 的设备 / 已 root 并装 microG 的设备 |
+| **B. 远程真机代签** | 容器把请求转发到一台**有官方 GMS 的真机/云机**，由它调 Play Integrity 拿真 token 回传 | 需要一台设备/云机 + 服务端 | 无 GMS 设备（GBox 的“云机 DroidGuard”就是这一类） |
+| C. 本地桩（仅测试） | 容器返回合成 token | 无 | 只对“不验签”的应用有效，且可能被风控 |
+
+> GBox 的做法：microG 被改成“DroidGuard 云机化”——`initWithRequest` 先向宿主取 `service_url/jwt_token`，成功则走远端拿 verdict，失败回落本地实现（见 `docs/07 §3.1`）；并对 Play 商店的两个 integrity flow 直接返回空快照（`§3.2`）。
+> OpenGBox 采用**同样的分层思路**，但把“远程代签”做成**用户自建**、协议公开的模块，而不是内置私有云。
+
+---
+
+### 3. OpenGBox 的实现（`core/integrity`）
+
+#### 3.1 模块结构
+
+```
+core/integrity/
+├── IntegrityReport.kt     校验类型枚举 + 扫描结论（是否“大概率服务端验签”）
+├── DexStringScanner.kt    直接解析 classes*.dex 的 string_ids，按关键字命中
+├── IntegrityScanner.kt    关键字 → 校验类型，产出报告
+├── IntegrityStrategy.kt   策略枚举 + 持久化配置（策略 / 远程端点 / 令牌）
+├── RemoteAttestClient.kt  远程代签 HTTP 客户端（协议见 §4）
+└── IntegrityManager.kt    门面：扫描、策略、acquireToken()
+```
+
+#### 3.2 已实现（本里程碑）
+
+1. **扫描**：不运行应用即可判断它引用了哪些校验 SDK（读 dex 字符串表，命中即计数）；
+2. **策略**：直通 / 远程代签 / 本地桩（默认直通）；
+3. **配置**：设置页可选择策略、填写代签端点；
+4. **详情页**：任意应用可一键“检测完整性校验”，显示命中的 SDK 与服务端验签风险提示；
+5. **预留接口**：`IntegrityManager.acquireToken(pkg, nonce, api)`，供 Binder Hook 在 M3/M4 调用。
+
+#### 3.3 待接入（依赖 M3/M4 的 Binder Hook）
+
+```
+guest 绑定 com.google.android.play.core.integrity.service.START
+   → 容器 binder 代理截获
+   → IntegrityManager.acquireToken()
+        ├─ PASSTHROUGH : 交给真实 GMS（宿主有则可用）
+        ├─ REMOTE      : 调 RemoteAttestClient 取真 token，回填 IntegrityTokenResponse
+        └─ LOCAL_SHIM  : 回填合成 token（仅测试）
+```
+
+回填时需要构造 `IntegrityTokenResponse`（AIDL：`Parcel` 里是 `String token` + `long requestHash`），
+并且要与 `IntegrityService` 的 transaction code 对齐——这部分和 `docs/03 §4.2` 的 PMS/AMS Hook 同一套机制。
+
+---
+
+### 4. 远程代签协议（自建服务端）
+
+#### 4.1 客户端 → 服务端
+
+```http
+POST {endpoint}
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{ "package": "com.example.game", "nonce": "<base64>", "api": "play_integrity" }
+```
+
+#### 4.2 服务端 → 客户端
+
+```json
+{ "token": "<Play Integrity token (JWS)>", "expiresAt": 1764300000000 }
+```
+
+#### 4.3 服务端参考实现（跑在有官方 GMS 的设备上）
+
+```kotlin
+val integrityManager = IntegrityManagerFactory.create(context)
+val request = IntegrityTokenRequest.newBuilder()
+    .setNonce(nonce)
+    .setCloudProjectNumber(PROJECT_NUMBER)   // 需与 Google Cloud 项目一致
+    .build()
+integrityManager.requestIntegrityToken(request)
+    .addOnSuccessListener { resp -> respond(resp.token()) }
+    .addOnFailureListener { e -> respondError(e) }
+```
+
+要点：
+- 必须与被验签应用**同一个 Google Cloud 项目**（`cloudProjectNumber`），否则后端校验会失败；
+- 服务端只做“透明转发”，不缓存 token（nonce 一次性）；
+- 建议加设备白名单 + 速率限制，避免被滥用成公共代签服务。
+
+#### 4.4 microG 场景
+
+microG 自身不产生 Play Integrity verdict（它没有 Google 私钥）。若设备用 microG：
+- 只能走 **REMOTE**（真机代签）；
+- 或应用本身对 microG 有豁免（少数开源应用）。
+
+---
+
+### 5. 风险与边界（明确写入合规文档）
+
+| 风险 | 说明 | 应对 |
+|---|---|---|
+| Google 服务条款 | 代签把请求转给真机，可能被视为规避 | 仅用户自建、自用；不对外提供公共服务 |
+| 风控识别 | 容器/无 GMS 环境的信号仍可能被识别（如 `Build` 字段、包可见性） | 不追求“完全隐身”，只保证“功能可用” |
+| 应用后端验签 | 本地桩必定失败 | 文档明确：这类应用必须 REMOTE 或直通 |
+| 误判 | 扫描只查 SDK 特征，不保证一定触发 | 详情页给出“可能”而非“确定” |
+
+**不做**：不内置任何 Google 私钥/证书链伪造、不搭建公共代签服务、不向第三方出售 token。
+
+---
+
+### 6. 验收
+
+| 用例 | 期望 |
+|---|---|
+| 扫描：含 Play Integrity 的应用 | 报告命中 `PLAY_INTEGRITY`，标记“服务端验签” |
+| 扫描：纯本地校验应用 | 命中 `KEY_ATTESTATION`/自定义，提示可尝试本地 |
+| 策略：直通（宿主有 GMS） | 应用正常通过校验 |
+| 策略：远程代签（自建服务） | 应用拿到真 token，后端校验通过 |
+| 策略：本地桩 | 仅“不验签”应用通过；日志明确标注“合成 token” |
+| 无网络/端点错误 | 明确报错，不静默失败 |
+
+---
+
+### 7. 与 GBox 的差异
+
+| 维度 | GBox | OpenGBox |
+|---|---|---|
+| DroidGuard | 改造 microG，走自家云机 | 不改 microG；容器层转发 |
+| Play Integrity | 对 Play 商店 integrity flow 返回空快照 | 不做“空快照”式短路；按策略处理 |
+| 代签服务 | 内置私有服务 | 用户自建，协议公开 |
+| 透明性 | 用户不可见 | 设置页可选、日志可查 |
 
 ---
 
