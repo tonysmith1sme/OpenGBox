@@ -1,23 +1,42 @@
 package com.tony.opengbox.core.runtime
 
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Resources
+import android.os.Build
 import android.view.LayoutInflater
+import androidx.annotation.RequiresApi
+import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
+import java.io.File
+import java.util.concurrent.Executor
 
 /**
- * 给 guest Activity 用的 Context：
+ * 给 guest Activity 用的 Context（M2 + M3 的 Java 层）。
  *
- * - 包名、类加载器、资源全部指向容器内的那一个应用；
- * - 其余能力（getSystemService、权限、startActivity）先透传给宿主 Context，
- *   真正的系统服务 Hook 在 M3 接入。
+ * 覆盖的能力：
+ * - 包名 / 类加载器 / 资源 → guest；
+ * - 私有目录 → 容器内 `users/<id>/data/<pkg>/`（[GuestStorage]）；
+ * - `bindService` → 完整性服务拦截（[IntegrityBindInterceptor]）；
+ * - `startActivity` → 目标仍是 guest 包时，转到 [ProxyActivity] 再跑一个容器页；
+ * - 其余（getSystemService、sendBroadcast、权限）先透传宿主，M4 用 Hook 接管。
+ *
+ * 已知限制：`Activity.startActivity()` 走 `Instrumentation.execStartActivity`（隐藏 API，SDK 不可覆写），
+ * 因此 guest Activity 内部直接 startActivity 仍会打到系统 AMS；需要 M4 的框架级 Hook 才能完全接管。
  */
 class GuestContext(
     hostContext: Context,
     private val guestPackage: String,
     private val guestClassLoader: ClassLoader,
     private val guestResources: Resources,
+    private val storage: GuestStorage? = null,
+    private val integrityInterceptor: IntegrityBindInterceptor? = null,
+    private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
     private val guestInflater: LayoutInflater by lazy {
@@ -35,6 +54,75 @@ class GuestContext(
     override fun getAssets(): AssetManager = guestResources.assets
 
     override fun getApplicationContext(): Context = this
+
+    override fun getPackageManager(): PackageManager = baseContext.packageManager
+
+    // ---- M3：私有目录隔离 ----
+
+    override fun getFilesDir(): File = storage?.ensure()?.files ?: super.getFilesDir()
+
+    override fun getCacheDir(): File = storage?.ensure()?.cache ?: super.getCacheDir()
+
+    override fun getDir(name: String, mode: Int): File = storage?.dir(name) ?: super.getDir(name, mode)
+
+    override fun getDatabasePath(name: String): File =
+        storage?.database(name) ?: super.getDatabasePath(name)
+
+    override fun getExternalFilesDir(type: String?): File? =
+        storage?.ensure()?.let { File(it.external, type ?: "") } ?: super.getExternalFilesDir(type)
+
+    // ---- T2.5：完整性服务拦截 ----
+
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
+        if (integrityInterceptor?.intercept(service, conn, this) == true) return true
+        return super.bindService(service, conn, flags)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    override fun bindService(
+        service: Intent,
+        flags: Int,
+        executor: Executor,
+        conn: ServiceConnection,
+    ): Boolean {
+        if (integrityInterceptor?.intercept(service, conn, this) == true) return true
+        return super.bindService(service, flags, executor, conn)
+    }
+
+    override fun unbindService(conn: ServiceConnection) {
+        integrityInterceptor?.unbind(conn)
+        runCatching { super.unbindService(conn) }
+    }
+
+    // ---- M2 续：Activity 跳转（Context 路径）----
+
+    override fun startActivity(intent: Intent) {
+        startActivity(intent, null)
+    }
+
+    override fun startActivity(intent: Intent, options: android.os.Bundle?) {
+        val target = intent.component
+        if (target != null && target.packageName == guestPackage) {
+            // guest 内部页面：再开一个代理页承载
+            val proxy = Intent().apply {
+                setClassName(baseContext, ProxyActivity::class.java.name)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(ProxyActivity.EXTRA_PACKAGE, guestPackage)
+                putExtra(ProxyActivity.EXTRA_COMPONENT, target.flattenToString())
+            }
+            onLog("startActivity → 容器代理：${target.flattenToShortString()}")
+            runCatching { baseContext.startActivity(proxy) }
+                .onFailure { onLog("启动代理失败：${it.javaClass.simpleName}") }
+            return
+        }
+
+        // 目标在容器外：交给宿主
+        runCatching {
+            baseContext.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+        }.onFailure {
+            if (it is ActivityNotFoundException) onLog("容器外没有可处理的应用：${intent.action}")
+        }
+    }
 
     /** guest 的 LayoutInflater 必须绑定 guest Resources，否则布局里的自定义 View 找不到。 */
     fun inflater(): LayoutInflater = guestInflater

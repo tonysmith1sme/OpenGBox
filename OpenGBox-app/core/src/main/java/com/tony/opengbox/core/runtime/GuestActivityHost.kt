@@ -44,6 +44,13 @@ class GuestActivityHost(private val host: Activity) {
     private var guestContext: GuestContext? = null
     private val steps = mutableListOf<String>()
 
+    /** 供代理页实时展示的日志（bindService/startActivity/策略命中）。 */
+    fun diagnostics(): List<String> = synchronized(steps) { steps.toList() }
+
+    private fun logLine(message: String) {
+        synchronized(steps) { steps += message }
+    }
+
     fun start(app: InstalledApp, container: ViewGroup): Outcome {
         steps.clear()
         val apk = File(app.apkPath)
@@ -55,19 +62,50 @@ class GuestActivityHost(private val host: Activity) {
             ?: return fail("组件名无法解析：$component")
 
         return runCatching {
+            val engine = com.tony.opengbox.core.ContainerEngine.get(host)
+
             // 1) 类加载器
             val loader = PathClassLoader(apk.absolutePath, host.classLoader)
-            steps += "ClassLoader: ${loader.javaClass.simpleName}"
+            logLine("ClassLoader: ${loader.javaClass.simpleName}")
 
             val clazz = loader.loadClass(cn.className)
-            steps += "已加载 ${cn.className}"
+            logLine("已加载 ${cn.className}")
 
-            // 2) 独立 Resources
+            // 2) 独立 Resources + 设备环境（Locale）
             val resources = buildResources(apk)
-            steps += "Resources: ${resources.assets.javaClass.simpleName}"
+            val profile = engine.deviceProfile()
+            if (DeviceEnvInjector.applyLocale(resources, profile)) {
+                logLine("设备环境：Locale=${profile.locale}")
+            }
 
-            // 3) Context
-            val ctx = GuestContext(host, app.packageName, loader, resources)
+            // 3) 存储隔离 + 完整性拦截
+            val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+            val ioStatus = NativeIo.ensureLoaded()
+            logLine("native IO 重定向：${ioStatus.name}")
+            if (ioStatus == NativeIo.Status.LOADED) {
+                val applied = NativeIo.applyRules(
+                    app = app,
+                    guestDataDir = "/data/data/${app.packageName}",
+                    guestExternalDir = "/storage/emulated/0/Android/data/${app.packageName}",
+                    hostDataDir = storage.base.absolutePath,
+                    hostExternalDir = storage.external.absolutePath,
+                )
+                logLine("IO 规则下发：${if (applied) "成功" else "失败"}")
+            }
+            val integrityInterceptor = com.tony.opengbox.core.integrity.IntegrityBindInterceptor(
+                engine.integrity,
+            ) { logLine(it) }
+
+            // 4) Context
+            val ctx = GuestContext(
+                hostContext = host,
+                guestPackage = app.packageName,
+                guestClassLoader = loader,
+                guestResources = resources,
+                storage = storage,
+                integrityInterceptor = integrityInterceptor,
+                onLog = { logLine(it) },
+            )
             guestContext = ctx
 
             // 4) 实例化 + attach
