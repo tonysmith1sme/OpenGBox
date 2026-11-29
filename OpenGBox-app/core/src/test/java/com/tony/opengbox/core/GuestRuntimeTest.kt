@@ -1,5 +1,6 @@
 package com.tony.opengbox.core
 
+import com.tony.opengbox.core.antidetect.AntiDetectTargets
 import com.tony.opengbox.core.integrity.IntegrityApi
 import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
 import com.tony.opengbox.core.runtime.GuestStorage
@@ -57,5 +58,25 @@ class GuestRuntimeTest {
             IntegrityBindInterceptor.ACTION_TO_API["com.google.android.gms.safetynet.service.START"],
         )
         assertNotNull(IntegrityBindInterceptor.descriptorOf(IntegrityApi.PLAY_INTEGRITY))
+    }
+
+    @Test
+    fun `droidguard actions are intercepted`() {
+        assertEquals(
+            IntegrityApi.DROIDGUARD,
+            IntegrityBindInterceptor.ACTION_TO_API["com.google.android.gms.droidguard.service.START"],
+        )
+        assertEquals(
+            IntegrityApi.DROIDGUARD,
+            IntegrityBindInterceptor.ACTION_TO_API["com.google.android.gms.droidguard.service.BIND"],
+        )
+    }
+
+    @Test
+    fun `sensitive packages auto enable anti detection`() {
+        assertTrue(AntiDetectTargets.matches("com.bpi.ng.app"))
+        assertTrue(AntiDetectTargets.matches("com.db.pwcc.dbmobile"))
+        assertTrue(AntiDetectTargets.matches("com.hanpass.app"))
+        assertTrue(!AntiDetectTargets.matches("org.wikipedia"))
     }
 }

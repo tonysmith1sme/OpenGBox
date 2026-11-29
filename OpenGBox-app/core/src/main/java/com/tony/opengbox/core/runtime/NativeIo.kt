@@ -57,6 +57,40 @@ object NativeIo {
         return runCatching { nativeSetEnabled(enabled) }.getOrDefault(false)
     }
 
+    // ---- 反检测（照搬 GBox 的 native 开关）----
+
+    /** 等价 `Native.setHookProcMaps(boolean)`：隐藏 inline hook 改动过的 maps 页。 */
+    fun setHookProcMaps(enabled: Boolean): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeSetHookProcMaps(enabled) }.getOrDefault(false)
+    }
+
+    /** 等价 `Native.mapPidSelfFile(name, boolean)`：伪造 `/proc/self/<name>`。 */
+    fun mapPidSelfFile(name: String, enabled: Boolean): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeMapPidSelfFile(name, enabled) }.getOrDefault(false)
+    }
+
+    /** 等价 `Native.addNativeProp(k, v)`：覆盖系统属性。 */
+    fun addNativeProp(key: String, value: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeAddNativeProp(key, value) }.getOrDefault(false)
+    }
+
+    /** 等价 `Native.addBlockPropKey(k)`：读取时返回空/默认值。 */
+    fun addBlockedPropKey(key: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeAddBlockPropKey(key) }.getOrDefault(false)
+    }
+
+    private external fun nativeSetHookProcMaps(enabled: Boolean): Boolean
+
+    private external fun nativeMapPidSelfFile(name: String, enabled: Boolean): Boolean
+
+    private external fun nativeAddNativeProp(key: String, value: String): Boolean
+
+    private external fun nativeAddBlockPropKey(key: String): Boolean
+
     private external fun nativeSetRules(
         pkg: String,
         guestDataDir: String,
