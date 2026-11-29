@@ -48,6 +48,7 @@
 | [16 真机协议抓取结果](16-真机协议抓取结果.md) | 真机上抓到的 Integrity 链路、Play 商店提供方、`-7 APP_UID_MISMATCH` 的来由 | 系统/逆向 |
 | [17 离线实现补充](17-离线实现补充（身份改写与多Activity）.md) | 身份自洽化、回调注入、GMS broker 网关、AM 代理与多 Activity、双 ABI 与瘦身、真机验收清单 | 系统/应用 |
 | [18 内置 microG 与离线部署](18-内置microG与离线部署.md) | 把 microG 打进 APK、`-hw` 变体选择、sha256 锁定、运行期解包装容器、guest native 库、体积与磁盘占用 | 应用/发布 |
+| [19 Service、通知与推送容器化](19-Service通知与推送容器化.md) | Service 生命周期宿主、通知接管与重发、推送网关与华为通道判定、与 GBox 功能差距 | 系统/应用 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
