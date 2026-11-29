@@ -31,6 +31,16 @@ class ContainerEngine private constructor(context: Context) {
     val gms = GmsEnvironment(appContext)
     val integrity = IntegrityManager(appContext)
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
+    private val profileStore by lazy {
+        com.tony.opengbox.core.storage.DeviceProfileStore(
+            java.io.File(paths.userDir(settings.currentUserId), "profile.json")
+        )
+    }
+
+    /** 当前容器的设备信息模板（默认 = 本机真实值）。 */
+    fun deviceProfile(): com.tony.opengbox.core.model.DeviceProfile = profileStore.load()
+
+    fun saveDeviceProfile(profile: com.tony.opengbox.core.model.DeviceProfile) = profileStore.save(profile)
 
     fun apps(): List<InstalledApp> =
         registry.list().sortedBy { it.label.lowercase() }

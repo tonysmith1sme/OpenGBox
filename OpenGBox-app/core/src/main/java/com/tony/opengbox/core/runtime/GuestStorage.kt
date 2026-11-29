@@ -1,0 +1,41 @@
+package com.tony.opengbox.core.runtime
+
+import java.io.File
+
+/**
+ * guest 的私有存储（M3 的 Java 层部分）。
+ *
+ * ```
+ * files/container/users/<id>/data/<pkg>/
+ * ├── files/      ← Context.getFilesDir()
+ * ├── cache/      ← Context.getCacheDir()
+ * ├── databases/  ← Context.getDatabasePath()
+ * ├── app_<name>/ ← Context.getDir()
+ * └── external/   ← Context.getExternalFilesDir()
+ * ```
+ *
+ * 说明：这解决了"通过 Context API 访问私有目录"的隔离；
+ * 应用如果**写死绝对路径**（`/data/data/<pkg>/…`），仍然需要 native IO 重定向（M3 的 native 部分，
+ * 依赖 NDK + ByteHook，见 docs/09）。
+ */
+class GuestStorage(root: File, packageName: String) {
+
+    val base: File = File(root, "data/$packageName")
+    val files: File = File(base, "files")
+    val cache: File = File(base, "cache")
+    val databases: File = File(base, "databases")
+    val external: File = File(base, "external")
+
+    fun ensure(): GuestStorage {
+        listOf(base, files, cache, databases, external).forEach { it.mkdirs() }
+        return this
+    }
+
+    fun dir(name: String): File {
+        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(base, "app_$safe").apply { mkdirs() }
+    }
+
+    fun database(name: String): File =
+        File(databases, name).apply { parentFile?.mkdirs() }
+}
