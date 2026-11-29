@@ -1,0 +1,21 @@
+# 逆向分析产物（体积大，不入库）
+.analysis/
+.tools/
+
+# 分析样本
+*.apk
+!OpenGBox-app/**/*.apk
+
+# Gradle / IDE
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS
+.DS_Store
+Thumbs.db
