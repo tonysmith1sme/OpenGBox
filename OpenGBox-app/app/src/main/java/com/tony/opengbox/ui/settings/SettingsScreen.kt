@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -52,11 +53,15 @@ fun SettingsScreen(
     gmsStatus: GmsStatus?,
     usedBytes: Long,
     appVersion: String,
+    integrityStrategy: com.tony.opengbox.core.integrity.IntegrityStrategy,
+    integrityEndpoint: String,
     onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
+    onIntegrityChange: (com.tony.opengbox.core.integrity.IntegrityStrategy, String) -> Unit,
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showIntegrityDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     Scaffold(
@@ -117,6 +122,33 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
+            SectionTitle("完整性校验")
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.VerifiedUser, contentDescription = null) },
+                headlineContent = { Text("兼容策略") },
+                supportingContent = {
+                    Text(
+                        buildString {
+                            append(integrityStrategy.title)
+                            if (integrityStrategy == com.tony.opengbox.core.integrity.IntegrityStrategy.REMOTE_ATTEST) {
+                                append("：")
+                                append(integrityEndpoint.ifBlank { "未配置端点" })
+                            }
+                        }
+                    )
+                },
+                modifier = Modifier.clickable { showIntegrityDialog = true },
+            )
+            Text(
+                text = "Play Integrity / SafetyNet 的 verdict 由 Google 服务器签发，客户端无法伪造。" +
+                    "推荐：宿主有官方 GMS 时用「直通」；否则用自建真机代签服务。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
             SectionTitle("存储")
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.Storage, contentDescription = null) },
@@ -169,6 +201,64 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) { Text("完成") }
+            },
+        )
+    }
+
+    if (showIntegrityDialog) {
+        var endpointDraft by remember(integrityEndpoint) { mutableStateOf(integrityEndpoint) }
+        var strategyDraft by remember(integrityStrategy) { mutableStateOf(integrityStrategy) }
+
+        AlertDialog(
+            onDismissRequest = { showIntegrityDialog = false },
+            title = { Text("完整性校验兼容策略") },
+            text = {
+                Column {
+                    com.tony.opengbox.core.integrity.IntegrityStrategy.entries.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { strategyDraft = item }
+                                .padding(vertical = 6.dp),
+                        ) {
+                            RadioButton(
+                                selected = strategyDraft == item,
+                                onClick = { strategyDraft = item },
+                            )
+                            Column(modifier = Modifier.padding(start = 8.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    item.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    if (strategyDraft == com.tony.opengbox.core.integrity.IntegrityStrategy.REMOTE_ATTEST) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = endpointDraft,
+                            onValueChange = { endpointDraft = it },
+                            singleLine = true,
+                            label = { Text("代签服务端点") },
+                            placeholder = { Text("https://attest.example.com/v1/integrity") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onIntegrityChange(strategyDraft, endpointDraft)
+                    showIntegrityDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showIntegrityDialog = false }) { Text("取消") }
             },
         )
     }

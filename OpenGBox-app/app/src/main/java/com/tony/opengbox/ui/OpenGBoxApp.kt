@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tony.opengbox.core.model.InstalledApp
@@ -47,6 +48,12 @@ fun OpenGBoxApp(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val engine = remember { com.tony.opengbox.core.ContainerEngine.get(context) }
+
+    var integrityStrategy by remember {
+        mutableStateOf(com.tony.opengbox.core.integrity.IntegrityStrategy.from(engine.integrity.settings.strategy.id))
+    }
+    var integrityEndpoint by remember { mutableStateOf(engine.integrity.settings.remoteEndpoint) }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<InstalledApp?>(null) }
@@ -116,7 +123,15 @@ fun OpenGBoxApp(
             gmsStatus = state.gms,
             usedBytes = state.usedBytes,
             appVersion = appVersion,
+            integrityStrategy = integrityStrategy,
+            integrityEndpoint = integrityEndpoint,
             onThemeModeChange = onThemeModeChange,
+            onIntegrityChange = { strategy, endpoint ->
+                integrityStrategy = strategy
+                integrityEndpoint = endpoint
+                engine.integrity.settings.strategy = strategy
+                engine.integrity.settings.remoteEndpoint = endpoint
+            },
             onAboutClick = { showAbout = true },
             bottomBar = bottomBar,
         )
@@ -132,6 +147,38 @@ fun OpenGBoxApp(
             },
             onUninstall = {
                 vm.uninstall(app) { detail = null }
+            },
+            onScanIntegrity = { vm.scanIntegrity(app) },
+        )
+    }
+
+    state.integrityReport?.let { report ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.consumeIntegrityReport() },
+            title = { Text("完整性校验检测") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text("包名：${report.packageName}")
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+                    Text(
+                        text = report.summary(),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                    if (report.findings.isNotEmpty()) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(6.dp))
+                        report.findings.forEach { f ->
+                            Text(
+                                text = "· ${f.api.label}：命中 ${f.hits} 处\n   ${f.api.note}",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { vm.consumeIntegrityReport() }) {
+                    Text("知道了")
+                }
             },
         )
     }

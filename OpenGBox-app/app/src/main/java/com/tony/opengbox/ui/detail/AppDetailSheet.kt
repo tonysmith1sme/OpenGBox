@@ -42,6 +42,7 @@ fun AppDetailSheet(
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onUninstall: () -> Unit,
+    onScanIntegrity: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -97,6 +98,13 @@ fun AppDetailSheet(
 
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text("关闭")
+            }
+
+            androidx.compose.material3.OutlinedButton(
+                onClick = onScanIntegrity,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("检测完整性校验（Play Integrity / SafetyNet 等）")
             }
         }
     }

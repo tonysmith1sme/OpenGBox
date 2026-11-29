@@ -25,6 +25,7 @@ data class HomeUiState(
     val installing: Boolean = false,
     val hostApps: List<com.tony.opengbox.core.installer.HostApp> = emptyList(),
     val loadingHostApps: Boolean = false,
+    val integrityReport: com.tony.opengbox.core.integrity.IntegrityReport? = null,
     val message: String? = null,
 ) {
     val visibleApps: List<InstalledApp>
@@ -99,6 +100,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() {
         _state.value = _state.value.copy(message = null)
+    }
+
+    /** 扫描某个应用的完整性校验依赖（Play Integrity / SafetyNet / DroidGuard…）。 */
+    fun scanIntegrity(app: InstalledApp) {
+        viewModelScope.launch {
+            val report = engine.integrity.scan(app, force = true)
+            _state.value = _state.value.copy(integrityReport = report)
+        }
+    }
+
+    fun consumeIntegrityReport() {
+        _state.value = _state.value.copy(integrityReport = null)
     }
 
     /** 扫描宿主已安装应用（"可克隆"列表）。 */
