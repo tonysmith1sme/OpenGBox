@@ -9,23 +9,22 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcel
-import android.os.RemoteException
+import com.tony.opengbox.core.antidetect.AntiDetectStore
 import java.util.Collections
 
 /**
- * 拦截 guest 对完整性服务的 `bindService`（T2.5.3）。
+ * 拦截 guest 对完整性服务的 `bindService`（T2.5.3 + 照搬 GBox 的处理方式）。
  *
- * 触发点：guest 内的 Play Core SDK 会 `bindService(Intent("com.google.android.play.core.integrity.service.START"))`；
- * 由于 guest 跑在我们的进程里、且它的 base Context 是 [com.tony.opengbox.core.runtime.GuestContext]，
- * 这一调用会先经过这里。
- *
- * 策略：
- * - `PASSTHROUGH`：放行（交给系统 GMS / microG）；
- * - `REMOTE_ATTEST`：返回本地桩 Binder，桩内部再走远程代签（真实协议回填在 M4 与 Binder Hook 对齐后完成）；
- * - `LOCAL_SHIM`：返回本地桩，直接回合成 token。
+ * 覆盖两类：
+ * 1. **Play Integrity / SafetyNet**：按策略回包（直通 / 远程代签 / 本地桩）；
+ * 2. **DroidGuard**：GBox 的处理是——Play 商店的 `play_verdict_registry` / `pia_express` 两条 flow
+ *    直接返回**空快照**（`new byte[0]`），其它调用走云机。这里在容器层等价实现：
+ *    - 命中 Play 商店 + 打开空快照开关 → 返回 0 字节；
+ *    - 其它情况 → 返回本地桩 token（远程代签在 [RemoteAttestClient] 完成后回填）。
  */
 class IntegrityBindInterceptor(
     private val manager: IntegrityManager,
+    private val antiDetectStore: AntiDetectStore? = null,
     private val log: (String) -> Unit,
 ) {
 
@@ -33,16 +32,29 @@ class IntegrityBindInterceptor(
     private val connections = Collections.synchronizedSet(HashSet<ServiceConnection>())
 
     /** @return true 表示已被接管（调用方不需要再走系统 bindService）。 */
-    fun intercept(intent: Intent?, conn: ServiceConnection?, context: Context): Boolean {
+    fun intercept(intent: Intent?, conn: ServiceConnection?, context: Context, guestPackage: String): Boolean {
         val action = intent?.action ?: intent?.component?.className ?: return false
         val api = ACTION_TO_API[action] ?: return false
 
         val strategy = manager.settings.strategy
-        log("bindService $action（策略：${strategy.id}）")
+        val anti = antiDetectStore?.get(guestPackage)
 
-        if (strategy == IntegrityStrategy.PASSTHROUGH) return false
+        val emptySnapshot = api == IntegrityApi.DROIDGUARD &&
+            anti?.playIntegrityEmptySnapshot == true &&
+            guestPackage == PLAY_STORE_PACKAGE
 
-        val binder = IntegrityStubBinder(api, action, manager, log)
+        log("bindService $action（策略：${strategy.id}${if (emptySnapshot) "，空快照" else ""}）")
+
+        if (strategy == IntegrityStrategy.PASSTHROUGH && !emptySnapshot) return false
+
+        val binder = IntegrityStubBinder(
+            api = api,
+            action = action,
+            manager = manager,
+            guestPackage = guestPackage,
+            emptySnapshot = emptySnapshot,
+            log = log,
+        )
         val component = ComponentName(GMS_PACKAGE, STUB_COMPONENT)
         conn?.let {
             connections += it
@@ -59,6 +71,7 @@ class IntegrityBindInterceptor(
 
     companion object {
         const val GMS_PACKAGE = "com.google.android.gms"
+        const val PLAY_STORE_PACKAGE = "com.android.vending"
         const val STUB_COMPONENT = "opengbox.integrity.StubService"
 
         /** 公开 SDK 的服务 action → 校验类型。 */
@@ -66,6 +79,8 @@ class IntegrityBindInterceptor(
             "com.google.android.play.core.integrity.service.START" to IntegrityApi.PLAY_INTEGRITY,
             "com.google.android.play.core.expressintegrityservice.START" to IntegrityApi.PLAY_INTEGRITY_EXPRESS,
             "com.google.android.gms.safetynet.service.START" to IntegrityApi.SAFETYNET,
+            "com.google.android.gms.droidguard.service.START" to IntegrityApi.DROIDGUARD,
+            "com.google.android.gms.droidguard.service.BIND" to IntegrityApi.DROIDGUARD,
         )
 
         /** Binder 描述符：客户端用 `Stub.asInterface()` 时按描述符匹配。 */
@@ -73,26 +88,42 @@ class IntegrityBindInterceptor(
             IntegrityApi.PLAY_INTEGRITY -> "com.google.android.play.core.integrity.service.IIntegrityService"
             IntegrityApi.PLAY_INTEGRITY_EXPRESS -> "com.google.android.play.core.expressintegrityservice.IExpressIntegrityService"
             IntegrityApi.SAFETYNET -> "com.google.android.gms.safetynet.internal.ISafetyNetService"
+            IntegrityApi.DROIDGUARD -> "com.google.android.gms.droidguard.internal.IDroidGuardService"
             else -> "com.tony.opengbox.integrity.IStubService"
         }
     }
 }
 
 /**
- * 本地桩 Binder：对**任何** transaction 都回一个包含 token 的 Bundle，并记录 transaction code，
- * 便于后续按真实 AIDL 精确回填（当前是“尽力而为”的兼容实现）。
+ * 本地桩 Binder。
+ *
+ * - 普通 token 场景：回 Bundle（`token/integrityToken/errorCode/expiresAt`）；
+ * - **GBox 式空快照**：`reply.writeByteArray(ByteArray(0))`，让上层拿到"空 verdict"而不是"失败"。
  */
 class IntegrityStubBinder(
     private val api: IntegrityApi,
     private val action: String,
     private val manager: IntegrityManager,
+    private val guestPackage: String,
+    private val emptySnapshot: Boolean,
     private val log: (String) -> Unit,
 ) : Binder() {
 
     override fun getInterfaceDescriptor(): String = IntegrityBindInterceptor.descriptorOf(api)
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-        log("integrity[$action] transaction=$code strategy=${manager.settings.strategy.id}")
+        log("integrity[$action] pkg=$guestPackage transaction=$code")
+
+        if (reply == null) return true
+
+        if (emptySnapshot || api == IntegrityApi.DROIDGUARD) {
+            runCatching {
+                reply.writeNoException()
+                reply.writeByteArray(ByteArray(0))
+                reply.writeInt(0) // status OK
+            }
+            return true
+        }
 
         val token = when (manager.settings.strategy) {
             IntegrityStrategy.LOCAL_SHIM -> "opengbox-local-shim:${System.currentTimeMillis()}"
@@ -100,16 +131,14 @@ class IntegrityStubBinder(
             IntegrityStrategy.PASSTHROUGH -> ""
         }
 
-        if (reply != null) {
-            runCatching {
-                reply.writeNoException()
-                reply.writeBundle(Bundle().apply {
-                    putInt("errorCode", 0)
-                    putString("token", token)
-                    putString("integrityToken", token)
-                    putLong("expiresAt", System.currentTimeMillis() + 5 * 60_000)
-                })
-            }
+        runCatching {
+            reply.writeNoException()
+            reply.writeBundle(Bundle().apply {
+                putInt("errorCode", 0)
+                putString("token", token)
+                putString("integrityToken", token)
+                putLong("expiresAt", System.currentTimeMillis() + 5 * 60_000)
+            })
         }
         return true
     }

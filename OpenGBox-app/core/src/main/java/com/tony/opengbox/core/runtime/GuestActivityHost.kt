@@ -78,7 +78,7 @@ class GuestActivityHost(private val host: Activity) {
                 logLine("设备环境：Locale=${profile.locale}")
             }
 
-            // 3) 存储隔离 + 完整性拦截
+            // 3) 存储隔离 + 反检测 + 完整性拦截
             val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
             val ioStatus = NativeIo.ensureLoaded()
             logLine("native IO 重定向：${ioStatus.name}")
@@ -92,8 +92,19 @@ class GuestActivityHost(private val host: Activity) {
                 )
                 logLine("IO 规则下发：${if (applied) "成功" else "失败"}")
             }
+
+            // 反检测（照搬 GBox：按包点名 + 隐藏 Hook/伪装 /proc/self）
+            val antiStore = com.tony.opengbox.core.antidetect.AntiDetectStore(host)
+            val antiConfig = antiStore.get(app.packageName)
+            if (antiConfig.anyEnabled) {
+                val ok = com.tony.opengbox.core.antidetect.AntiDetectApplier { logLine(it) }
+                    .apply(app.packageName, antiConfig)
+                logLine("反检测开关：${if (ok) "已下发" else "降级（native 未就绪）"}")
+            }
+
             val integrityInterceptor = com.tony.opengbox.core.integrity.IntegrityBindInterceptor(
-                engine.integrity,
+                manager = engine.integrity,
+                antiDetectStore = antiStore,
             ) { logLine(it) }
 
             // 4) Context
