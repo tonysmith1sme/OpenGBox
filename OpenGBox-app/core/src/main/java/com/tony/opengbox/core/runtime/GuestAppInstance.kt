@@ -152,7 +152,19 @@ object GuestAppRuntime {
             integrity = integrity,
             traceSink = traceSink,
             context = context,
-            application = createApplication(apk, host, loader, context, log),
+            application = createApplication(apk, host, loader, context, log) {
+                // Provider 必须在 Application.onCreate 之前初始化（与真实顺序一致）
+                GuestProviderHost(host, log).install(
+                    app = app,
+                    loader = loader,
+                    context = context,
+                    fillApplicationInfo = { info ->
+                        info.sourceDir = apk.absolutePath
+                        info.publicSourceDir = apk.absolutePath
+                        nativeLibs.libDir?.let { info.nativeLibraryDir = it.absolutePath }
+                    },
+                )
+            },
         )
     }
 
@@ -168,6 +180,7 @@ object GuestAppRuntime {
         loader: ClassLoader,
         ctx: Context,
         log: (String) -> Unit,
+        onBeforeOnCreate: (android.app.Application) -> Unit = {},
     ): android.app.Application {
         val declared = runCatching {
             host.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
@@ -184,6 +197,9 @@ object GuestAppRuntime {
             log("guest Application 使用裸实现（${declared ?: "未声明"}）")
         }
         attachBaseContext(target, ctx, log)
+        // 真实顺序：attachBaseContext → ContentProvider.onCreate → Application.onCreate
+        runCatching { onBeforeOnCreate(target) }
+            .onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
         runCatching { target.onCreate() }
             .onFailure { log("guest Application.onCreate 异常：${it.javaClass.simpleName}: ${it.message}") }
         return target
