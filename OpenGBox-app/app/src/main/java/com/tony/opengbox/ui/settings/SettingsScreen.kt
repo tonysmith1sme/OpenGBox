@@ -323,6 +323,24 @@ fun SettingsScreen(
             )
 
             ListItem(
+                leadingContent = { Icon(Icons.Outlined.Security, contentDescription = null) },
+                headlineContent = { Text("系统服务 Hook 覆盖") },
+                supportingContent = {
+                    Text(
+                        buildString {
+                            append(com.tony.opengbox.core.engine.systemservice.SystemServiceHooks.summary())
+                            val tap = engine.serviceTapStatus()
+                            if (tap != null) {
+                                append("\n观察层：")
+                                append(if (tap.installed.isEmpty()) "未挂载" else tap.installed.joinToString(","))
+                                if (tap.failed.isNotEmpty()) append("（失败：").append(tap.failed.joinToString(",")).append("）")
+                            }
+                        },
+                    )
+                },
+            )
+
+            ListItem(
                 leadingContent = { Icon(Icons.Outlined.DeveloperBoard, contentDescription = null) },
                 headlineContent = { Text("多进程槽位") },
                 supportingContent = {
