@@ -185,6 +185,33 @@ object NativeIo {
 
     private external fun nativeTestConnect(host: String, port: Int): Int
 
+    /**
+     * 隐藏一个目录项名：`opendir` + `readdir` 遍历时跳过它。
+     *
+     * 对应 GBox 的 `Native.addFilterPath`。文件仍然存在（能被 `open` 打开），
+     * 只是枚举目录时看不到。
+     */
+    fun addHideName(name: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeAddHideName(name) }.getOrDefault(false)
+    }
+
+    fun clearHideNames() {
+        if (ensureLoaded() != Status.LOADED) return
+        runCatching { nativeClearHideNames() }
+    }
+
+    fun hideNameCount(): Int {
+        if (ensureLoaded() != Status.LOADED) return 0
+        return runCatching { nativeHideNameCount() }.getOrDefault(0)
+    }
+
+    private external fun nativeAddHideName(name: String): Boolean
+
+    private external fun nativeClearHideNames()
+
+    private external fun nativeHideNameCount(): Int
+
     private external fun nativeSetHookProcMaps(enabled: Boolean): Boolean
 
     private external fun nativeMapPidSelfFile(name: String, enabled: Boolean): Boolean

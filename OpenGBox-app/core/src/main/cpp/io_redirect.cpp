@@ -121,6 +121,8 @@ int (*orig_rename)(const char *, const char *) = nullptr;
 int (*orig_renameat)(int, const char *, int, const char *) = nullptr;
 int (*orig_truncate)(const char *, off_t) = nullptr;
 DIR *(*orig_opendir)(const char *) = nullptr;
+struct dirent *(*orig_readdir)(DIR *) = nullptr;
+struct dirent *(*orig_readdir64)(DIR *) = nullptr;
 int (*orig_statfs)(const char *, struct statfs *) = nullptr;
 int (*orig___statfs)(const char *, struct statfs *) = nullptr;
 char *(*orig_realpath)(const char *, char *) = nullptr;
@@ -342,8 +344,41 @@ static int proxy_truncate(const char *path, off_t length) {
     return orig_truncate != nullptr ? orig_truncate(map_path(path), length) : -1;
 }
 
+// ---- 路径 hide（对应 GBox 的 Native.addFilterPath）----
+// 应用扫描目录时看不到被隐藏的条目。与"重定向"不同：文件真实存在，
+// 只是遍历结果里被摘掉 —— 用来藏掉容器自身的痕迹目录。
+std::mutex g_hide_mutex;
+std::set<std::string> g_hide_names;
+
+bool is_hidden_name(const char *name) {
+    if (name == nullptr) return false;
+    std::lock_guard<std::mutex> lock(g_hide_mutex);
+    return g_hide_names.count(name) > 0;
+}
+
 static DIR *proxy_opendir(const char *path) {
     return orig_opendir != nullptr ? orig_opendir(map_path(path)) : nullptr;
+}
+
+/** 过滤逻辑（readdir / readdir64 共用）。 */
+static struct dirent *filter_readdir(DIR *dir, struct dirent *(*original)(DIR *)) {
+    if (original == nullptr) return nullptr;
+    // 命中隐藏名的条目直接跳过，返回下一个
+    while (true) {
+        struct dirent *entry = original(dir);
+        if (entry == nullptr) return nullptr;
+        if (!is_hidden_name(entry->d_name)) return entry;
+    }
+}
+
+static struct dirent *proxy_readdir(DIR *dir) {
+    return filter_readdir(dir, orig_readdir);
+}
+
+// Android 的 libart/libjavacore 用 64 位 off_t 编译，`readdir` 宏会映射到
+// `readdir64` —— 只 hook readdir 的话，Java 的 File.list() 完全绕过（实测如此）。
+static struct dirent *proxy_readdir64(DIR *dir) {
+    return filter_readdir(dir, orig_readdir64);
 }
 
 static int proxy_statfs(const char *path, struct statfs *buf) {
@@ -359,6 +394,46 @@ static char *proxy_realpath(const char *path, char *resolved) {
 }
 
 // ---------- JNI ----------
+
+extern "C" {
+
+/** 隐藏一个目录项名（遍历时跳过）。 */
+JNIEXPORT jboolean JNICALL
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeAddHideName(
+        JNIEnv *env, jobject thiz, jstring name) {
+    (void) thiz;
+    if (name == nullptr) return JNI_FALSE;
+    const char *c = env->GetStringUTFChars(name, nullptr);
+    std::string text = c == nullptr ? "" : c;
+    if (c != nullptr) env->ReleaseStringUTFChars(name, c);
+    if (text.empty()) return JNI_FALSE;
+    {
+        std::lock_guard<std::mutex> lock(g_hide_mutex);
+        g_hide_names.insert(text);
+    }
+    LOGI("hide dir entry: %s", text.c_str());
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeClearHideNames(
+        JNIEnv *env, jobject thiz) {
+    (void) env;
+    (void) thiz;
+    std::lock_guard<std::mutex> lock(g_hide_mutex);
+    g_hide_names.clear();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeHideNameCount(
+        JNIEnv *env, jobject thiz) {
+    (void) env;
+    (void) thiz;
+    std::lock_guard<std::mutex> lock(g_hide_mutex);
+    return static_cast<jint>(g_hide_names.size());
+}
+
+}  // extern "C"
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) vm;
@@ -395,6 +470,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     OBX_HOOK_SYM("renameat", renameat);
     OBX_HOOK_SYM("truncate", truncate);
     OBX_HOOK_SYM("opendir", opendir);
+    // readdir 才能过滤条目；opendir 只负责打开。
+    // 两个都要：Java/新代码走 readdir64，C 老代码走 readdir
+    OBX_HOOK_SYM("readdir", readdir);
+    OBX_HOOK_SYM("readdir64", readdir64);
     OBX_HOOK_SYM("statfs", statfs);
     OBX_HOOK_SYM("__statfs", __statfs);
     OBX_HOOK_SYM("realpath", realpath);

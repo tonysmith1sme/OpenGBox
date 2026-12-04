@@ -341,6 +341,23 @@ class GuestActivityHost(private val host: Activity) {
                 }
             }.onFailure { steps += "网络黑名单：自检失败（${it.javaClass.simpleName}）" }
 
+            // 路径 hide 自检：同一个目录，隐藏前后各列一次
+            runCatching {
+                val dir = java.io.File("/storage/emulated/0/Android/data/${activity.packageName}")
+                dir.mkdirs()
+                val marker = java.io.File(dir, "opengbox-hidden-test")
+                marker.writeText("x")
+                val listedBefore = dir.list()?.contains("opengbox-hidden-test") == true
+                val added = com.tony.opengbox.core.engine.jni.NativeIo
+                    .addHideName("opengbox-hidden-test")
+                val listedAfter = dir.list()?.contains("opengbox-hidden-test") == true
+                val stillOpenable = marker.exists()
+                com.tony.opengbox.core.engine.jni.NativeIo.clearHideNames()
+                marker.delete()
+                steps += "路径 hide：隐藏前可见=$listedBefore 下发=$added " +
+                    "隐藏后可见=$listedAfter（应为 false）文件仍可 stat=$stillOpenable"
+            }.onFailure { steps += "路径 hide：自检失败（${it.javaClass.simpleName}）" }
+
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)
