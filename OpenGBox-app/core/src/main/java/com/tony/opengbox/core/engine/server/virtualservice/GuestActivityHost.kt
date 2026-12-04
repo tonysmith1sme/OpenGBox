@@ -268,9 +268,15 @@ class GuestActivityHost(private val host: Activity) {
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
             guest = activity
-            val contentChildren = (guest?.window?.decorView as? android.view.ViewGroup)?.let { g ->
-                (0 until g.childCount).count { g.getChildAt(it) !is android.view.ViewStub }
-            } ?: 0
+            val contentView = guest?.window?.decorView?.findViewById<android.view.ViewGroup>(android.R.id.content)
+            val contentChildren = contentView?.childCount ?: 0
+            val contentNames = contentView?.let { g ->
+                (0 until g.childCount).joinToString(",") { g.getChildAt(it).javaClass.simpleName }
+            } ?: "none"
+            LoggerCompat.i(
+                "content 视图: children=" + contentChildren + " [" + contentNames + "]",
+            )
+            steps += "content 视图: " + contentChildren + " 个子节点 [" + contentNames + "]"
             if (contentChildren == 0) {
                 showEmptyContentHint(container, app)
             }
