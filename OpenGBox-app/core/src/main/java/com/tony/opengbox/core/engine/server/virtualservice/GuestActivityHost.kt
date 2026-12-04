@@ -358,6 +358,21 @@ class GuestActivityHost(private val host: Activity) {
                     "隐藏后可见=$listedAfter（应为 false）文件仍可 stat=$stillOpenable"
             }.onFailure { steps += "路径 hide：自检失败（${it.javaClass.simpleName}）" }
 
+            // /proc 伪造自检：cmdline 真实值是宿主进程名，伪装后应是 guest 包名
+            runCatching {
+                fun readCmdline(): String {
+                    val bytes = java.io.File("/proc/self/cmdline").readBytes()
+                    val end = bytes.indexOf(0.toByte()).let { if (it < 0) bytes.size else it }
+                    return String(bytes, 0, end)
+                }
+                val before = readCmdline()
+                val set = com.tony.opengbox.core.engine.jni.NativeIo
+                    .setFakeCmdline(activity.packageName)
+                val after = readCmdline()
+                steps += "proc 伪造：cmdline 伪装前='$before' 下发=$set 伪装后='$after'"
+                steps += "frida 隐藏：开关=${com.tony.opengbox.core.engine.jni.NativeIo.isFridaHide()}"
+            }.onFailure { steps += "proc 伪造：自检失败（${it.javaClass.simpleName}）" }
+
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)

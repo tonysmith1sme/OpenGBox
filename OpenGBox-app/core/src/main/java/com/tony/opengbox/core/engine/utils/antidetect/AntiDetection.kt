@@ -209,6 +209,15 @@ class AntiDetectApplier(private val log: (String) -> Unit = {}) {
         }
         // 容器/宿主特征属性始终屏蔽（等价 GBox 的 addBlockPropKey）
         ok = NativeIo.addBlockedPropKey("ro.build.selinux") && ok
+
+        // /proc/self/cmdline：真实值是宿主进程名，会直接暴露容器
+        NativeIo.setFakeCmdline(packageName)
+
+        // frida 痕迹隐藏（GBox 的 setFidaHookEnabled）：bank 档位与 forceEnabled 时开
+        if (config.forceEnabled) {
+            NativeIo.setFridaHide(true)
+            log("反检测：frida 痕迹隐藏已开启")
+        }
         return ok
     }
 }

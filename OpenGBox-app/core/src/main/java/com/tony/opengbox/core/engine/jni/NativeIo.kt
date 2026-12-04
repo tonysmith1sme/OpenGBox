@@ -212,6 +212,38 @@ object NativeIo {
 
     private external fun nativeHideNameCount(): Int
 
+    /**
+     * 伪造 `/proc/self/cmdline`。
+     *
+     * 容器里这个文件的真实内容是宿主进程名（`com.tony.opengbox:g1`），
+     * 一眼就能看出运行在容器里。伪装成 guest 自己的包名。
+     */
+    fun setFakeCmdline(value: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeSetFakeCmdline(value) }.getOrDefault(false)
+    }
+
+    /**
+     * 隐藏 frida 注入痕迹（maps 里的 frida / gum-js-loop / gadget / linjector 行）。
+     *
+     * 对应 GBox 的 `Native.setFidaHookEnabled`。
+     */
+    fun setFridaHide(enabled: Boolean) {
+        if (ensureLoaded() != Status.LOADED) return
+        runCatching { nativeSetFridaHide(enabled) }
+    }
+
+    fun isFridaHide(): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeIsFridaHide() }.getOrDefault(false)
+    }
+
+    private external fun nativeSetFakeCmdline(value: String): Boolean
+
+    private external fun nativeSetFridaHide(enabled: Boolean)
+
+    private external fun nativeIsFridaHide(): Boolean
+
     private external fun nativeSetHookProcMaps(enabled: Boolean): Boolean
 
     private external fun nativeMapPidSelfFile(name: String, enabled: Boolean): Boolean
