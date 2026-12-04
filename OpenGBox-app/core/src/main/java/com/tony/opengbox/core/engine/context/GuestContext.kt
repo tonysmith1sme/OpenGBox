@@ -60,9 +60,7 @@ class GuestContext(
     /** 容器内的 Service 宿主（由 [GuestActivityHost] 在启动时挂上）。 */
     var serviceHost: GuestServiceHost? = null
 
-    // 实验：Android 12+ 的 Toast 直接 addWindow，系统用 getPackageName 判断
-    // “调用方是否前台”，返回 guest 包名必然判定为后台 -> 拒绝加窗口 -> 杀宿主 UI 线程。
-    override fun getPackageName(): String = baseContext.packageName
+    override fun getPackageName(): String = guestPackage
 
     // Toast / NotificationManager 会拿它做 caller 校验（checkCallerIsSameApp）：
     // 返回 guest 包名必然与我们的 uid 不匹配 → RemoteException → guest onCreate 中断、UI 建不出来。
