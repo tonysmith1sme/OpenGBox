@@ -84,6 +84,17 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         val root = FrameLayout(this)
         setContentView(root)
         // 容器异常被容忍后，让本页重新测量/绘制（否则宿主首帧可能不提交，停在系统 splash）
+        // 窗口 attach 检查：没有应用窗口时，屏幕上是壁纸/系统图层（之前所有"黑屏"都是这个）
+        window.decorView.post {
+            runCatching {
+                Logger.i(
+                    "窗口 attach 检查: attached=" + window.decorView.isAttachedToWindow +
+                        " hasWindowFocus=" + window.decorView.hasWindowFocus() +
+                        " w=" + window.decorView.width + " h=" + window.decorView.height +
+                        " children=" + (window.decorView as? android.view.ViewGroup)?.childCount,
+                )
+            }
+        }
         ContainerEngine.get(this).recoveryHook = {
             runOnUiThread {
                 runCatching {

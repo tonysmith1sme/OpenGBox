@@ -48,6 +48,21 @@ class OpenGBoxApp : Application() {
                     "已容忍容器异常（不杀进程）: " + error.javaClass.simpleName + ": " + error.message +
                         " thread=" + thread.name,
                 )
+                // 栈落盘：logcat 里看不到（异常被我们吞了），文件最可靠
+                runCatching {
+                    val dir = java.io.File(filesDir, "diag").apply { mkdirs() }
+                    java.io.File(dir, "tolerated.log").appendText(
+                        System.currentTimeMillis().toString() + " " + error.javaClass.name + ": " +
+                            error.message + "\n" + error.stackTraceToString() + "\n\n",
+                    )
+                }
+                // 主线程异常会让 Looper 退出（loopOnce 抛出 -> loop 返回），
+                // 之后所有窗口/绘制消息都不再处理，宿主窗口永远 add 不上。
+                // 这里重新进入消息循环，让 ActivityThread 能继续跑。
+                if (thread === android.os.Looper.getMainLooper().thread) {
+                    Logger.w("主线程 Looper 已退出，重新进入循环（容器容错）")
+                    runCatching { android.os.Looper.loop() }
+                }
                 // 让容器页重新绘制：吞异常会中断当前 layout/draw 消息
                 runCatching { ContainerEngine.get(this).recoveryHook?.invoke() }
             } else {
