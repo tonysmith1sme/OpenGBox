@@ -100,6 +100,34 @@ class NotificationBridge(
     /** 角标：把 guest 通知里的 number 透传 + 厂商启动器广播（best-effort）。 */
     private val badges by lazy { BadgePusher(context) }
 
+    /**
+     * 从设备 framework.jar 反解出来的真实 transaction code（Android 15 / API 35）。
+     *
+     * 为什么需要硬编码：Android 14+ 的 AIDL 把 `TRANSACTION_*` 常量**内联**进
+     * onTransact/Proxy 并删掉静态字段，反射读不到；Android 15 上连
+     * `getTransactionName()` 也一并不可用，反查同样落空（实测）。
+     *
+     * 数据来源：`framework.jar` → `classes.dex` →
+     * `INotificationManager$Stub.getDefaultTransactionName()` 的
+     * packed-switch 键与 const-string 顺序。注意 dex 里这串字符串是**逆序**存的，
+     * 反转后与 AOSP `INotificationManager.aidl` 的声明顺序完全一致：
+     *
+     * ```
+     * 1 cancelAllNotifications   2 clearData        3 enqueueTextToast
+     * 4 enqueueToast             5 cancelToast      6 finishToken
+     * 7 enqueueNotificationWithTag                   8 cancelNotificationWithTag
+     * ```
+     *
+     * 版本不匹配时最多是"没接管"，不会应答错包 —— 只拦表里列出的 code。
+     */
+    private val knownCodes = mapOf(
+        3 to "enqueueTextToast",
+        4 to "enqueueToast",
+        5 to "cancelToast",
+        7 to "enqueueNotificationWithTag",
+        8 to "cancelNotificationWithTag",
+    )
+
     /** notification 服务上需要接管的方法（code 在运行期从 Stub 常量读取）。 */
     private val handled = listOf(
         "enqueueNotificationWithTag",
@@ -115,7 +143,9 @@ class NotificationBridge(
         val accessMode = HiddenApi.status
         if (!accessMode.usable) return Result(false, "字段访问不可用：${accessMode.note}")
 
-        // 新版 AIDL（Android 13+）把 TRANSACTION_* 放在接口上，旧版放在 $Stub 里
+        // 新版 AIDL（Android 13+）把 TRANSACTION_* 放在接口上，旧版放在 $Stub 里。
+        // Android 15（API 35）上两者都已经被移除，只能反过来用 AIDL 生成的
+        // `getTransactionName(int)` 反查 code → name。
         val stub = HiddenApi.forName("android.app.INotificationManager")
             ?: HiddenApi.forName("android.app.INotificationManager\$Stub")
             ?: return Result(false, "找不到 INotificationManager 接口")
@@ -123,6 +153,26 @@ class NotificationBridge(
         handled.forEach { name ->
             HiddenApi.getStaticIntUpward(stub, "TRANSACTION_$name")?.let { codes[it] = name }
         }
+
+        if (codes.isEmpty()) {
+            // 常量不存在时走反查：遍历 transaction code，读回方法名
+            val stubs = listOfNotNull(
+                HiddenApi.forName("android.app.INotificationManager\$Stub"),
+                HiddenApi.forName("android.app.INotificationManager"),
+            )
+            val nameOf = stubs.firstNotNullOfOrNull { c ->
+                HiddenApi.method(c, "getTransactionName", Integer.TYPE)
+            }
+            if (nameOf != null) {
+                for (code in 1..MAX_TRANSACTION_CODE) {
+                    val name = runCatching { nameOf.invoke(null, code) as? String }.getOrNull()
+                        ?: continue
+                    if (name in handled) codes[code] = name
+                }
+                log("transaction 反查：命中 ${codes.size} 个（getTransactionName）")
+            }
+        }
+
         // 诊断：列出该 API 版本上真实存在的 transaction 名（Toast 的方法名各版本不同）
         runCatching {
             val names = ArrayList<String>()
@@ -134,9 +184,18 @@ class NotificationBridge(
                 c = c.superclass
             }
             names.sort()
-            log("可用 transaction(" + names.size + "): " + names.joinToString(","))
+            log("可用 transaction 常量(" + names.size + "): " + names.joinToString(","))
         }
-        if (codes.isEmpty()) return Result(false, "未读到 TRANSACTION_* 常量")
+        if (codes.isEmpty()) {
+            // 常量没了、getTransactionName 也没了：退回反解出来的 code 表
+            knownCodes.forEach { (code, name) ->
+                if (name in handled) codes[code] = name
+            }
+            if (codes.isNotEmpty()) {
+                log("notify: TRANSACTION 常量已内联，改用 code 表（${codes.size} 项）")
+            }
+        }
+        if (codes.isEmpty()) return Result(false, "未读到 TRANSACTION_* 常量，反查与 code 表均未命中")
 
         val serviceManager = HiddenApi.forName("android.os.ServiceManager")
             ?: return Result(false, "找不到 ServiceManager")
@@ -301,6 +360,9 @@ class NotificationBridge(
     }
 
     companion object {
+        /** getTransactionName 反查时的上限：AIDL 接口方法数不会超过这个量级。 */
+        const val MAX_TRANSACTION_CODE = 256
+
         const val DESCRIPTOR = "android.app.INotificationManager"
         const val SERVICE = "notification"
         const val CHANNEL_ID = "opengbox_container"
