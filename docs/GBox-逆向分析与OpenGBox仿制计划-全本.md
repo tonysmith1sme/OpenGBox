@@ -31,6 +31,7 @@
 - 第二十二部分 商店管线
 - 第二十三部分 多开与更新检查
 - 第二十四部分 native 规则分组、角标与快捷方式
+- 第二十五部分 进程独占、悬浮窗与无障碍代理
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -93,6 +94,7 @@
 | [22 商店管线](22-商店管线.md) | 目录 JSON → 下载（校验）→ split/OBB 安装 → 运行期合并、与 GBox 商店的差距 | 应用/系统 |
 | [23 多开与更新检查](23-多开与更新检查.md) | 同应用多实例（实例号/槽位/uid/数据目录隔离）、目录版本比对与"可更新" | 应用/系统 |
 | [24 native 规则分组与角标快捷方式](24-native规则分组与角标快捷方式.md) | IO 规则按包名分组、实例号分进程、通知角标与厂商广播、桌面快捷方式 | 系统/应用 |
+| [25 进程独占、悬浮窗与无障碍](25-进程独占与悬浮窗无障碍.md) | 16 进程 + 独占分配表、native 进程归属、悬浮球与 SYSTEM_ALERT_WINDOW、无障碍代理 | 系统 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -5327,6 +5329,183 @@ adb logcat -s OpenGBoxTrace | Select-String "IO 规则下发|container page in p
 - **角标**以通知 `number` 为准、厂商广播兜底；**快捷方式**钉桌面或退回长按菜单；
 - 上一轮文档里标的那个隐患（§4.1 "同进程多实例规则互相覆盖"）到此关闭，剩余风险只剩
   "native hook 集合仍是进程级"这一条。
+
+---
+
+
+# 第二十五部分 进程独占、悬浮窗与无障碍代理
+
+> 时间：2026-12-04
+> 目标：把上一轮列出的最后两项补齐 ——
+> ① native hook **进程独占**（应对"进程里还有别的应用"这类检测）；
+> ② **悬浮窗 / 悬浮球** 与 **无障碍代理**。
+
+---
+
+### 1 进程独占
+
+#### 1.1 为什么"独占"比"分组"更进一步
+
+上一轮把 native IO 规则按包名分组，解决了"同进程多应用互相覆盖"。
+但 hook 本身是**进程级**的：一个进程里只要有两个应用，它们的 `open/stat/属性` 都会经过
+同一套 hook，且 `NativeIo.processOwner` 这类身份信息也只能有一个。
+对"进程内只允许自己"的检测来说，这是一条可见的尾巴。
+
+所以本轮把进程数提到 **16**，并用一张**持久化分配表**让每个 guest 实例尽量独占一个 `:gN`：
+
+```
+ProcessSlotTable（纯逻辑） + ProcessSlotStore（SharedPreferences）
+  assign(instanceKey, hint) → (index, exclusive)
+    1) 已分配过 → 复用
+    2) hint 空着 → 用它（hint = 按实例号算的保底值）
+    3) 否则取编号最小的空闲进程
+    4) 全满 → 占用最少的进程（共享），exclusive = false
+```
+
+`exclusive` 会一路透出：`LaunchResult.Proxied` 的文案里带"（共享进程）"，
+`ProcessAgent`/跨进程 broker 与 `ContainerRuntime` 都用**同一张表**取下标，
+保证"启动 → 跳转 → 跨进程 bind"落在同一个 `:gN`。
+
+#### 1.2 native 侧：声明进程归属
+
+`io_redirect.cpp` 新增：
+
+```cpp
+JNIEXPORT jboolean nativeSetProcessOwner(pkg);   // 首次声明成功；已被别人占用返回 false
+JNIEXPORT jstring  nativeProcessOwner();          // 当前归属（空串=未声明）
+```
+
+`GuestAppInstance` 构建时调用，日志会出现两种之一：
+
+```
+进程独占：com.example.chat
+进程已被 com.example.chat 占用：本应用与它共享 native hook
+```
+
+第二种就该考虑：把应用换到一个空闲槽位（或降低同时运行的应用数）。
+
+#### 1.3 进程数与代价
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| guest 进程 | 8（`:g1..:g8`） | **16**（`:g1..:g16`） |
+| 组件桩 | 8 Activity + 8 Service | 16 + 16（manifest 共 32 处 `android:process`） |
+| 分配策略 | `instanceId % 8` | 独占分配表（可持久、可共享、可释放） |
+
+---
+
+### 2 悬浮窗与悬浮球
+
+#### 2.1 为什么必须在宿主侧申请
+
+`SYSTEM_ALERT_WINDOW` 是**按 uid 授予**的特殊权限。guest 代码调
+`WindowManager.addView(TYPE_APPLICATION_OVERLAY)` 时用的是**容器进程的 uid**，
+所以只要宿主拿到这个权限，guest 的悬浮窗就跟着可用 —— 这也是容器里唯一可行的做法。
+
+`OverlaySupport`：
+
+| 方法 | 用途 |
+|---|---|
+| `status(context)` | 是否已授权 + 说明（含"guest 悬浮窗也随之生效"） |
+| `requestIntent(context)` | 跳 `ACTION_MANAGE_OVERLAY_PERMISSION`（带 package） |
+
+#### 2.2 悬浮球（`FloatingDockService`）
+
+宿主自己的悬浮球，同时也是**权限通路的活体验证**：
+
+- 前台服务（`foregroundServiceType="specialUse"`）+ 常驻通知；
+- `TYPE_APPLICATION_OVERLAY`（API 26+）/ `TYPE_PHONE`（更低）；
+- 可拖动、点击回容器首页；
+- 未授权时直接 `stopSelf()`，不静默失败。
+
+设置页「悬浮球 / 悬浮窗权限」一行：
+未授权 → 点一下去授权；已授权 → 点一下显示/停止悬浮球。
+
+---
+
+### 3 无障碍代理
+
+#### 3.1 现实约束
+
+Android 只允许**系统**绑定 manifest 里声明的 `AccessibilityService`。
+容器里的 guest 连 PackageManager 都没进，更不可能注册无障碍服务。
+所以做法是：**宿主声明一个**，由用户手动启用，容器内的能力查询经由它转发。
+
+#### 3.2 实现与边界
+
+| 项 | 内容 |
+|---|---|
+| 服务 | `AccessibilityBridgeService`（`BIND_ACCESSIBILITY_SERVICE` 保护） |
+| 配置 | `res/xml/opengbox_accessibility.xml`：只订阅 `typeWindowStateChanged`，`canRetrieveWindowContent="false"` |
+| 状态查询 | `AccessibilitySupport.isEnabled()`：先看服务是否已连接，再兜底读 `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` |
+| 跳转 | `AccessibilitySupport.openSettings()` → `ACTION_ACCESSIBILITY_SETTINGS` |
+
+**明确不做**：不读取界面内容、不模拟点击、不采集任何用户数据。
+（`canRetrieveWindowContent=false` 是硬约束，不是"暂时关掉"。）
+
+#### 3.3 已知限制（必须说清）
+
+guest 应用如果自己声明了 `AccessibilityService`，在容器里**仍然拿不到系统绑定**；
+目前能做的是"能力可用性转发"，不是"把 guest 的无障碍服务跑起来"。
+要做到后者，需要在宿主侧实现一套无障碍服务的注册表 + 事件分发，属于另一个量级的工程。
+
+---
+
+### 4 真机验收清单
+
+| # | 动作 | 期望 |
+|---|---|---|
+| 1 | 连续启动 3 个不同应用 | `ps` 出现 `:g1/:g2/:g3`（互不共享）；日志各出现一次 `进程独占：<pkg>` |
+| 2 | 启动第 17 个（或把进程占满后） | 文案出现"（共享进程）"，日志出现"进程已被 … 占用" |
+| 3 | 设置 → 悬浮球（未授权） | 打开系统"显示在其他应用上层"页面 |
+| 4 | 授权后回到设置再点 | 桌面出现可拖动的 G 球；点击回到容器首页；再点关闭 |
+| 5 | guest 应用尝试 `TYPE_APPLICATION_OVERLAY` | 悬浮窗能显示（因为权限在 uid 上） |
+| 6 | 设置 → 无障碍代理 | 跳到无障碍设置页；开启后状态变"已启用" |
+| 7 | 关闭无障碍 | 状态回到"未启用" |
+
+```powershell
+adb shell ps -A | Select-String "com.tony.opengbox"
+adb logcat -s OpenGBoxTrace | Select-String "进程独占|共享 native hook|floating dock|accessibility"
+adb shell dumpsys accessibility | Select-String "opengbox"
+```
+
+---
+
+### 5 与 GBox 的对照
+
+| 项 | GBox | 现在 |
+|---|---|---|
+| 进程模型 | 每 App 一个 `:vlappXX`（64 个） | 16 个 `:gN` + 独占分配表 |
+| native hook 归属 | 一 App 一进程 → 天然独占 | 分配表保证独占；共享时明确告警 |
+| 悬浮窗 | 宿主权限 + 容器内可用 | 同（含悬浮球验证） |
+| 无障碍 | 有代理层 | 能力可用性转发（不读内容、不代点） |
+
+---
+
+### 6 代码地图
+
+| 文件 | 职责 |
+|---|---|
+| `runtime/ProcessSlotStore.kt` | `ProcessSlotTable`（纯逻辑）+ SharedPreferences 持久化 |
+| `runtime/SlotProcesses.kt` | 16 进程常量、入口页/服务类名、当前进程下标 |
+| `runtime/SlotActivities.kt` / `crossproc/SlotServices.kt` | 16 + 16 个空壳组件 |
+| `core/src/main/AndroidManifest.xml` | 32 处 `android:process` + 悬浮球/无障碍服务声明 |
+| `runtime/ContainerRuntime.kt` / `hook/AmHook.kt` / `crossproc/ContainerBrokerService.kt` | 统一用分配表取进程下标 |
+| `core/src/main/cpp/io_redirect.cpp` | `nativeSetProcessOwner` / `nativeProcessOwner` |
+| `overlay/OverlaySupport.kt` / `overlay/FloatingDockService.kt` | 悬浮窗授权与悬浮球 |
+| `access/AccessibilityBridgeService.kt` | 无障碍代理服务与状态查询 |
+| `app/ui/settings/SettingsScreen.kt` | 三个新入口 |
+
+---
+
+### 7 小结
+
+- **进程独占**：16 个进程 + 分配表，`exclusive` 状态一路可见；native 侧能回答
+  "这个进程属于谁"，共享 hook 时不再静默；
+- **悬浮窗**：宿主持有 `SYSTEM_ALERT_WINDOW`，guest 的 overlay 随之可用，并配一个悬浮球做验证；
+- **无障碍**：宿主代理服务 + 状态查询，边界写死在配置里（不读内容、不代点）；
+- 剩余最大的一块，是"把 guest 自己的无障碍服务跑起来"——那需要无障碍注册表与事件分发，
+  不属于本轮范围，已在 §3.3 中标明。
 
 ---
 
