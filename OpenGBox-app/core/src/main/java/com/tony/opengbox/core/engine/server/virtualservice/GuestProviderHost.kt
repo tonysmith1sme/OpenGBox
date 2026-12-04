@@ -44,8 +44,20 @@ class GuestProviderHost(
         val created = ArrayList<String>(providers.size)
         val failed = ArrayList<Pair<String, String>>(0)
 
+        // 服务端代理路由（GBox server/proxy 的一层）：不属于容器的权威名直接跳过，
+        // 避免把系统的 Provider 请求揽进容器（会表现为权限不足或找不到 Provider）
+        val containerPackages = setOf(app.packageName, app.instanceKey)
         providers.forEach { info ->
             val className = info.name ?: return@forEach
+            val decision = com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.decide(
+                authority = info.authority,
+                containerPackages = containerPackages,
+                guestPackage = app.packageName,
+            )
+            if (decision.route != com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.Route.PROVIDER) {
+                failed += className to "路由=${decision.route}（${decision.detail}）"
+                return@forEach
+            }
             runCatching {
                 info.applicationInfo?.let { fillApplicationInfo(it) }
                 info.packageName = app.packageName
