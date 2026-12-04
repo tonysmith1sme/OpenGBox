@@ -108,6 +108,8 @@ open class ProxyActivity : Activity() {
             componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
             originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
         )
+        Logger.i("start outcome ok=" + outcome.ok + " msg=" + outcome.message)
+        outcome.steps.forEach { Logger.i("  step: " + it) }
         if (!outcome.ok) {
             showDiagnostics(
                 title = "无法以容器模式运行",

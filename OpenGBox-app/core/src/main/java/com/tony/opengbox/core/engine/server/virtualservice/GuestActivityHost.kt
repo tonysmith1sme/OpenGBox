@@ -45,6 +45,9 @@ import com.tony.opengbox.core.engine.gms.compat.*
  */
 class GuestActivityHost(private val host: Activity) {
 
+    /** 等待分发 AttachInfo 的 guest 视图（宿主 onResume 后处理）。 */
+    private var pendingAttachView: android.view.View? = null
+
     data class Outcome(
         val ok: Boolean,
         val message: String,
@@ -213,6 +216,32 @@ class GuestActivityHost(private val host: Activity) {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+            // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
+            // 移进容器后不会自动 measure/layout，也不会被绘制。
+            runCatching {
+                val w = container.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
+                val h = container.height.takeIf { it > 0 } ?: host.resources.displayMetrics.heightPixels
+                decor.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
+                )
+                decor.layout(0, 0, w, h)
+                decor.invalidate()
+
+                // 关键：decorView 必须挂到**宿主的 AttachInfo** 上才会真正被绘制，
+                // 否则尺寸/可见性都对但屏幕全黑（真机实测）。
+                // 宿主窗口此刻还没 attach（mAttachInfo 为 null），先记下来，
+                // 等 onResume（宿主已 attach）再分发 AttachInfo。
+                pendingAttachView = decor
+
+                val group = decor as? ViewGroup
+                steps += "decor " + w + "x" + h + " -> " + decor.width + "x" + decor.height +
+                    " child=" + (group?.childCount ?: 0) + " vis=" + decor.visibility
+                group?.getChildAt(0)?.let { c ->
+                    steps += "content " + c.javaClass.simpleName + " " + c.width + "x" + c.height +
+                        " vis=" + c.visibility
+                }
+            }
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
             guest = activity
@@ -224,7 +253,33 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
-    fun resume() = guard { guest?.let { invokeLifecycle(it, "onResume") } }
+    fun resume() {
+        guard { guest?.let { invokeLifecycle(it, "onResume") } }
+        pendingAttachView?.let { view ->
+            pendingAttachView = null
+            runCatching {
+                val attachInfo = host.window?.decorView?.let {
+                    com.tony.opengbox.core.engine.reflect.HiddenApi.getInstanceObject(it, "mAttachInfo")
+                }
+                if (attachInfo == null) {
+                    steps += "dispatchAttachedToWindow: 宿主仍未 attach（mAttachInfo=null）"
+                } else {
+                    val dispatch = android.view.View::class.java.getDeclaredMethod(
+                        "dispatchAttachedToWindow",
+                        Class.forName("android.view.View\$AttachInfo"),
+                        Int::class.javaPrimitiveType,
+                    )
+                    dispatch.isAccessible = true
+                    dispatch.invoke(view, attachInfo, 0)
+                    view.requestLayout()
+                    view.invalidate()
+                    steps += "dispatchAttachedToWindow: ok（宿主绘制链路）"
+                }
+            }.onFailure {
+                steps += "dispatchAttachedToWindow 失败: " + it.javaClass.simpleName + ": " + it.message
+            }
+        }
+    }
 
     fun pause() = guard { guest?.let { invokeLifecycle(it, "onPause") } }
 
