@@ -146,7 +146,7 @@ public final class GuestPackageManager extends PackageManager {
     public int getApplicationEnabledSetting(java.lang.String p0) {
         // 这个 PM 只服务 guest：组件启用状态一律按默认应答。
         // 直接问系统会抛 RemoteException（guest 包未安装），实测会中断 guest onCreate。
-        return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     }
 
     @Override
@@ -187,7 +187,7 @@ public final class GuestPackageManager extends PackageManager {
     @Override
     public int getComponentEnabledSetting(android.content.ComponentName p0) {
         // 同上
-        return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     }
 
     @Override

@@ -472,7 +472,23 @@ class GuestActivityHost(private val host: Activity) {
             ?: error("找不到 Activity.attach 方法")
 
         val thread = ActivityThreadCompat.current()
-        val instr = hostInstrumentation()
+        // guest Activity 的 mInstrumentation 不能是 null：
+        // 它调用 startActivity 时会走 Instrumentation.execStartActivity（真机/模拟器实测 NPE）。
+        // 取不到宿主 instrumentation 就现场造一个并 init（需要 ActivityThread 与 Context）。
+        // guest Activity 的 mInstrumentation 不能为 null（startActivity 会走 execStartActivity）
+        val instr: Instrumentation? = hostInstrumentation() ?: runCatching {
+            @Suppress("DEPRECATION")
+            Instrumentation().also { ins ->
+                val thread = com.tony.opengbox.core.engine.client.ActivityThreadCompat.current()
+                val init = Instrumentation::class.java.getDeclaredMethod(
+                    "init",
+                    Class.forName("android.app.ActivityThread"),
+                    android.content.Context::class.java,
+                )
+                init.isAccessible = true
+                init.invoke(ins, thread, host)
+            }
+        }.getOrNull()
         val config: Configuration = ctx.resources.configuration
 
         val args = method.parameterTypes.map { type ->

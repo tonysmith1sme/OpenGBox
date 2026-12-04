@@ -121,12 +121,11 @@ def main():
                 print("  %s (abstract/native)" % mname)
                 continue
             targets = dex.invoke_targets(code_off)
-            interesting = [
-                t for t in targets
-                if any(k in t for k in ("setContent", "startActivity", "finish", "Toast",
-                                        "Gms", "gms", "GoogleApi", "isAvailable", "bindService"))
-            ]
-            print("  %s -> %s" % (mname, ", ".join(interesting) if interesting else "(none of interest)"))
+            if mname == "onCreate":
+                print("  onCreate ALL:")
+                for t in targets: print("    " + t)
+            else:
+                print("  %s -> %d invokes" % (mname, len(targets)))
         return
     print("class not found:", TARGET)
 
