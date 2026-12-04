@@ -183,6 +183,8 @@ class GuestActivityHost(private val host: Activity) {
             guestApplication = instance.application.also {
                 logLine("guest Application: ${it.javaClass.name}")
             }
+            // 给 Activity 一个"面向系统"的 Context：getPackageName 返回宿主包名，
+            // 否则 Toast/窗口的 "包名↔UID" 校验必然失败（tolerated.log 实测）。
             attach(activity, instance.context, info, intent)
 
             // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
