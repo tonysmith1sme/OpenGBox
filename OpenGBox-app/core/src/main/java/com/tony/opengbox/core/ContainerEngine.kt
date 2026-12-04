@@ -62,6 +62,9 @@ class ContainerEngine private constructor(context: Context) {
         runCatching { presets.bundledPresets().forEach { add(it.packageName) } }
     }
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
+
+    /** 商店管线（目录 → 下载 → split/OBB 安装）。 */
+    val store by lazy { com.tony.opengbox.core.store.StoreManager.of(appContext) }
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
     private val profileStore by lazy {
         com.tony.opengbox.core.storage.DeviceProfileStore(

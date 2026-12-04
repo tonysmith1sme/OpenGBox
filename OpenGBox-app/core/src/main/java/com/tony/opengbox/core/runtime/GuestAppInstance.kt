@@ -44,6 +44,13 @@ class GuestAppInstance(
         info.sourceDir = apk.absolutePath
         info.publicSourceDir = apk.absolutePath
         nativeLibs.libDir?.let { info.nativeLibraryDir = it.absolutePath }
+        // 让 guest 自己看 PackageManager 时也知道 split 的存在
+        val splitFiles = app.splits.map(::File).filter { it.isFile }
+        if (splitFiles.isNotEmpty()) {
+            info.splitSourceDirs = splitFiles.map { it.absolutePath }.toTypedArray()
+            info.splitPublicSourceDirs = info.splitSourceDirs
+            info.splitNames = splitFiles.map { it.nameWithoutExtension }.toTypedArray()
+        }
     }
 }
 
@@ -75,21 +82,24 @@ object GuestAppRuntime {
         val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
 
         // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
-        val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apk)
+        // split APK 与 base 一起参与 native 库解包、类加载与资源合并
+        val apks = listOf(apk) + app.splits.map(::File).filter { it.isFile }
+        if (apks.size > 1) log("配置 split：${apks.size - 1} 个")
+        val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apks)
         when {
             nativeLibs.hasLibs -> log("guest native：${nativeLibs.files.size} 个 .so（${nativeLibs.abi}）")
             nativeLibs.abi != null -> log("guest native：有 ${nativeLibs.abi} 目录但没解出 .so")
             else -> log("guest native：该 APK 没有本机可用的 .so")
         }
         val loader = GuestLoader.create(
-            apk = apk,
+            apks = apks,
             optDir = File(storage.base, "odex"),
             libDir = nativeLibs.libDir,
             parent = ClassLoader.getSystemClassLoader().parent,
         )
 
         // 3) 独立 Resources + 设备环境（Locale）
-        val resources = buildResources(apk, host)
+        val resources = buildResources(apks, host)
         val profile = engine.deviceProfile()
         if (DeviceEnvInjector.applyLocale(resources, profile)) {
             log("设备环境：Locale=${profile.locale}")
@@ -226,10 +236,11 @@ object GuestAppRuntime {
             .onFailure { log("attachBaseContext 失败：${it.javaClass.simpleName}") }
     }
 
-    private fun buildResources(apk: File, host: Context): Resources {
+    /** 多 APK 的资源合并：base + 每个 split 都要 addAssetPath。 */
+    private fun buildResources(apks: List<File>, host: Context): Resources {
         val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
-        AssetManager::class.java.getMethod("addAssetPath", String::class.java)
-            .invoke(am, apk.absolutePath)
+        val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+        apks.forEach { addAssetPath.invoke(am, it.absolutePath) }
         return Resources(am, host.resources.displayMetrics, host.resources.configuration)
     }
 }

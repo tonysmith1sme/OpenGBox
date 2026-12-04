@@ -29,39 +29,47 @@ class GuestNativeLibs(
         val hasLibs: Boolean get() = libDir != null && files.isNotEmpty()
     }
 
-    fun extract(apk: File): Result {
-        val present = runCatching {
-            ZipFile(apk).use { zip -> zip.entries().asSequence().mapNotNull { entryAbi(it.name) }.toSet() }
-        }.getOrNull() ?: return Result(null, null, emptyList())
+    fun extract(apk: File): Result = extract(listOf(apk))
+
+    /**
+     * 多 APK 版本：split 里也可能带 `lib/<abi>/`（ABI 配置 split），所以要把它们一起解。
+     */
+    fun extract(apks: List<File>): Result {
+        val present = LinkedHashSet<String>()
+        apks.forEach { apk ->
+            runCatching {
+                ZipFile(apk).use { zip -> zip.entries().asSequence().mapNotNull { entryAbi(it.name) }.forEach { present += it } }
+            }
+        }
+        if (present.isEmpty()) return Result(null, null, emptyList())
 
         val abi = pickAbi(supportedAbis, present.toList()) ?: return Result(null, null, emptyList())
         val dir = File(destBase, abi).apply { mkdirs() }
 
         val extracted = ArrayList<String>(8)
-        runCatching {
-            ZipFile(apk).use { zip ->
-                zip.entries().asSequence()
-                    .filter { entryAbi(it.name) == abi && it.name.endsWith(".so") && !it.isDirectory }
-                    .forEach { entry ->
-                        val name = entry.name.substringAfterLast('/')
-                        val target = File(dir, name)
-                        if (!target.isFile || target.length() != entry.size) {
-                            zip.getInputStream(entry).use { input ->
-                                target.outputStream().use { output -> input.copyTo(output) }
+        apks.forEach { apk ->
+            runCatching {
+                ZipFile(apk).use { zip ->
+                    zip.entries().asSequence()
+                        .filter { entryAbi(it.name) == abi && it.name.endsWith(".so") && !it.isDirectory }
+                        .forEach { entry ->
+                            val name = entry.name.substringAfterLast('/')
+                            val target = File(dir, name)
+                            if (!target.isFile || target.length() != entry.size) {
+                                zip.getInputStream(entry).use { input ->
+                                    target.outputStream().use { output -> input.copyTo(output) }
+                                }
                             }
+                            // 必须可执行，否则 dlopen 会以 EACCES 失败
+                            target.setReadable(true, false)
+                            target.setExecutable(true, false)
+                            if (name !in extracted) extracted += name
                         }
-                        // 必须可执行，否则 dlopen 会以 EACCES 失败
-                        target.setReadable(true, false)
-                        target.setExecutable(true, false)
-                        extracted += name
-                    }
+                }
             }
-        }.onFailure {
-            // 解包失败不应该让容器起不来：返回已解出的部分，由上层记录日志
-            return Result(dir.takeIf { extracted.isNotEmpty() }, abi, extracted)
         }
 
-        return Result(dir, abi, extracted)
+        return Result(dir.takeIf { extracted.isNotEmpty() }, abi, extracted)
     }
 
     companion object {

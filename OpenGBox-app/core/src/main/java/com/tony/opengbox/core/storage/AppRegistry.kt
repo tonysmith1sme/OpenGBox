@@ -99,6 +99,7 @@ class AppRegistry(private val file: File) {
         put("launchComponent", app.launchComponent ?: JSONObject.NULL)
         put("sizeBytes", app.sizeBytes)
         put("signatures", JSONArray().apply { app.signatures.forEach { put(it) } })
+        put("splits", JSONArray().apply { app.splits.forEach { put(it) } })
     }
 
     private fun fromJson(o: JSONObject): InstalledApp = InstalledApp(
@@ -120,6 +121,9 @@ class AppRegistry(private val file: File) {
             (0 until arr.length()).map { arr.optString(it) }
         } ?: emptyList(),
         sizeBytes = o.optLong("sizeBytes"),
+        splits = o.optJSONArray("splits")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it) }
+        } ?: emptyList(),
     )
 
     private data class Snapshot(val apps: List<InstalledApp>)

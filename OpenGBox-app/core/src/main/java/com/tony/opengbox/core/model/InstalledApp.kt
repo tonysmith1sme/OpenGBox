@@ -23,6 +23,8 @@ data class InstalledApp(
     val launchComponent: String?,
     val signatures: List<String>,
     val sizeBytes: Long,
+    /** 配置 split（Play 分发的应用常见）；按安装顺序保存绝对路径。 */
+    val splits: List<String> = emptyList(),
 ) {
     /** 供 UI 直接显示的一行副标题。 */
     val subtitle: String

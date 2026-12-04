@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Shop
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Security
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onIntegrityChange: (com.tony.opengbox.core.integrity.IntegrityStrategy, String) -> Unit,
     onSaveProfile: (com.tony.opengbox.core.model.DeviceProfile) -> Unit,
     onPresetsClick: () -> Unit,
+    onStoreClick: () -> Unit = {},
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -153,6 +155,13 @@ fun SettingsScreen(
                 headlineContent = { Text("microG 组件") },
                 supportingContent = { Text("从官方 Release 下载并安装到容器（M4）") },
                 modifier = Modifier.clickable { onPresetsClick() },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Shop, contentDescription = null) },
+                headlineContent = { Text("商店管线") },
+                supportingContent = { Text("目录 JSON → 下载 → 装进容器（支持 split APK 与 OBB）") },
+                modifier = Modifier.clickable { onStoreClick() },
             )
 
             ListItem(

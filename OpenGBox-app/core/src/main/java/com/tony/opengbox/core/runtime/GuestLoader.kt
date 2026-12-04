@@ -27,14 +27,24 @@ object GuestLoader {
         optDir: File,
         libDir: File?,
         parent: ClassLoader = ClassLoader.getSystemClassLoader().parent,
+    ): ClassLoader = create(listOf(apk), optDir, libDir, parent)
+
+    /**
+     * 多 APK 版本：`base.apk` + 配置 split。
+     *
+     * `DexClassLoader` 的 `dexPath` 支持 `File.pathSeparator` 分隔的多个条目，
+     * 这正是 Android 加载 split APK 的方式（系统那边是 `ApplicationInfo.splitSourceDirs`）。
+     */
+    fun create(
+        apks: List<File>,
+        optDir: File,
+        libDir: File?,
+        parent: ClassLoader = ClassLoader.getSystemClassLoader().parent,
     ): ClassLoader {
+        require(apks.isNotEmpty()) { "至少需要一个 APK" }
         optDir.mkdirs()
-        return DexClassLoader(
-            apk.absolutePath,
-            optDir.absolutePath,
-            libDir?.absolutePath,
-            parent,
-        )
+        val dexPath = apks.joinToString(File.pathSeparator) { it.absolutePath }
+        return DexClassLoader(dexPath, optDir.absolutePath, libDir?.absolutePath, parent)
     }
 
     fun probe(apkPath: String, component: String, parent: ClassLoader): Probe {

@@ -60,6 +60,7 @@ fun OpenGBoxApp(
     var detail by remember { mutableStateOf<InstalledApp?>(null) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
+    var showStore by rememberSaveable { mutableStateOf(false) }
     var showImport by rememberSaveable { mutableStateOf(false) }
 
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -86,6 +87,14 @@ fun OpenGBoxApp(
 
     if (showAbout) {
         AboutScreen(version = appVersion, onBack = { showAbout = false })
+        return
+    }
+
+    if (showStore) {
+        com.tony.opengbox.ui.store.StoreScreen(onBack = {
+            showStore = false
+            vm.refresh()
+        })
         return
     }
 
@@ -150,6 +159,7 @@ fun OpenGBoxApp(
                 engine.saveDeviceProfile(profile)
             },
             onPresetsClick = { showPresets = true },
+            onStoreClick = { showStore = true },
             onAboutClick = { showAbout = true },
             bottomBar = bottomBar,
         )
