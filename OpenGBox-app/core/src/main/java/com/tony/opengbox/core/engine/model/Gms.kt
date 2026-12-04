@@ -34,6 +34,14 @@ data class GmsProfile(
     val reportedVersionCode: Long = 2_509_520_00L,
     val reportedVersionName: String = "25.09.52",
     val reportSystemApp: Boolean = true,
+    /**
+     * Play Store 对外报的版本。
+     *
+     * 不报这个的话，容器里 `com.android.vending` 会暴露 microG 伴侣的真实版本
+     * `0.3.18.40226-hw` —— 一个 `FLAG_SYSTEM` 的系统级商店却是 0.x 版本，自相矛盾。
+     */
+    val playVersionCode: Long = 84_132_800L,
+    val playVersionName: String = "41.3.28",
     val enabledModules: List<String> = DEFAULT_MODULES,
 ) {
     companion object {

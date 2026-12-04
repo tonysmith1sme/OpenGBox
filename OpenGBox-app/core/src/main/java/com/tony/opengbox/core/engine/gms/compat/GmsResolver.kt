@@ -31,7 +31,11 @@ data class GmsPackageState(
 /** 由容器登记信息生成 PackageInfo / ApplicationInfo。 */
 object GmsPackageSynthesizer {
 
-    fun toApplicationInfo(app: InstalledApp, asSystem: Boolean): ApplicationInfo =
+    fun toApplicationInfo(
+        app: InstalledApp,
+        asSystem: Boolean,
+        updatedSystemApp: Boolean = false,
+    ): ApplicationInfo =
         ApplicationInfo().apply {
             packageName = app.packageName
             name = app.packageName
@@ -41,7 +45,9 @@ object GmsPackageSynthesizer {
             targetSdkVersion = app.targetSdk
             minSdkVersion = app.minSdk
             enabled = true
-            flags = if (asSystem) flags or ApplicationInfo.FLAG_SYSTEM else flags
+            if (asSystem) flags = flags or ApplicationInfo.FLAG_SYSTEM
+            // 系统预装但被商店更新过的应用（真正的 Play Store 就是这种状态）
+            if (updatedSystemApp) flags = flags or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
         }
 
     fun toPackageInfo(
@@ -49,6 +55,7 @@ object GmsPackageSynthesizer {
         versionCode: Long = app.versionCode,
         versionName: String = app.versionName,
         asSystem: Boolean = false,
+        updatedSystemApp: Boolean = false,
     ): PackageInfo =
         PackageInfo().apply {
             packageName = app.packageName
@@ -57,7 +64,7 @@ object GmsPackageSynthesizer {
             if (android.os.Build.VERSION.SDK_INT >= 28) {
                 this.longVersionCode = versionCode
             }
-            applicationInfo = toApplicationInfo(app, asSystem)
+            applicationInfo = toApplicationInfo(app, asSystem, updatedSystemApp)
         }
 
     /** GMS 三件套里"并未真的安装"的包（gsf / vending）：给一个最小可用的占位。 */
@@ -238,7 +245,15 @@ object GmsResolver {
         }
 
         if (state.reportTrio && name == GmsPackageState.VENDING_PACKAGE) {
-            state.installed(name)?.let { return GmsPackageSynthesizer.toPackageInfo(it, asSystem = true) }
+            state.installed(name)?.let { vending ->
+                return GmsPackageSynthesizer.toPackageInfo(
+                    vending,
+                    versionCode = state.profile.playVersionCode,
+                    versionName = state.profile.playVersionName,
+                    asSystem = true,
+                    updatedSystemApp = true,
+                )
+            }
         }
 
         state.installed(name)?.let { return GmsPackageSynthesizer.toPackageInfo(it) }
