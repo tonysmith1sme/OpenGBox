@@ -57,6 +57,41 @@ class GuestActivityHost(private val host: Activity) {
     private val steps = mutableListOf<String>()
 
     /** 供代理页实时展示的日志（bindService/startActivity/策略命中）。 */
+    // ---- 结果回传与启动模式（R24：接进宿主链路） ----
+
+    /** 结果回传路由：requestCode 编全局号、回传时解码到发起实例。 */
+    private val resultRouter = ActivityResultRouter()
+
+    /** 登记一次 guest 的 forResult 请求，返回应下发给宿主的全局 requestCode。 */
+    fun registerForResult(instanceKey: String, guestRequestCode: Int): Int =
+        resultRouter.register(instanceKey, guestRequestCode)
+
+    /** 宿主回调到达：取出待回传信息（取出即消费，避免重复投递）。 */
+    fun takePendingResult(globalRequestCode: Int): ActivityResultRouter.Pending? =
+        resultRouter.consume(globalRequestCode)
+
+    /** 页面销毁：丢弃该实例所有待回传结果。 */
+    fun dropPendingResults(instanceKey: String): Int = resultRouter.dropInstance(instanceKey)
+
+    /** 待回传数量（诊断用）。 */
+    fun pendingResultCount(): Int = resultRouter.size()
+
+    /**
+     * 本次启动该新建还是复用（guest 的 launchMode 由容器解释）。
+     *
+     * @param launchModeRaw guest ActivityInfo.launchMode（0..3）
+     */
+    fun launchDecision(
+        launchModeRaw: Int,
+        atTop: Boolean,
+        inStack: Boolean,
+        allowReuse: Boolean = true,
+    ): ActivityRelaunchPolicy.Decision = ActivityRelaunchPolicy.decide(
+        mode = ActivityRelaunchPolicy.LaunchMode.of(launchModeRaw),
+        atTop = atTop,
+        inStack = inStack,
+        allowReuse = allowReuse,
+    )
     fun diagnostics(): List<String> = synchronized(steps) { steps.toList() }
 
     private fun logLine(message: String) {
