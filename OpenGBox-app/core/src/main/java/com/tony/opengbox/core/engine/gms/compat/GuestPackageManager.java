@@ -477,13 +477,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public void setApplicationEnabledSetting(java.lang.String p0, int p1, int p2) {
-        base.setApplicationEnabledSetting(p0, p1, p2);
-    }
+        // guest 包未安装，转发给系统必抛 RemoteException（实测中断 guest onCreate），直接吞掉
+        return;    }
 
     @Override
     public void setComponentEnabledSetting(android.content.ComponentName p0, int p1, int p2) {
-        base.setComponentEnabledSetting(p0, p1, p2);
-    }
+        // guest 包未安装，转发给系统必抛 RemoteException（实测中断 guest onCreate），直接吞掉
+        return;    }
 
     @Override
     public void setInstallerPackageName(java.lang.String p0, java.lang.String p1) {

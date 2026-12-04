@@ -151,7 +151,10 @@ class GuestActivityHost(private val host: Activity) {
         val component = componentOverride?.takeIf { it.isNotBlank() }
             ?: app.launchComponent
             ?: return fail("该 APK 没有可启动的 Activity")
+        // 兼容只有类名的形式（AmHook 路由时可能只带类名，例如
+        // org.microg.vending.ui.WorkAppsActivity）：用自身包名补齐
         val cn = ComponentName.unflattenFromString(component)
+            ?: runCatching { ComponentName(app.packageName, component.removePrefix(".")) }.getOrNull()
             ?: return fail("组件名无法解析：$component")
 
         return runCatching {
@@ -181,6 +184,20 @@ class GuestActivityHost(private val host: Activity) {
                 logLine("guest Application: ${it.javaClass.name}")
             }
             attach(activity, instance.context, info, intent)
+
+            // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
+            // （android.app.Instrumentation.execStartActivity ... on a null object reference）
+            runCatching {
+                val f = Activity::class.java.getDeclaredField("mInstrumentation")
+                f.isAccessible = true
+                if (f.get(activity) == null) {
+                    val fallback = hostInstrumentation() ?: Instrumentation()
+                    f.set(activity, fallback)
+                    steps += "mInstrumentation 兜底注入：" + fallback.javaClass.simpleName
+                } else {
+                    steps += "mInstrumentation 已就位"
+                }
+            }.onFailure { steps += "mInstrumentation 注入失败：" + it.javaClass.simpleName }
             steps += "attach: ${activity.javaClass.simpleName}"
 
             if (info.theme != 0) {
@@ -528,7 +545,10 @@ class GuestActivityHost(private val host: Activity) {
 
     /** `Activity.getInstrumentation()` 是隐藏 API，只能反射取。 */
     private fun hostInstrumentation(): Instrumentation? = runCatching {
-        Activity::class.java.getMethod("getInstrumentation").invoke(host) as? Instrumentation
+        // 直接读字段：getInstrumentation() 是隐藏方法，部分 API 上反射取不到
+        val f = Activity::class.java.getDeclaredField("mInstrumentation")
+        f.isAccessible = true
+        f.get(host) as? Instrumentation
     }.getOrNull()
 
     private fun invokeLifecycle(activity: Activity, name: String, vararg args: Pair<Class<*>, Any?>) {
