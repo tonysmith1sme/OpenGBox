@@ -1355,6 +1355,7 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/opengbox_accessibility" />
         </service>
+        <provider android:name=".engine.proxy.ContainerBootProvider" android:authorities="com.tony.opengbox.boot" android:exported="false" />
     </application>
 
 </manifest>

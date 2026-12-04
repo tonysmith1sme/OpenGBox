@@ -139,6 +139,9 @@ class ContainerEngine private constructor(context: Context) {
     private var notificationResult: com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = null
 
     @Volatile
+    private var hostingResult: com.tony.opengbox.core.engine.application.ActivityThreadHook.Result? = null
+
+    @Volatile
     private var serviceTapResult: com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result? = null
 
     /**
@@ -201,21 +204,36 @@ class ContainerEngine private constructor(context: Context) {
         android.util.Log.i("OpenGBoxTrace", "notification bridge: $notificationResult")
 
         // 系统服务观察层（GBox p000 的服务名清单里，尚未语义化的部分先挂观察）
-        serviceTapResult = runCatching {
+        installObserveTaps()
+
+        // ActivityThread 托管（默认关闭，见 AppSettings.activityThreadHosting）
+        if (settings.activityThreadHosting) {
+            hostingResult = com.tony.opengbox.core.engine.application.ActivityThreadHook.install(appContext)
+            com.tony.opengbox.core.engine.logger.Logger.i("activityThreadHosting: ${hostingResult?.note}")
+        }
+
+        return result
+    }
+
+    /**
+     * 只安装系统服务观察层（零语义风险）。进程启动时由 [com.tony.opengbox.core.engine.proxy.ContainerBootProvider]
+     * 调用，对应 GBox 由 SDK Provider 自动初始化的方式。
+     */
+    fun installObserveTaps(): com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result {
+        val result = runCatching {
             com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller(
                 appContext,
                 log = { com.tony.opengbox.core.engine.logger.Logger.i("tap: $it") },
             ).install()
         }.getOrElse {
             com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result(
-                note = "安装失败：${it.javaClass.simpleName}",
+                note = "安装失败：${it.javaClass.simpleName}: ${it.message}",
             )
         }
-        com.tony.opengbox.core.engine.logger.Logger.i("system taps: ${serviceTapResult?.note}")
-
+        serviceTapResult = result
+        com.tony.opengbox.core.engine.logger.Logger.i("system taps: ${result.note}")
         return result
     }
-
     fun frameworkHookStatus(): com.tony.opengbox.core.engine.systemservice.AmHook.Result? = amHookResult
 
     fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult

@@ -95,19 +95,32 @@ object HiddenApi {
 
     fun getStaticObject(clazz: Class<*>, name: String): Any? {
         val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return null
-        return runCatching {
+        // 1) Unsafe 快路径（设备支持时最快）
+        val viaUnsafe = runCatching {
             val base = staticFieldBase!!.invoke(unsafe, field)
             val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
             getObject!!.invoke(unsafe, base, offset)
+        }.getOrNull()
+        if (viaUnsafe != null) return viaUnsafe
+        // 2) 纯反射降级：部分设备/ROM 拿不到 sun.misc.Unsafe，但字段反射仍然可用
+        return runCatching {
+            field.isAccessible = true
+            field.get(null)
         }.getOrNull()
     }
 
     fun setStaticObject(clazz: Class<*>, name: String, value: Any?): Boolean {
         val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return false
-        return runCatching {
+        val viaUnsafe = runCatching {
             val base = staticFieldBase!!.invoke(unsafe, field)
             val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
             putObject!!.invoke(unsafe, base, offset, value)
+            true
+        }.getOrDefault(false)
+        if (viaUnsafe) return true
+        return runCatching {
+            field.isAccessible = true
+            field.set(null, value)
             true
         }.getOrDefault(false)
     }
@@ -116,9 +129,14 @@ object HiddenApi {
         val field = runCatching { target.javaClass.getDeclaredField(name) }
             .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
             .getOrNull() ?: return null
-        return runCatching {
+        val viaUnsafe = runCatching {
             val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
             getObject!!.invoke(unsafe, target, offset)
+        }.getOrNull()
+        if (viaUnsafe != null) return viaUnsafe
+        return runCatching {
+            field.isAccessible = true
+            field.get(target)
         }.getOrNull()
     }
 
@@ -138,9 +156,15 @@ object HiddenApi {
         val field = runCatching { target.javaClass.getDeclaredField(name) }
             .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
             .getOrNull() ?: return false
-        return runCatching {
+        val viaUnsafe = runCatching {
             val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
             putObject!!.invoke(unsafe, target, offset, value)
+            true
+        }.getOrDefault(false)
+        if (viaUnsafe) return true
+        return runCatching {
+            field.isAccessible = true
+            field.set(target, value)
             true
         }.getOrDefault(false)
     }

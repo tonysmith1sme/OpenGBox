@@ -49,12 +49,15 @@ class SystemServiceTapInstaller(
                 ok += name
                 return@forEach
             }
-            val result = runCatching { installOne(name) }.getOrDefault(false)
-            if (result) {
+            val reason = runCatching { installOne(name) }.getOrElse {
+                "异常 ${it.javaClass.simpleName}: ${it.message}"
+            }
+            if (reason == null) {
                 installed += name
                 ok += name
             } else {
                 failed += name
+                log("$name 未挂载：$reason")
             }
         }
 
@@ -84,17 +87,19 @@ class SystemServiceTapInstaller(
         histogram.top(service, limit).joinToString(",") { "c${it.code}×${it.count}" }
             .ifEmpty { "暂无统计" }
 
-    private fun installOne(name: String): Boolean {
-        if (!HiddenApi.status.usable) return false
-        val serviceManager = HiddenApi.forName("android.os.ServiceManager") ?: return false
+    /** @return null 表示成功，否则是失败原因（真机排查用） */
+    private fun installOne(name: String): String? {
+        // 不再把 Unsafe 可用性当成硬前提：没有 Unsafe 时 getStaticObject 会走纯反射降级
+        val status = HiddenApi.status
+        val serviceManager = HiddenApi.forName("android.os.ServiceManager") ?: return "找不到 android.os.ServiceManager"
 
         @Suppress("UNCHECKED_CAST")
         val cache = HiddenApi.getStaticObject(serviceManager, "sCache") as? MutableMap<String, Any>
-            ?: return false
+            ?: return "拿不到 ServiceManager.sCache"
         val real = runCatching {
             HiddenApi.method(serviceManager, "getService", String::class.java)
                 ?.invoke(null, name) as? IBinder
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: return "getService($name) 返回空"
 
         val tap = BinderTap(
             real = real,
@@ -109,6 +114,6 @@ class SystemServiceTapInstaller(
         )
         cache[name] = tap
         log("观察层已挂载：$name")
-        return true
+        return null
     }
 }

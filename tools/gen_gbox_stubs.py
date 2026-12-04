@@ -156,6 +156,9 @@ def gen_manifest() -> str:
                      % (STUB_CLASS, PROVIDER_FAMILY, slot_name(i), i, proc))
 
     parts.append("")
+    parts.append("        <!-- 进程启动引导：对应 GBox 由 SDK Provider 自动初始化 -->")
+    parts.append("        <provider android:name=".engine.proxy.ContainerBootProvider" android:authorities="com.tony.opengbox.boot" android:exported="false" />")
+
     parts.append("        <!-- 跨进程 Service 中转站（宿主主进程） -->")
     parts.append('        <service android:name=".runtime.crossproc.ContainerBrokerService" android:exported="false" />')
     parts.append("")

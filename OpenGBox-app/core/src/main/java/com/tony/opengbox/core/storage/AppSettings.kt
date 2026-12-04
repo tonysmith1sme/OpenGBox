@@ -21,11 +21,22 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean(KEY_TERMS, false)
         set(value) = sp.edit().putBoolean(KEY_TERMS, value).apply()
 
+    /**
+     * ActivityThread 托管开关（对应 GBox 默认开启的 Instrumentation 代理）。
+     *
+     * 默认**关闭**：它会替换 `ActivityThread.mInstrumentation`，生命周期语义整体改变，
+     * 必须真机验证 `onActivityResult`/`launchMode`/状态恢复都正常后才建议打开。
+     */
+    var activityThreadHosting: Boolean
+        get() = sp.getBoolean(KEY_HOSTING, false)
+        set(value) = sp.edit().putBoolean(KEY_HOSTING, value).apply()
+
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     private companion object {
         const val KEY_THEME = "theme_mode"
         const val KEY_USER = "current_user"
         const val KEY_TERMS = "accepted_terms"
+        const val KEY_HOSTING = "activity_thread_hosting"
     }
 }

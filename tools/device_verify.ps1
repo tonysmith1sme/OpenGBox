@@ -15,7 +15,7 @@
 #   - "<service> ← code="            → 观察层计数（有真实调用）
 
 param(
-    [string]$Apk = "app\build\outputs\apk\debug\app-debug.apk",
+    [string]$Apk = "OpenGBox-app\app\build\outputs\apk\debug\app-debug.apk",
     [string]$Pkg = "",                      # 可选：要启动的 guest 包名
     [string]$Tag = "OpenGBoxTrace",
     [int]$WaitSeconds = 12
@@ -48,7 +48,7 @@ $launch = if ($Pkg) { "am start -n $Pkg/com.tony.opengbox.ui.MainActivity" } els
 Start-Sleep -Seconds $WaitSeconds
 
 Step "收集日志"
-& adb logcat -d -s $Tag:V *:S | Tee-Object -FilePath (Join-Path $out "logcat.txt") | Out-Null
+& adb logcat -d | Select-String $Tag | Tee-Object -FilePath (Join-Path $out "logcat.txt") | Out-Null
 & adb shell dumpsys activity processes | Select-String "opengbox" | Tee-Object -FilePath (Join-Path $out "dumpsys.txt") | Out-Null
 
 Step "生成报告"
@@ -58,19 +58,18 @@ function Check($name, $pattern) {
     return [pscustomobject]@{ 项 = $name; 结果 = if ($hit) { "PASS" } else { "MISS" }; 命中 = if ($hit) { ($log | Select-String $pattern | Select-Object -First 1).Line.Trim() } else { "" } }
 }
 
-$rows = @(
-    Check "系统服务观察层安装" "system taps:",
-    Check "package 观察层挂载" "观察层已挂载：package",
-    Check "user 观察层挂载" "观察层已挂载：user",
-    Check "location 观察层挂载" "观察层已挂载：location",
-    Check "telephony 观察层挂载" "观察层已挂载：telephony",
-    Check "槽位进程被叫起" "slot service bound:",
-    Check "ActivityThread 托管替换" "instrumentation\.newActivity:",
-    Check "guest Provider 接管" "provider 初始化：",
-    Check "观察层收到真实调用" "← code=",
-    Check "结果回传链路" "onActivityResult：",
-    Check "onNewIntent 复用" "onNewIntent："
-)
+$rows = @()
+$rows += Check "系统服务观察层安装" "system taps:"
+$rows += Check "package 观察层挂载" "观察层已挂载：package"
+$rows += Check "user 观察层挂载" "观察层已挂载：user"
+$rows += Check "location 观察层挂载" "观察层已挂载：location"
+$rows += Check "telephony 观察层挂载" "观察层已挂载：telephony"
+$rows += Check "槽位进程被叫起" "slot service bound:"
+$rows += Check "ActivityThread 托管替换" "instrumentation\.newActivity:"
+$rows += Check "guest Provider 接管" "provider 初始化："
+$rows += Check "观察层收到真实调用" "← code="
+$rows += Check "结果回传链路" "onActivityResult："
+$rows += Check "onNewIntent 复用" "onNewIntent："
 $rows | Format-Table -AutoSize | Out-String | Tee-Object -FilePath (Join-Path $out "report.txt")
 $rows | Format-Table -AutoSize
 
