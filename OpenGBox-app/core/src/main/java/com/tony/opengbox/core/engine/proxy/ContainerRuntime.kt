@@ -58,8 +58,15 @@ class ContainerRuntime(private val context: Context) {
         )
         // 启动**组件桩**而不是 Slot 页：由系统的 Instrumentation.newActivity 把桩换成
         // guest 的真实类（ActivityThread 托管），这样 token/任务栈/绘制都由系统负责。
-        val stubClass = com.tony.opengbox.core.engine.proxy.StubRegistry.activityClass(assignment.index)
-        val page = android.content.ComponentName(context.packageName, stubClass)
+        // 双路径：托管开启 → 启动组件桩（由系统 Instrumentation.newActivity 换成 guest 类）；
+        // 托管关闭 → 启动 Slot 页（容器内反射 attach，当前稳定路径）。
+        val hosting = com.tony.opengbox.core.ContainerEngine.get(context).settings.activityThreadHosting
+        val page = if (hosting) {
+            val stubClass = StubRegistry.activityClass(assignment.index)
+            android.content.ComponentName(context.packageName, stubClass)
+        } else {
+            SlotProcesses.componentForIndex(context.packageName, assignment.index)
+        }
         val intent = Intent().apply {
             setComponent(page)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

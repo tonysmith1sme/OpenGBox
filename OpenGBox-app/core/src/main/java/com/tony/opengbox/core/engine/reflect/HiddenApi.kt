@@ -142,9 +142,8 @@ object HiddenApi {
     }
 
     fun getInstanceObject(target: Any, name: String): Any? {
-        val field = runCatching { target.javaClass.getDeclaredField(name) }
-            .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
-            .getOrNull() ?: return null
+        // 必须沿整条继承链找：View.mAttachInfo 定义在 View，而实例是 DecorView
+        val field = fieldUpward(target.javaClass, name) ?: return null
         val viaUnsafe = runCatching {
             val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
             getObject!!.invoke(unsafe, target, offset)
@@ -169,9 +168,7 @@ object HiddenApi {
     }
 
     fun setInstanceObject(target: Any, name: String, value: Any?): Boolean {
-        val field = runCatching { target.javaClass.getDeclaredField(name) }
-            .recoverCatching { target.javaClass.superclass.getDeclaredField(name) }
-            .getOrNull() ?: return false
+        val field = fieldUpward(target.javaClass, name) ?: return false
         val viaUnsafe = runCatching {
             val offset = objectFieldOffset!!.invoke(unsafe, field) as Long
             putObject!!.invoke(unsafe, target, offset, value)
@@ -190,6 +187,19 @@ object HiddenApi {
         runCatching { clazz.getDeclaredMethod(name, *params).apply { isAccessible = true } }.getOrNull()
 
     fun forName(name: String): Class<*>? = runCatching { Class.forName(name) }.getOrNull()
+
+    /** 沿继承链向上查找字段（含私有）。View.mAttachInfo 在 View 上，实例却是 DecorView。 */
+    private fun fieldUpward(start: Class<*>, name: String): java.lang.reflect.Field? {
+        var c: Class<*>? = start
+        while (c != null) {
+            val cur = c
+            val found = runCatching { cur!!.getDeclaredField(name) }.getOrNull()
+            if (found != null) return found
+            c = cur.superclass
+        }
+        return null
+    }
+
 }
 
 /**

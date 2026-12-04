@@ -285,14 +285,21 @@ class GuestActivityHost(private val host: Activity) {
 
     fun resume() {
         guard { guest?.let { invokeLifecycle(it, "onResume") } }
-        pendingAttachView?.let { view ->
-            pendingAttachView = null
+        val view = pendingAttachView ?: return
+        pendingAttachView = null
+        // 宿主窗口可能此刻还没 attach（mAttachInfo=null），用 post 延到下一帧再分发。
+        val hostDecor = host.window?.decorView
+        if (hostDecor == null) {
+            com.tony.opengbox.core.engine.logger.Logger.i("ATTACH 跳过：宿主 decorView 为空")
+            return
+        }
+        hostDecor.post {
             runCatching {
-                val attachInfo = host.window?.decorView?.let {
-                    com.tony.opengbox.core.engine.reflect.HiddenApi.getInstanceObject(it, "mAttachInfo")
-                }
+                val attachInfo = com.tony.opengbox.core.engine.reflect.HiddenApi
+                    .getInstanceObject(hostDecor, "mAttachInfo")
                 if (attachInfo == null) {
-                    steps += "dispatchAttachedToWindow: 宿主仍未 attach（mAttachInfo=null）"
+                    com.tony.opengbox.core.engine.logger.Logger.i("ATTACH 失败：宿主 mAttachInfo 仍为 null")
+                    steps += "ATTACH: 宿主 mAttachInfo 仍为 null"
                 } else {
                     val dispatch = android.view.View::class.java.getDeclaredMethod(
                         "dispatchAttachedToWindow",
@@ -303,10 +310,14 @@ class GuestActivityHost(private val host: Activity) {
                     dispatch.invoke(view, attachInfo, 0)
                     view.requestLayout()
                     view.invalidate()
-                    steps += "dispatchAttachedToWindow: ok（宿主绘制链路）"
+                    com.tony.opengbox.core.engine.logger.Logger.i(
+                        "ATTACH ok: " + view.javaClass.simpleName + " " + view.width + "x" + view.height,
+                    )
+                    steps += "ATTACH ok（接入宿主绘制链路）"
                 }
             }.onFailure {
-                steps += "dispatchAttachedToWindow 失败: " + it.javaClass.simpleName + ": " + it.message
+                com.tony.opengbox.core.engine.logger.Logger.i("ATTACH 异常: " + it.javaClass.simpleName + ": " + it.message)
+                steps += "ATTACH 异常: " + it.javaClass.simpleName
             }
         }
     }
