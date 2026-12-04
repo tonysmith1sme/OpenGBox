@@ -76,7 +76,7 @@ class ContainerEngine private constructor(context: Context) {
         com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost(
             hostContext = appContext,
             engine = this,
-            log = { android.util.Log.i("OpenGBoxTrace", "service: $it") },
+            log = { com.tony.opengbox.core.engine.logger.Logger.i("service: $it") },
         )
     }
     val gms = GmsEnvironment(appContext)
@@ -208,12 +208,10 @@ class ContainerEngine private constructor(context: Context) {
                     ).index
                 }.getOrDefault(1)
             },
-            log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
+            log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
         )
         val result = hook.install()
-        android.util.Log.i(
-            "OpenGBoxTrace",
-            "framework hook installed=${result.installed} target=${result.target} note=${result.note}",
+        com.tony.opengbox.core.engine.logger.Logger.i("framework hook installed=${result.installed} target=${result.target} note=${result.note}",
         )
         amHookResult = result
 
@@ -222,7 +220,7 @@ class ContainerEngine private constructor(context: Context) {
                 accountsProvider = {
                     accounts.accounts().map { android.accounts.Account(it.name, it.type) }
                 },
-                log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
+                log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             ).install()
         }.getOrElse {
             com.tony.opengbox.core.account.AccountServiceInjector.Result(
@@ -230,17 +228,17 @@ class ContainerEngine private constructor(context: Context) {
                 note = "${it.javaClass.simpleName}: ${it.message}",
             )
         }
-        android.util.Log.i("OpenGBoxTrace", "account inject: $accountInjectResult")
+        com.tony.opengbox.core.engine.logger.Logger.i("account inject: $accountInjectResult")
 
         notificationResult = runCatching {
             com.tony.opengbox.core.engine.systemservice.NotificationBridge(
                 context = appContext,
-                log = { android.util.Log.i("OpenGBoxTrace", "notify: $it") },
+                log = { com.tony.opengbox.core.engine.logger.Logger.i("notify: $it") },
             ).install()
         }.getOrElse {
             com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result(false, "${it.javaClass.simpleName}: ${it.message}")
         }
-        android.util.Log.i("OpenGBoxTrace", "notification bridge: $notificationResult")
+        com.tony.opengbox.core.engine.logger.Logger.i("notification bridge: $notificationResult")
 
         // 系统服务观察层（GBox p000 的服务名清单里，尚未语义化的部分先挂观察）
         installObserveTaps()

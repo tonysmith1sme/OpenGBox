@@ -155,17 +155,6 @@ object HiddenApi {
         }.getOrNull()
     }
 
-    /** 读一个静态 int（AIDL 的 `TRANSACTION_*` 常量都是 `public static final int`）。 */
-    fun getStaticInt(clazz: Class<*>, name: String): Int? {
-        val field = runCatching { clazz.getDeclaredField(name) }.getOrNull() ?: return null
-        if (field.type != java.lang.Integer.TYPE) return null
-        val intReader = unsafeJava ?: return null
-        return runCatching {
-            val base = staticFieldBase!!.invoke(unsafe, field)
-            val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
-            intReader.invoke(unsafe, base, offset) as Int
-        }.getOrNull()
-    }
 
     fun setInstanceObject(target: Any, name: String, value: Any?): Boolean {
         val field = fieldUpward(target.javaClass, name) ?: return false
@@ -198,6 +187,33 @@ object HiddenApi {
             c = cur.superclass
         }
         return null
+    }
+
+
+    /** 沿继承链读取 public static final int（TRANSACTION_* 可能声明在父类）。 */
+
+    /** 读一个静态 int（AIDL 的 TRANSACTION_* 常量都是 public static final int）。 */
+    fun getStaticInt(clazz: Class<*>, name: String): Int? {
+        val field = fieldUpward(clazz, name) ?: return null
+        if (field.type != java.lang.Integer.TYPE) return null
+        val viaUnsafe = runCatching {
+            val reader = unsafeJava ?: error("no unsafe")
+            val base = staticFieldBase!!.invoke(unsafe, field)
+            val offset = staticFieldOffset!!.invoke(unsafe, field) as Long
+            reader.invoke(unsafe, base, offset) as Int
+        }.getOrNull()
+        if (viaUnsafe != null) return viaUnsafe
+        return runCatching {
+            field.isAccessible = true
+            field.getInt(null)
+        }.getOrNull()
+    }
+
+    fun getStaticIntUpward(clazz: Class<*>, name: String): Int? = fieldUpward(clazz, name)?.let { f ->
+        runCatching {
+            f.isAccessible = true
+            f.getInt(null)
+        }.getOrNull()
     }
 
 }
@@ -259,4 +275,6 @@ class FrameworkProxy(
             }
         }
     }
+
+
 }

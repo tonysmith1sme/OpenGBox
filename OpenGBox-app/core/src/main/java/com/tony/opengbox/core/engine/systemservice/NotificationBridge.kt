@@ -111,11 +111,26 @@ class NotificationBridge(
         val accessMode = HiddenApi.status
         if (!accessMode.usable) return Result(false, "字段访问不可用：${accessMode.note}")
 
-        val stub = HiddenApi.forName("android.app.INotificationManager\$Stub")
-            ?: return Result(false, "找不到 INotificationManager\$Stub")
+        // 新版 AIDL（Android 13+）把 TRANSACTION_* 放在接口上，旧版放在 $Stub 里
+        val stub = HiddenApi.forName("android.app.INotificationManager")
+            ?: HiddenApi.forName("android.app.INotificationManager\$Stub")
+            ?: return Result(false, "找不到 INotificationManager 接口")
         val codes = LinkedHashMap<Int, String>()
         handled.forEach { name ->
-            HiddenApi.getStaticInt(stub, "TRANSACTION_$name")?.let { codes[it] = name }
+            HiddenApi.getStaticIntUpward(stub, "TRANSACTION_$name")?.let { codes[it] = name }
+        }
+        // 诊断：列出该 API 版本上真实存在的 transaction 名（Toast 的方法名各版本不同）
+        runCatching {
+            val names = ArrayList<String>()
+            var c: Class<*>? = stub
+            while (c != null) {
+                c.declaredFields.forEach { f ->
+                    if (f.name.startsWith("TRANSACTION_")) names += f.name.removePrefix("TRANSACTION_")
+                }
+                c = c.superclass
+            }
+            names.sort()
+            log("可用 transaction(" + names.size + "): " + names.joinToString(","))
         }
         if (codes.isEmpty()) return Result(false, "未读到 TRANSACTION_* 常量")
 
