@@ -10,14 +10,15 @@ import com.tony.opengbox.core.engine.utils.antidetect.AntiDetectApplier
 import com.tony.opengbox.core.engine.utils.antidetect.AntiDetectStore
 import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import com.tony.opengbox.core.engine.gms.proxy.IntegrityBindInterceptor
-import com.tony.opengbox.core.engine.gms.proxy.TraceSettings
-import com.tony.opengbox.core.engine.gms.proxy.TraceSink
+import com.tony.opengbox.core.engine.trace.TraceSettings
+import com.tony.opengbox.core.engine.trace.TraceSink
 import com.tony.opengbox.core.engine.model.InstalledApp
 import java.io.File
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.context.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
 import com.tony.opengbox.core.engine.jni.*
+import com.tony.opengbox.core.engine.trace.*
 
 /**
  * 一个 guest 应用的**运行期实例**（每个包名一份，Activity 与 Service 共享）。

@@ -17,6 +17,7 @@ import com.tony.opengbox.core.engine.gms.GmsBrokerStub
 import com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel
 import java.util.Collections
 import com.tony.opengbox.core.engine.servicehook.*
+import com.tony.opengbox.core.engine.trace.*
 
 /**
  * 拦截 guest 对完整性服务的 `bindService`（T2.5.3 + 照搬 GBox 的处理方式）。

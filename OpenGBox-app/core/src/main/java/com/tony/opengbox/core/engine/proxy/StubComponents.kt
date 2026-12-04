@@ -107,19 +107,37 @@ object StubDispatch {
     }
 
     fun onStubActivityCreated(activity: Activity, intent: Intent?): Boolean {
-        val h = handler ?: run {
+        val h = handler
+        val handled = if (h == null) {
             android.util.Log.i(TAG, "stub activity: ${activity.javaClass.simpleName}（未接客端，结束）")
-            return false
+            false
+        } else {
+            runCatching { h.onActivityCreated(activity, intent) === true }.getOrDefault(false)
         }
-        return runCatching { h.onActivityCreated(activity, intent) === true }.getOrDefault(false)
+        // 结构对齐：桩层不直接耦合业务，改为广播事件（GBox 的 com.vlite.sdk.event）
+        com.tony.opengbox.core.engine.event.EngineEventBus.publish(
+            com.tony.opengbox.core.engine.event.EngineEvent.StubActivityCreated(
+                stubClass = activity.javaClass.name,
+                handled = handled,
+            ),
+        )
+        return handled
     }
 
     fun onStubActivityNewIntent(activity: Activity, intent: Intent?) {
         runCatching { handler?.onActivityNewIntent(activity, intent) }
     }
 
-    fun onStubServiceBind(service: Service, intent: Intent?): IBinder? =
-        runCatching { handler?.onServiceBind(service, intent) }.getOrNull()
+    fun onStubServiceBind(service: Service, intent: Intent?): IBinder? {
+        val binder = runCatching { handler?.onServiceBind(service, intent) }.getOrNull()
+        com.tony.opengbox.core.engine.event.EngineEventBus.publish(
+            com.tony.opengbox.core.engine.event.EngineEvent.StubServiceBound(
+                stubClass = service.javaClass.name,
+                hasBinder = binder != null,
+            ),
+        )
+        return binder
+    }
 
     fun onStubServiceStart(service: Service, intent: Intent?) {
         runCatching { handler?.onServiceStart(service, intent) }

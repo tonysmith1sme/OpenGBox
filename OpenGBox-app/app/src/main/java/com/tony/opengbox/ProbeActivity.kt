@@ -12,8 +12,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.app.Activity
-import com.tony.opengbox.core.engine.gms.proxy.TracingConnection
-import com.tony.opengbox.core.engine.gms.proxy.TraceSink
+import com.tony.opengbox.core.engine.trace.TracingConnection
+import com.tony.opengbox.core.engine.trace.TraceSink
 
 /**
  * 协议抓取探针（M2.5 真机用）。

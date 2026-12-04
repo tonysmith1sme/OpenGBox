@@ -3,6 +3,7 @@ package com.tony.opengbox.core.engine.gms.proxy
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
+import com.tony.opengbox.core.engine.trace.*
 
 /**
  * 完整性回包的**协议形状**注册表。
