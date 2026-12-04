@@ -138,6 +138,18 @@ object NativeIo {
         return runCatching { nativeAddBlockPropKey(key) }.getOrDefault(false)
     }
 
+    /**
+     * 读一个属性的**最终呈现值**（经过 override / block 规则）。
+     *
+     * 不经过 libc，所以能直接反映规则表的效果，不会被 art 的属性缓存掩盖。
+     */
+    fun readProp(key: String): String? {
+        if (ensureLoaded() != Status.LOADED) return null
+        return runCatching { nativeReadProp(key) }.getOrNull()
+    }
+
+    private external fun nativeReadProp(key: String): String
+
     private external fun nativeSetHookProcMaps(enabled: Boolean): Boolean
 
     private external fun nativeMapPidSelfFile(name: String, enabled: Boolean): Boolean

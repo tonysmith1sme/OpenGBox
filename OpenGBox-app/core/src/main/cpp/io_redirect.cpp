@@ -27,6 +27,27 @@
 #include <vector>
 #include <atomic>
 
+// 两个后端共用一套调用点：arm 走 inline hook，非 arm 走 PLT/GOT 重定位
+// 用法：OBX_HOOK_SYM("open", open) —— 第二个参数是**函数短名**，
+// 宏自己拼出去 proxy_<name> 与 orig_<name>
+#if OBX_HAS_HOOK
+#define OBX_HOOK_SYM(sym, name) \
+    (shadowhook_hook_sym_name("libc.so", sym, (void *) proxy_##name, (void **) &orig_##name) != nullptr ? 1 : 0)
+#define OBX_HOOK_INSTALLED 1
+#elif OBX_HAS_PLT_HOOK
+#define OBX_HOOK_SYM(sym, name) \
+    obx_plt_hook(sym, (void *) proxy_##name, (void **) &orig_##name)
+#define OBX_HOOK_INSTALLED 1
+#else
+#define OBX_HOOK_SYM(sym, name) 0
+#define OBX_HOOK_INSTALLED 0
+#endif
+
+#if OBX_HAS_PLT_HOOK
+extern "C" int obx_plt_hook(const char *symbol, void *replacement, void **original_out);
+extern "C" int obx_plt_rescan(const char *symbol, void *replacement, void **original_out);
+#endif
+
 #if OBX_HAS_HOOK
 #include "shadowhook.h"
 #endif
@@ -347,51 +368,51 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
         LOGI("shadowhook_init failed: %d", rc);
         return JNI_VERSION_1_6;
     }
-#else
-    LOGI("opengbox-io: 本 ABI 无 inline hook 后端（ShadowHook 只带 arm/arm64），"
-         "规则表与属性表照常可用，但不会接到 libc 上");
+#elif OBX_HAS_PLT_HOOK
+    LOGI("opengbox-io: 使用 PLT/GOT 重定位后端（本 ABI 无 inline hook）");
 #endif
 
-#if OBX_HAS_HOOK
-    shadowhook_hook_sym_name("libc.so", "open", (void *) proxy_open, (void **) &orig_open);
-    shadowhook_hook_sym_name("libc.so", "open64", (void *) proxy_open64, (void **) &orig_open64);
-    shadowhook_hook_sym_name("libc.so", "__open_2", (void *) proxy___open_2, (void **) &orig___open_2);
-    shadowhook_hook_sym_name("libc.so", "openat", (void *) proxy_openat, (void **) &orig_openat);
-    shadowhook_hook_sym_name("libc.so", "fopen", (void *) proxy_fopen, (void **) &orig_fopen);
-    shadowhook_hook_sym_name("libc.so", "fopen64", (void *) proxy_fopen64, (void **) &orig_fopen64);
-    shadowhook_hook_sym_name("libc.so", "stat", (void *) proxy_stat, (void **) &orig_stat);
-    shadowhook_hook_sym_name("libc.so", "lstat", (void *) proxy_lstat, (void **) &orig_lstat);
-    shadowhook_hook_sym_name("libc.so", "access", (void *) proxy_access, (void **) &orig_access);
-    shadowhook_hook_sym_name("libc.so", "readlink", (void *) proxy_readlink, (void **) &orig_readlink);
+#if OBX_HAS_HOOK || OBX_HAS_PLT_HOOK
+    OBX_HOOK_SYM("open", open);
+    OBX_HOOK_SYM("open64", open64);
+    OBX_HOOK_SYM("__open_2", __open_2);
+    OBX_HOOK_SYM("openat", openat);
+    OBX_HOOK_SYM("fopen", fopen);
+    OBX_HOOK_SYM("fopen64", fopen64);
+    OBX_HOOK_SYM("stat", stat);
+    OBX_HOOK_SYM("lstat", lstat);
+    OBX_HOOK_SYM("access", access);
+    OBX_HOOK_SYM("readlink", readlink);
 
-    shadowhook_hook_sym_name("libc.so", "mkdir", (void *) proxy_mkdir, (void **) &orig_mkdir);
-    shadowhook_hook_sym_name("libc.so", "mkdirat", (void *) proxy_mkdirat, (void **) &orig_mkdirat);
-    shadowhook_hook_sym_name("libc.so", "unlink", (void *) proxy_unlink, (void **) &orig_unlink);
-    shadowhook_hook_sym_name("libc.so", "unlinkat", (void *) proxy_unlinkat, (void **) &orig_unlinkat);
-    shadowhook_hook_sym_name("libc.so", "rmdir", (void *) proxy_rmdir, (void **) &orig_rmdir);
-    shadowhook_hook_sym_name("libc.so", "rename", (void *) proxy_rename, (void **) &orig_rename);
-    shadowhook_hook_sym_name("libc.so", "renameat", (void *) proxy_renameat, (void **) &orig_renameat);
-    shadowhook_hook_sym_name("libc.so", "truncate", (void *) proxy_truncate, (void **) &orig_truncate);
-    shadowhook_hook_sym_name("libc.so", "opendir", (void *) proxy_opendir, (void **) &orig_opendir);
-    shadowhook_hook_sym_name("libc.so", "statfs", (void *) proxy_statfs, (void **) &orig_statfs);
-    shadowhook_hook_sym_name("libc.so", "__statfs", (void *) proxy___statfs, (void **) &orig___statfs);
-    shadowhook_hook_sym_name("libc.so", "realpath", (void *) proxy_realpath, (void **) &orig_realpath);
+    OBX_HOOK_SYM("mkdir", mkdir);
+    OBX_HOOK_SYM("mkdirat", mkdirat);
+    OBX_HOOK_SYM("unlink", unlink);
+    OBX_HOOK_SYM("unlinkat", unlinkat);
+    OBX_HOOK_SYM("rmdir", rmdir);
+    OBX_HOOK_SYM("rename", rename);
+    OBX_HOOK_SYM("renameat", renameat);
+    OBX_HOOK_SYM("truncate", truncate);
+    OBX_HOOK_SYM("opendir", opendir);
+    OBX_HOOK_SYM("statfs", statfs);
+    OBX_HOOK_SYM("__statfs", __statfs);
+    OBX_HOOK_SYM("realpath", realpath);
 
     // uid 伪造：应用侧 getuid() 拿到的是容器分配的假值，而不是宿主 uid
-    void *uid_stub = shadowhook_hook_sym_name("libc.so", "getuid", (void *) proxy_getuid,
-                                              (void **) &orig_getuid);
-    shadowhook_hook_sym_name("libc.so", "geteuid", (void *) proxy_geteuid, (void **) &orig_geteuid);
-    g_uid_hooked.store(uid_stub != nullptr);
-    LOGI("uid hook: %s", uid_stub != nullptr ? "installed" : "failed");
+    int uid_ok = OBX_HOOK_SYM("getuid", getuid);
+    OBX_HOOK_SYM("geteuid", geteuid);
+    g_uid_hooked.store(uid_ok > 0);
+    LOGI("uid hook: %s", uid_ok > 0 ? "installed" : "failed");
 
 #endif
 
     obx_prop_init();
 
 #if OBX_HAS_HOOK
-    LOGI("opengbox-io loaded（inline hook 后端已启用：open/stat/写路径 + getuid）");
+    LOGI("opengbox-io loaded（inline hook 后端：open/stat/写路径 + getuid）");
+#elif OBX_HAS_PLT_HOOK
+    LOGI("opengbox-io loaded（PLT/GOT hook 后端：open/stat/写路径 + getuid）");
 #else
-    LOGI("opengbox-io loaded（降级模式：本 ABI 无 inline hook 后端，规则表/属性表可用但不接管 libc）");
+    LOGI("opengbox-io loaded（无 hook 后端）");
 #endif
     return JNI_VERSION_1_6;
 }

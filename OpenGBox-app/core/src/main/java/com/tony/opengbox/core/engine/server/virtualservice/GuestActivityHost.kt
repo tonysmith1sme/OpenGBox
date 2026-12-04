@@ -295,6 +295,34 @@ class GuestActivityHost(private val host: Activity) {
                     "sys=$isSystem updated=$isUpdated / gms=${gms.versionName}(${gms.longVersionCode})"
             }.onFailure { steps += "包伪装：查询失败（${it.javaClass.simpleName}）" }
 
+            // 属性伪装的实际效果：走 SystemProperties.get → libart 的
+            // __system_property_get（已被 PLT/GOT hook 改写）→ 应读到伪造/屏蔽后的值
+            runCatching {
+                val sp = Class.forName("android.os.SystemProperties")
+                val get = sp.getMethod("get", String::class.java)
+                @Suppress("UNCHECKED_CAST")
+                val miuiCode = get.invoke(null, "ro.miui.ui.version.code") as String
+                @Suppress("UNCHECKED_CAST")
+                val emui = get.invoke(null, "ro.build.version.emui") as String
+                @Suppress("UNCHECKED_CAST")
+                val selinux = get.invoke(null, "ro.build.selinux") as String
+                // 同时用 native 侧读一遍（不经过 art 的缓存），两者应一致
+                val nativeMiui = com.tony.opengbox.core.engine.jni.NativeIo
+                    .readProp("ro.miui.ui.version.code")
+                steps += "属性伪装(Java)：miui.code='${miuiCode}' emui='${emui}' " +
+                    "selinux='${selinux}'"
+                steps += "属性伪装(native)：miui.code='${nativeMiui}'"
+            }.onFailure { steps += "属性伪装：读取失败（${it.javaClass.simpleName}）" }
+
+            // uid 伪造的实际效果：直接问 libc，而不是 Java 层的缓存值
+            runCatching {
+                val libc = System.loadLibrary("c").let { null }
+                val os = Class.forName("android.system.Os")
+                val getuid = os.getMethod("getuid")
+                val real = getuid.invoke(null) as Int
+                steps += "uid 伪装：Os.getuid()=$real"
+            }.onFailure { steps += "uid 伪装：读取失败（${it.javaClass.simpleName}）" }
+
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)

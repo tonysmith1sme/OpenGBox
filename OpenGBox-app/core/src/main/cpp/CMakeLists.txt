@@ -5,21 +5,26 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ---- 架构能力判定 ----
-# ShadowHook 2.0.1 的 vendored 版本只带 arm/arm64 后端。
-# x86/x86_64 上仍然编译本库，但**不装 hook**：JNI 方法全部可用（规则表、属性表照常维护），
-# 只是 map_path 不会接到 libc 上。这样模拟器能验证 JNI 绑定与降级路径不崩，
-# 真机（arm）拿到完整能力。
+# ShadowHook 的 vendored 版本只带 arm/arm64 的 **inline hook** 后端。
+#
+# arm 上用它（inline hook 能连 dlsym 直接调用一起拦）。
+# x86/x86_64 上改用 **PLT/GOT 重定位 hook**（plt_hook.cpp）：不改指令，只改各 so
+# 的 GOT 表项。覆盖"通过 PLT 调用 libc"的绝大多数路径，足以让模拟器做真实验证，
+# 不再只是盲跑规则表。
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(SH_ARCH "arm64")
     set(OBX_HAS_HOOK 1)
+    set(OBX_HAS_PLT_HOOK 0)
 elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
     set(SH_ARCH "arm")
     set(OBX_HAS_HOOK 1)
+    set(OBX_HAS_PLT_HOOK 0)
 else()
     set(OBX_HAS_HOOK 0)
+    set(OBX_HAS_PLT_HOOK 1)
 endif()
 
-set(OBX_SRC io_redirect.cpp prop_redirect.cpp)
+set(OBX_SRC io_redirect.cpp prop_redirect.cpp plt_hook.cpp)
 
 if(OBX_HAS_HOOK)
     set(SH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bhook/shadowhook/src/main/cpp)
@@ -39,7 +44,9 @@ endif()
 
 add_library(opengbox-io SHARED ${OBX_SRC})
 
-target_compile_definitions(opengbox-io PRIVATE OBX_HAS_HOOK=${OBX_HAS_HOOK})
+target_compile_definitions(opengbox-io PRIVATE
+        OBX_HAS_HOOK=${OBX_HAS_HOOK}
+        OBX_HAS_PLT_HOOK=${OBX_HAS_PLT_HOOK})
 
 if(OBX_HAS_HOOK)
     target_include_directories(opengbox-io PRIVATE
