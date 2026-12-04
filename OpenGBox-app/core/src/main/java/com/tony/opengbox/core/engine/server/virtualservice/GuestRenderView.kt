@@ -3,6 +3,7 @@ package com.tony.opengbox.core.engine.server.virtualservice
 import android.content.Context
 import android.graphics.Canvas
 import android.view.View
+import android.view.ViewGroup
 
 /**
  * guest 视图的绘制桥（R34）。
@@ -26,6 +27,9 @@ import android.view.View
 class GuestRenderView(context: Context) : View(context) {
 
     private var frames = 0
+
+    /** 上一帧的节点数：变化即打印，用于捕捉页面切换。 */
+    private var lastNodes = -1
 
     var guestView: View? = null
         set(value) {
@@ -53,7 +57,15 @@ class GuestRenderView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val guest = guestView ?: return
-        if (guest.width != width || guest.height != height) {
+        // 只要 guest 树请求过布局就重排，而不是"只在根尺寸变化时"重排。
+        //
+        // 这是动态页面的命脉：Fragment 切换、RecyclerView 更新、对话框、软键盘
+        // 都只会在子树里 requestLayout，根尺寸不变。早期只在根尺寸变化时才
+        // measure/layout，结果新加的 Fragment 容器永远是 0x0 —— 页面一片白，
+        // 而树里明明有节点。
+        val needsLayout = guest.isLayoutRequested ||
+            guest.width != width || guest.height != height
+        if (needsLayout) {
             guest.measure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -61,7 +73,9 @@ class GuestRenderView(context: Context) : View(context) {
             guest.layout(0, 0, width, height)
         }
         frames++
-        if (frames <= 2 || frames % 600 == 0) {
+        // 每 30 帧统计一次：页面切换（Fragment/新 Activity）只看 600 帧节流会漏掉，
+        // 而尺寸/可见性是判断"树在但画不出来"的唯一线索。
+        if (frames <= 2 || frames % 30 == 0) {
             var nodes = 0
             var maxDepth = 0
             var composeView: android.view.View? = null
@@ -77,14 +91,23 @@ class GuestRenderView(context: Context) : View(context) {
             val names = ArrayList<String>()
             runCatching {
                 fun collect(v: android.view.View, depth: Int) {
-                    if (names.size < 12) names.add(v.javaClass.simpleName + "@" + depth)
+                    if (names.size < 30) {
+                        // 尺寸与可见性是判断"画不出来"的关键：节点在树上但 0x0 或 GONE
+                        // 时，屏幕就是一片背景色。
+                        names.add(
+                            v.javaClass.simpleName + "@" + depth +
+                                "[" + v.width + "x" + v.height + " v=" + v.visibility + "]",
+                        )
+                    }
                     if (v is android.view.ViewGroup) {
                         for (i in 0 until v.childCount) collect(v.getChildAt(i), depth + 1)
                     }
                 }
                 collect(guest, 0)
             }
-            com.tony.opengbox.core.engine.logger.Logger.i(
+            val changed = nodes != lastNodes
+            lastNodes = nodes
+            if (changed || frames <= 2 || frames % 600 == 0) com.tony.opengbox.core.engine.logger.Logger.i(
                 "TREE frame=" + frames + " nodes=" + nodes + " depth=" + maxDepth +
                     " compose=" + (composeView?.let { it.javaClass.simpleName + " " + it.width + "x" + it.height } ?: "none") +
                     " root=" + guest.width + "x" + guest.height + " view=" + names.joinToString(","),
@@ -95,9 +118,79 @@ class GuestRenderView(context: Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
+    private var touches = 0
+
+    init {
+        // 必须可点击/可聚焦：ViewGroup 在派发触摸时会跳过"既不可点击也没有
+        // 触摸监听器"的子 View，光标拿不到事件，界面就变成一张死图。
+        isClickable = true
+        isFocusable = true
+    }
+
+    /** 从根开始沿"包含该点且可见"的子视图一路下探，打印命中的 View 链。 */
+    private fun hitChain(root: View, x: Float, y: Float): String {
+        val sb = StringBuilder()
+        var v: View? = root
+        var ox = 0f
+        var oy = 0f
+        var depth = 0
+        while (v != null && depth < 14) {
+            sb.append(v.javaClass.simpleName)
+                .append("[c=").append(if (v.isClickable) 1 else 0)
+                .append(",e=").append(if (v.isEnabled) 1 else 0)
+                .append(",s=").append(v.visibility)
+                .append(",").append(v.width).append('x').append(v.height)
+                .append("] ")
+            val group = v as? ViewGroup ?: break
+            var next: View? = null
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i)
+                if (c.visibility != View.VISIBLE) continue
+                val l = ox + c.left
+                val t = oy + c.top
+                if (x >= l && x < ox + c.right && y >= t && y < oy + c.bottom) {
+                    next = c
+                    ox = l
+                    oy = t
+                }
+            }
+            v = next
+            depth++
+        }
+        return sb.toString()
+    }
+
     /** 触摸转发：把宿主坐标直接交给 guest（两者同尺寸同原点）。 */
-    override fun onTouchEvent(event: MotionEventCompat): Boolean =
-        guestView?.dispatchTouchEvent(event) ?: super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEventCompat): Boolean {
+        val guest = guestView ?: return super.onTouchEvent(event)
+        // guest 树要按当前尺寸布局好才谈得上命中测试
+        if (guest.width != width || guest.height != height) {
+            guest.measure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+            )
+            guest.layout(0, 0, width, height)
+        }
+        val handled = runCatching { guest.dispatchTouchEvent(event) }.getOrElse { false }
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP && touches <= 30) {
+            // 命中链：点不到东西时先看这一跳到底落在哪个 View 上、它可不可点
+            runCatching {
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "HIT " + hitChain(guest, event.x, event.y),
+                )
+            }
+        }
+        touches++
+        if (touches <= 30) {
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "TOUCH " + android.view.MotionEvent.actionToString(event.actionMasked) +
+                    " at=" + event.x.toInt() + "," + event.y.toInt() +
+                    " handled=" + handled +
+                    " guest=" + guest.javaClass.simpleName + " " + guest.width + "x" + guest.height,
+            )
+        }
+        return handled || super.onTouchEvent(event)
+    }
 }
 
 /** 让签名与 android.view.MotionEvent 对齐（避免额外 import 冲突）。 */

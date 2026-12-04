@@ -8,8 +8,11 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
+import android.util.DisplayMetrics
+import android.view.Display
 import android.view.LayoutInflater
 import androidx.annotation.RequiresApi
 import com.tony.opengbox.core.engine.gms.proxy.IntegrityBindInterceptor
@@ -53,9 +56,35 @@ class GuestContext(
     private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
+    /**
+     * 只替换 Resources 的轻量 Context。
+     *
+     * `createConfigurationContext` 的语义就是"同一份资产、换一份 Configuration"，
+     * 所以在资产仍是 guest 的前提下，只需要把 Resources 与 Theme 指过去。
+     */
+    private class ResourceOverrideContext(
+        base: Context,
+        private val res: Resources,
+    ) : ContextWrapper(base) {
+        private val overriddenTheme: Resources.Theme by lazy {
+            res.newTheme().also { theme ->
+                runCatching { theme.setTo(base.theme) }
+            }
+        }
+
+        override fun getResources(): Resources = res
+
+        override fun getAssets(): AssetManager = res.assets
+
+        override fun getTheme(): Resources.Theme = overriddenTheme
+    }
+
     private val guestInflater: LayoutInflater by lazy {
         LayoutInflater.from(baseContext).cloneInContext(this)
     }
+
+    /** window 服务请求计数（诊断日志限流）。 */
+    private var windowProbe = 0
 
     /** 容器内的 Service 宿主（由 [GuestActivityHost] 在启动时挂上）。 */
     var serviceHost: GuestServiceHost? = null
@@ -73,9 +102,59 @@ class GuestContext(
 
     override fun getAssets(): AssetManager = guestResources.assets
 
+    /**
+     * Activity / AppCompat 在 `applyOverrideConfiguration`、`createConfigurationContext`
+     * 这类调用里会"基于当前 Context 派生一个新 Context"。
+     *
+     * 不覆写的话，这一路会转发到宿主 `ContextImpl`，用**宿主的 AssetManager**
+     * 新建 Resources —— guest 的 Activity 于是拿到一张没有 guest 资源的表。
+     * 现象极具迷惑性：AssetManager 探针能读到 guest 资源，但 AppCompat 的
+     * `ResourceManagerInternal.createDrawableIfNeeded` 取 `R.drawable.abc_vector_test`
+     * 会抛 `Resources$NotFoundException`（栈里只有库代码，看不出是资源表换了）。
+     */
+    override fun createConfigurationContext(overrideConfiguration: Configuration): Context {
+        val cfg = Configuration(guestResources.configuration)
+        cfg.updateFrom(overrideConfiguration)
+        val res = Resources(guestResources.assets, guestResources.displayMetrics, cfg)
+        return ResourceOverrideContext(this, res)
+    }
+
+    /** 同上，密度/尺寸维度也要留在 guest 资源表上。 */
+    override fun createDisplayContext(display: Display): Context {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        display.getMetrics(metrics)
+        val cfg = Configuration(guestResources.configuration)
+        val res = Resources(guestResources.assets, metrics, cfg)
+        return ResourceOverrideContext(this, res)
+    }
+
     override fun getApplicationContext(): Context = this
 
     override fun getPackageManager(): PackageManager = packageManagerOverride ?: baseContext.packageManager
+
+    /**
+     * Toast 的窗口请求必须被吞掉（见 [SilentToastWindowManager]）。
+     *
+     * 只对 `ToastPresenter` 的调用链生效：其它代码取 `WINDOW_SERVICE` 时仍拿到真实实例，
+     * Dialog / PopupWindow / 输入法不受影响。
+     */
+    override fun getSystemService(name: String): Any? {
+        val service = super.getSystemService(name)
+        if (name == android.content.Context.WINDOW_SERVICE) {
+            val toast = isToastPresenterCaller()
+            windowProbe++
+            if (windowProbe <= 30) {
+                val frames = Thread.currentThread().stackTrace
+                    .take(6).joinToString(" < ") { it.className.substringAfterLast('.') }
+                onLog("window 服务请求 #$windowProbe toast=$toast 栈=$frames")
+            }
+            if (service is android.view.WindowManager && toast) {
+                return SilentToastWindowManager(service)
+            }
+        }
+        return service
+    }
 
     // ---- M3：私有目录隔离 ----
 
@@ -205,10 +284,15 @@ class GuestContext(
         }
 
         // 目标在容器外：交给宿主
+        onLog(
+            "startActivity → 宿主：comp=${intent.component?.flattenToShortString() ?: "(无)"} " +
+                "action=${intent.action} pkg=${intent.`package`}",
+        )
         runCatching {
             baseContext.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
         }.onFailure {
             if (it is ActivityNotFoundException) onLog("容器外没有可处理的应用：${intent.action}")
+            else onLog("宿主 startActivity 失败：${it.javaClass.simpleName}: ${it.message}")
         }
     }
 

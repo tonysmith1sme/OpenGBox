@@ -25,6 +25,8 @@ import com.tony.opengbox.core.engine.servicehook.*
 class AccountServiceInjector(
     private val accountsProvider: () -> List<Account>,
     private val log: (String) -> Unit = {},
+    /** 容器自己的账号存储：登录成功后由 guest 写入，之后由本注入器读出来给它自己看。 */
+    private val store: ContainerAccounts? = null,
 ) {
 
     data class Result(val installed: Boolean, val note: String, val methods: Int = 0)
@@ -39,6 +41,42 @@ class AccountServiceInjector(
         "getAccountsForPackage",
         "getAccountsByTypeForPackage",
         "getAccounts",
+        // 写路径：microG 登录成功后会把账号/密码/token 写进 AccountManager。
+        // 宿主系统没有 com.google 的 authenticator，不接管这些方法登录就永远"落地失败"。
+        "addAccountExplicitly",
+        "removeAccountExplicitly",
+        "setPassword",
+        "getPassword",
+        "setAuthToken",
+        "peekAuthToken",
+        "clearPassword",
+        "setUserData",
+        "getUserData",
+        "getUserDataWithUser",
+        "getAuthTokenLabel",
+    )
+
+    /**
+     * `IAccountManager` 的 transaction code（取自设备 framework.jar 中
+     * `IAccountManager$Stub.getTransactionName(int)` 的反编译结果，API 35）。
+     *
+     * 只保留本类真正实现了应答的方法；`getAuthToken` / `getAccountsByFeatures`
+     * 需要和 Authenticator 交互，暂不接管（让它转发给系统，失败也好过我们回错包）。
+     */
+    private val knownCodes = linkedMapOf(
+        1 to "getPassword",
+        2 to "getUserData",
+        4 to "getAccountsForPackage",
+        5 to "getAccountsByTypeForPackage",
+        6 to "getAccountsAsUser",
+        10 to "addAccountExplicitly",
+        12 to "removeAccountExplicitly",
+        15 to "peekAuthToken",
+        16 to "setAuthToken",
+        17 to "setPassword",
+        18 to "clearPassword",
+        19 to "setUserData",
+        28 to "getAuthTokenLabel",
     )
 
     fun install(): Result {
@@ -51,6 +89,18 @@ class AccountServiceInjector(
         val codes = LinkedHashMap<Int, String>()
         handledMethods.forEach { name ->
             HiddenApi.getStaticInt(stub, "TRANSACTION_$name")?.let { codes[it] = name }
+        }
+        if (codes.isEmpty()) {
+            // Android 14+ 的 AIDL 生成代码把 TRANSACTION_* 常量内联进 onTransact/Proxy，
+            // 静态字段被删掉，反射一律读不到（本项目的 NotificationBridge 也栽在这里）。
+            // 这张表是从设备的 framework.jar 里 `IAccountManager$Stub.getTransactionName()`
+            // 反编译出来的真实 code，版本不匹配时最多是"没接管"，不会应答错包。
+            knownCodes.forEach { (code, name) ->
+                if (name in handledMethods) codes[code] = name
+            }
+            if (codes.isNotEmpty()) {
+                log("account: TRANSACTION 常量已内联，改用 code 表（${codes.size} 项）")
+            }
         }
         if (codes.isEmpty()) return Result(false, "未读到任何 TRANSACTION_* 常量")
 
@@ -72,27 +122,128 @@ class AccountServiceInjector(
         return Result(true, "已接管 ${codes.size} 个账号查询方法", codes.size)
     }
 
-    private fun handle(method: String, data: Parcel, reply: Parcel?): Boolean {
-        if (reply == null) return false
-        val requested = requestedType(method, data)
-        val all = runCatching { accountsProvider() }.getOrDefault(emptyList())
-        val matched = if (requested.isNullOrEmpty()) {
-            all
-        } else {
-            all.filter { it.type == requested }
-        }
-        reply.writeNoException()
-        reply.writeTypedArray(matched.toTypedArray(), 0)
-        log("account.$method 请求 type=${requested ?: "*"} → 返回 ${matched.size} 个")
-        return true
+    /**
+     * 取出 parcel 里描述符之后的全部字符串参数。
+     *
+     * 不走 `setDataPosition` + `readXxx` 的原因：API 35 的 interface token 后面
+     * 多出 4 字节标记，固定偏移会错位（实测把描述符本身当成账号名）。
+     * `AidlParcel.strings16` 扫出来的是真实字符串序列，顺序与 AIDL 参数一致：
+     * 描述符 → Account.name → Account.type → 其余参数。
+     */
+    private fun stringArgs(data: Parcel): List<String> {
+        val bytes = runCatching { data.marshall() }.getOrNull() ?: return emptyList()
+        val strings = AidlParcel.strings16(bytes).map { it.value }
+        val at = strings.indexOfFirst { it == DESCRIPTOR }
+        return if (at >= 0) strings.drop(at + 1) else strings
     }
 
-    private fun requestedType(method: String, data: Parcel): String? {
-        val bytes = runCatching { data.marshall() }.getOrNull() ?: return null
-        // strings16 的第 0 项是接口描述符
-        val strings = AidlParcel.strings16(bytes).map { it.value }
-        return AccountQuery.pickType(strings, method)
+    private fun accountOf(args: List<String>): android.accounts.Account? {
+        val name = args.getOrNull(0) ?: return null
+        val type = args.getOrNull(1) ?: return null
+        if (name.isEmpty() || type.isEmpty()) return null
+        if (name == DESCRIPTOR) return null
+        return android.accounts.Account(name, type)
     }
+
+    private fun handle(method: String, data: Parcel, reply: Parcel?): Boolean {
+        if (reply == null) return false
+        val args = stringArgs(data)
+        val account = accountOf(args)
+        return when (method) {
+            "addAccountExplicitly" -> {
+                val password = args.getOrNull(2)
+                val ok = account != null && (store?.add(account, password, null) ?: false)
+                reply.writeNoException()
+                reply.writeInt(if (ok) 1 else 0)
+                log("account.addAccountExplicitly ${account?.name}/${account?.type} → $ok")
+                true
+            }
+
+            "removeAccountExplicitly" -> {
+                val ok = account != null && (store?.remove(account) ?: false)
+                reply.writeNoException()
+                reply.writeInt(if (ok) 1 else 0)
+                log("account.removeAccountExplicitly ${account?.name} → $ok")
+                true
+            }
+
+            "setPassword" -> {
+                if (account != null) store?.setPassword(account, args.getOrNull(2))
+                reply.writeNoException()
+                true
+            }
+
+            "clearPassword" -> {
+                if (account != null) store?.setPassword(account, null)
+                reply.writeNoException()
+                true
+            }
+
+            "getPassword" -> {
+                reply.writeNoException()
+                reply.writeString(account?.let { store?.password(it) })
+                true
+            }
+
+            "setAuthToken" -> {
+                val type = args.getOrNull(2)
+                val token = args.getOrNull(3)
+                if (account != null && type != null) store?.setToken(account, type, token)
+                reply.writeNoException()
+                log("account.setAuthToken ${account?.name} type=$type len=${token?.length ?: 0}")
+                true
+            }
+
+            "peekAuthToken" -> {
+                val type = args.getOrNull(2)
+                reply.writeNoException()
+                reply.writeString(account?.let { a -> type?.let { store?.peekToken(a, it) } })
+                true
+            }
+
+            "setUserData" -> {
+                val key = args.getOrNull(2)
+                val value = args.getOrNull(3)
+                if (account != null && key != null) store?.setUserData(account, key, value)
+                reply.writeNoException()
+                true
+            }
+
+            "getUserData", "getUserDataWithUser" -> {
+                val key = args.getOrNull(2)
+                reply.writeNoException()
+                reply.writeString(account?.let { a -> key?.let { store?.userData(a, it) } })
+                true
+            }
+
+            "getAuthTokenLabel" -> {
+                reply.writeNoException()
+                reply.writeString("Google")
+                true
+            }
+
+            else -> {
+                val requested = AccountQuery.pickType(args, method)
+                val merged = LinkedHashMap<String, android.accounts.Account>()
+                runCatching { accountsProvider() }.getOrDefault(emptyList()).forEach {
+                    merged["${it.name}\u0000${it.type}"] = it
+                }
+                store?.list()?.forEach { merged["${it.name}\u0000${it.type}"] = it }
+                val matched = if (requested.isNullOrEmpty()) {
+                    merged.values.toList()
+                } else {
+                    merged.values.filter { it.type == requested }
+                }
+                reply.writeNoException()
+                reply.writeTypedArray(matched.toTypedArray(), 0)
+                log("account.$method type=${requested ?: "*"} → ${matched.size} 个")
+                true
+            }
+        }
+    }
+
+    private fun requestedType(method: String, data: Parcel): String? =
+        AccountQuery.pickType(stringArgs(data), method)
 
     private fun realBinder(serviceManager: Class<*>): IBinder? {
         val fromCache = runCatching {
@@ -124,10 +275,28 @@ object AccountQuery {
     }
 
     /**
-     * @param strings 含接口描述符的完整字符串序列（第 0 项是描述符）
+     * @param strings 字符串序列。带不带描述符都可以：运行期 `stringArgs` 已剥掉描述符，
+     *                而单测/旧调用传入的是「描述符 + 参数」。这里按首项是否是描述符自动对齐。
+     *
+     * AIDL 里 null 字符串**不会写进 parcel**，所以"有没有类型参数"只能靠剩余参数个数判断：
+     * `getAccountsAsUser(type, userId, opPackageName)` 里 type 为 null 时只剩一个字符串，
+     * 若还按固定下标取，会把调用方包名当成账号类型（表现为 `getAccountsByType` 正常、
+     * 而 `getAccounts()` 返回空）。
      */
     fun pickType(strings: List<String>, method: String): String? {
-        val index = typeArgIndex(method) ?: return null
-        return strings.getOrNull(index + 1)?.takeIf { it.isNotEmpty() }
+        if (typeArgIndex(method) == null) return null
+        val skip = if (strings.firstOrNull() == AccountServiceInjector.DESCRIPTOR) 1 else 0
+        val args = if (skip == 1) strings.drop(1) else strings
+        return when (method) {
+            // (accountType, userId, opPackageName)
+            "getAccountsAsUser" -> if (args.size >= 2) args[0].takeIf { it.isNotEmpty() } else null
+            // (type, packageName, opPackageName)
+            "getAccountsByTypeForPackage" -> if (args.size >= 2) args[0].takeIf { it.isNotEmpty() } else null
+            // (packageName, uid, accountType)
+            "getAccountsForPackage" -> if (args.size >= 3) args.last().takeIf { it.isNotEmpty() } else null
+            // (accountType, opPackageName)
+            "getAccounts" -> if (args.size >= 2) args[0].takeIf { it.isNotEmpty() } else null
+            else -> null
+        }
     }
 }

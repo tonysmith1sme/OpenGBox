@@ -71,7 +71,8 @@ class ApkInspector(private val context: Context) {
                 minSdk = ai.minSdkVersion,
                 targetSdk = ai.targetSdkVersion,
                 abi = pickAbi(apk),
-                launchComponent = pickLaunchComponent(pi.activities, pi.packageName),
+                launchComponent = ManifestLauncher.resolve(apk).component
+                    ?: pickLaunchComponent(pi.activities, pi.packageName),
                 signatures = signatures,
                 sizeBytes = apk.length(),
                 icon = icon,

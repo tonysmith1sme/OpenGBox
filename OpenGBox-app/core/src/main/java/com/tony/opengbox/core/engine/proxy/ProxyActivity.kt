@@ -153,6 +153,20 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         guestHost?.resume()
     }
 
+    /**
+     * 键盘事件转发。
+     *
+     * guest 的窗口不在 WMS 里，拿不到任何输入事件，所以硬键盘（以及
+     * `adb shell input text` 注入的按键）只会打到宿主窗口。这里统一转给 guest 视图树，
+     * WebView 输入框、EditText 才有反应。
+     *
+     * 触摸走 [GuestRenderView] 的绘制桥，键盘走这里，两条输入路径都补齐。
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = guestHost?.dispatchKeyEvent(event) ?: false
+        return handled || super.dispatchKeyEvent(event)
+    }
+
     override fun onPause() {
         guestHost?.pause()
         super.onPause()

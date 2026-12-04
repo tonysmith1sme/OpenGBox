@@ -105,13 +105,21 @@ object GuestAppRuntime {
         )
 
         // 3) 独立 Resources + 设备环境（Locale）
-        val resources = buildResources(apks, host)
+        val resources = buildResources(apks, host, log)
         val profile = engine.deviceProfile()
         if (DeviceEnvInjector.applyLocale(resources, profile)) {
             log("设备环境：Locale=${profile.locale}")
         }
 
-        // 4) native IO 规则 + 反检测
+        // 4) uid 伪造：数据面（ApplicationInfo.uid）先做，native 的 getuid hook 随后叠加
+        val fakeUid = com.tony.opengbox.core.engine.jni.FakeUid.of(
+            packageName = app.packageName,
+            instanceId = app.instanceId,
+            hostUid = android.os.Process.myUid(),
+        )
+        log("uid 数据面：$fakeUid（ApplicationInfo.uid 会返回它，宿主真实 uid=${android.os.Process.myUid()}）")
+
+        // 5) native IO 规则 + 反检测
         val ioStatus = NativeIo.ensureLoaded()
         log("native IO 重定向：${ioStatus.name}")
         if (ioStatus == NativeIo.Status.LOADED) {
@@ -122,7 +130,13 @@ object GuestAppRuntime {
                 hostDataDir = storage.base.absolutePath,
                 hostExternalDir = storage.external.absolutePath,
             )
-            log("IO 规则下发：${if (applied) "成功" else "失败"}")
+            log(
+                if (applied > 0) {
+                    "IO 规则下发：成功（$applied 条前缀：私有目录 /data/user/N + 外部存储 data|obb|media + sdcard 别名）"
+                } else {
+                    "IO 规则下发：失败"
+                },
+            )
 
             // 进程独占：hook 是进程级的，独占时它只属于本应用
             val exclusive = NativeIo.markProcessOwner(app.packageName)
@@ -130,6 +144,13 @@ object GuestAppRuntime {
                 log("进程已被 ${NativeIo.processOwner() ?: "?"} 占用：本应用与它共享 native hook")
             } else {
                 log("进程独占：${NativeIo.processOwner()}")
+            }
+
+            // uid 伪造的 native 半边：让进程内 getuid()/geteuid() 也返回伪值
+            if (NativeIo.setFakeUid(fakeUid)) {
+                log("uid 伪造：$fakeUid（真实 ${NativeIo.realUid()}）")
+            } else {
+                log("uid 伪造：native 不可用（当前 ABI 未提供 hook 后端）")
             }
         }
 
@@ -152,7 +173,7 @@ object GuestAppRuntime {
         ) { log(it) }
 
         // 5) Context（含 PackageManager 应答层）
-        val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState())
+        val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState(), fakeUid)
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
             guestPackage = app.packageName,
@@ -251,11 +272,20 @@ object GuestAppRuntime {
             .onFailure { log("attachBaseContext 失败：${it.javaClass.simpleName}") }
     }
 
-    /** 多 APK 的资源合并：base + 每个 split 都要 addAssetPath。 */
-    private fun buildResources(apks: List<File>, host: Context): Resources {
+    /**
+     * 多 APK 的资源合并：base + 每个 split 都要 addAssetPath。
+     *
+     * `addAssetPath` 返回的 cookie 是唯一能确认"这个 APK 的资源表真的被挂上了"的证据，
+     * 返回 0 就是失败（随后 guest 里任何 `R.xxx` 都会变成
+     * `Resources$NotFoundException`，栈里只会看到 AppCompat 之类的库代码）。
+     */
+    private fun buildResources(apks: List<File>, host: Context, log: (String) -> Unit): Resources {
         val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
         val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
-        apks.forEach { addAssetPath.invoke(am, it.absolutePath) }
+        apks.forEach { f ->
+            val cookie = runCatching { addAssetPath.invoke(am, f.absolutePath) as? Int }.getOrNull()
+            log("资源路径：${f.name} cookie=$cookie${if (cookie == 0) "（失败）" else ""}")
+        }
         return Resources(am, host.resources.displayMetrics, host.resources.configuration)
     }
 }

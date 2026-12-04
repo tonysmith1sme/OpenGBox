@@ -45,6 +45,9 @@ import com.tony.opengbox.core.engine.gms.compat.*
  */
 class GuestActivityHost(private val host: Activity) {
 
+    /** 键盘事件计数（日志限流）。 */
+    private var keyEvents = 0
+
     /** 等待分发 AttachInfo 的 guest 视图（宿主 onResume 后处理）。 */
     private var pendingAttachView: android.view.View? = null
 
@@ -148,9 +151,15 @@ class GuestActivityHost(private val host: Activity) {
         val apk = File(app.apkPath)
         if (!apk.isFile) return fail("APK 不存在：${app.apkPath}")
 
+        // 启动组件优先实时解析 manifest 里的 MAIN+LAUNCHER：
+        // 注册表里的 launchComponent 是安装时用启发式算的，microG Services 那类
+        // 用 activity-alias 声明入口的 APK 会算错（曾经落到 PlacePickerActivity）。
+        val resolved = com.tony.opengbox.core.installer.ManifestLauncher.resolve(apk)
         val component = componentOverride?.takeIf { it.isNotBlank() }
+            ?: resolved.component
             ?: app.launchComponent
             ?: return fail("该 APK 没有可启动的 Activity")
+        logLine("启动组件：$component（${resolved.note}）")
         // 兼容只有类名的形式（AmHook 路由时可能只带类名，例如
         // org.microg.vending.ui.WorkAppsActivity）：用自身包名补齐
         val cn = ComponentName.unflattenFromString(component)
@@ -202,15 +211,40 @@ class GuestActivityHost(private val host: Activity) {
             }.onFailure { steps += "mInstrumentation 注入失败：" + it.javaClass.simpleName }
             steps += "attach: ${activity.javaClass.simpleName}"
 
-            if (info.theme != 0) {
-                runCatching { activity.setTheme(info.theme) }
+            // 主题必须在 guest 的 onCreate 之前就落到 Activity 上：
+            // AppCompatActivity 会校验 "You need to use a Theme.AppCompat theme"，
+            // 校验用的是 `activity.getTheme()`，未设主题时拿到的是宿主默认主题。
+            // manifest 里没给该组件写 theme 时回退到 application 级的 theme。
+            val themeRes = info.theme.takeIf { it != 0 }
+                ?: runCatching {
+                    host.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+                        ?.applicationInfo?.theme
+                }.getOrNull()?.takeIf { it != 0 }
+                ?: 0
+            if (themeRes != 0) {
+                val err = runCatching { activity.setTheme(themeRes) }.exceptionOrNull()
+                steps += "主题：0x${Integer.toHexString(themeRes)}" +
+                    (err?.let { "（setTheme 失败：${it.javaClass.simpleName}）" } ?: "")
+            } else {
+                steps += "主题：manifest 未声明（沿用可用主题）"
             }
+
+
 
             // 5) 生命周期
             // guest 首次进入系统服务时，可能因"调用方身份"被系统拒绝（真机典型：
             // NotificationManagerService.checkCallerIsSameApp → Toast 抛 RemoteException）。
             // 这类失败属于容器环境固有落差，不该让整页失败——记录并继续，交由
             // notification 服务改写（NotificationBridge）逐步收敛。
+            // uid 数据面：guest 通过 PackageManager 看到的 uid 必须是伪造值，
+            // 否则应用一比对就知道自己和宿主同 uid（多开最典型的特征）。
+            runCatching {
+                val info = activity.packageManager.getApplicationInfo(activity.packageName, 0)
+                steps += "uid 数据面：getApplicationInfo().uid=${info.uid}" +
+                    "（进程真实 uid=${android.os.Process.myUid()}）"
+            }.onFailure { steps += "uid 数据面：查询失败（${it.javaClass.simpleName}）" }
+
+            val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)
             }.exceptionOrNull()
@@ -228,6 +262,15 @@ class GuestActivityHost(private val host: Activity) {
                         )
                     }
                     steps += "非致命：onCreate 期间身份校验失败（${root.javaClass.simpleName}: ${root.message?.take(120)}），继续"
+                    // 如果这个页面在异常之前已经发起了新的容器页跳转（典型：路由页
+                    // startActivity 后还要 finish，但 finish 前被 Toast 加窗失败打断），
+                    // 就必须替它关掉本页 —— 否则本进程稍后 resume 时这张空页会盖住新页。
+                    val jumped = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot() >
+                        launchesBefore
+                    if (jumped) {
+                        steps += "guest 已跳转但 onCreate 被打断 → 关闭本页（避免盖住新页）"
+                        runCatching { host.finish() }
+                    }
                 } else {
                     throw createError
                 }
@@ -312,6 +355,17 @@ class GuestActivityHost(private val host: Activity) {
     }
 
     fun resume() {
+        // 容器页必须跟随 guest 的生命周期：guest 自己已经 finish 了（典型是
+        // "跳转到新页面然后 finish()" 的路由页），宿主页就不能再活着——
+        // 它会在本进程 resume 时盖到刚打开的新页面上面，用户看到的是空页/诊断页。
+        val current = guest
+        if (current != null && current.isFinishing && !host.isFinishing) {
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "guest 已 finish（${current.javaClass.simpleName}）→ 关闭容器页",
+            )
+            runCatching { host.finish() }
+            return
+        }
         guard { guest?.let { invokeLifecycle(it, "onResume") } }
         val view = pendingAttachView ?: return
         pendingAttachView = null
@@ -348,6 +402,27 @@ class GuestActivityHost(private val host: Activity) {
                 steps += "ATTACH 异常: " + it.javaClass.simpleName
             }
         }
+    }
+
+    /**
+     * 把宿主的键盘事件交给 guest。
+     *
+     * 顺序与真实框架一致：先给当前焦点的 View（`decorView.dispatchKeyEvent` 自己会
+     * 下发给焦点 View），未被消费再给 Activity 的 `onKeyDown`（走 `dispatchKeyEvent`）。
+     */
+    fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val activity = guest ?: return false
+        val decor = activity.window?.decorView ?: return false
+        if (runCatching { decor.dispatchKeyEvent(event) }.getOrDefault(false)) {
+            keyEvents++
+            if (keyEvents <= 20) {
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "KEY 已交给 guest 视图：" + event.keyCode + " action=" + event.action,
+                )
+            }
+            return true
+        }
+        return runCatching { activity.dispatchKeyEvent(event) }.getOrDefault(false)
     }
 
     fun pause() = guard { guest?.let { invokeLifecycle(it, "onPause") } }
@@ -428,7 +503,20 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
-    private fun fail(message: String, t: Throwable? = null): Outcome {        if (t != null) steps += "异常：${t.javaClass.name}"
+    private fun fail(message: String, t: Throwable? = null): Outcome {
+        if (t != null) {
+            // 只写类名定位不到问题（Resources$NotFoundException 之类必须看栈才知道是谁引用的资源）
+            steps += "异常：${t.javaClass.name}: ${t.message}"
+            t.stackTrace.take(14).forEachIndexed { i, f -> steps += "  at[$i] $f" }
+            var cause = t.cause
+            var depth = 0
+            while (cause != null && depth < 4) {
+                steps += "原因[$depth]：${cause.javaClass.name}: ${cause.message}"
+                cause.stackTrace.take(8).forEachIndexed { i, f -> steps += "  at[$i] $f" }
+                cause = cause.cause
+                depth++
+            }
+        }
         return Outcome(false, message, steps.toList())
     }
 
@@ -557,7 +645,12 @@ class GuestActivityHost(private val host: Activity) {
         val method = findLifecycleMethod(activity.javaClass, name, args.map { it.first }.toTypedArray())
             ?: return
         method.isAccessible = true
-        method.invoke(activity, *args.map { it.second }.toTypedArray())
+        try {
+            method.invoke(activity, *args.map { it.second }.toTypedArray())
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            // 解包：否则上层只能看到 InvocationTargetException，看不到 guest 真正的异常
+            throw (e.targetException ?: e)
+        }
     }
 
     private fun findLifecycleMethod(type: Class<*>, name: String, argTypes: Array<Class<*>>): Method? {

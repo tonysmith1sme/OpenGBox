@@ -33,6 +33,9 @@ class AmHook(
 
     private var installed: Any? = null
 
+    /** getContentProvider 调用计数（日志限流）。 */
+    private var providerLookups = 0
+
     fun install(): Result {
         val status = HiddenApi.status
         if (!status.usable) {
@@ -40,25 +43,39 @@ class AmHook(
         }
         log("hidden API：${status.note}")
 
-        // API 29+ 用 ATMS；26–28 只有 AMS。两边都试，谁成功算谁。
+        // API 29+ 的 startActivity 走 ATMS，但 **ContentProvider 解析走的是 AMS**
+        // （IActivityManager.getContentProvider）。只装 ATMS 的话容器内 provider 永远
+        // 解析不到（日志里是 ActivityThread 的
+        // "Failed to find provider info for <authority>"）。所以两份都要装。
+        var atms: Result? = null
         if (Build.VERSION.SDK_INT >= 29) {
-            val r = installInto(
+            atms = installInto(
                 holderName = "android.app.ActivityTaskManager",
                 fieldName = "IActivityTaskManagerSingleton",
                 ifaceName = "android.app.IActivityTaskManager",
                 label = "ATMS",
             )
-            if (r.installed) return r
         }
-        val legacy = installInto(
+        val ams = installInto(
             holderName = "android.app.ActivityManager",
             fieldName = "IActivityManagerSingleton",
             ifaceName = "android.app.IActivityManager",
             label = "AMS",
         )
-        if (legacy.installed) return legacy
 
-        return Result(false, "-", "未找到可代理的 AM 单例（hidden API 受限或字段改名）")
+        val installedTargets = listOfNotNull(atms?.takeIf { it.installed }, ams.takeIf { it.installed })
+        if (installedTargets.isEmpty()) {
+            return Result(
+                false,
+                "-",
+                "未找到可代理的 AM 单例（ATMS=${atms?.note ?: "-"}；AMS=${ams.note}）",
+            )
+        }
+        return Result(
+            true,
+            installedTargets.joinToString("+") { it.target },
+            installedTargets.joinToString("；") { "${it.target}:${it.note}" },
+        )
     }
 
     private fun installInto(
@@ -91,6 +108,25 @@ class AmHook(
 
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
+        // 容器内 ContentProvider 的首次解析：系统没有安装 guest 包，AMS 只会回答
+        // "Failed to find provider info"，guest 拿到 null cursor。
+        // 这里直接把容器里已经 onCreate 的 provider 作为 holder 返回。
+        if (method.name.startsWith("getContentProvider")) {
+            val authority = args.firstOrNull { it is String } as? String
+            val holder = authority?.let {
+                com.tony.opengbox.core.engine.server.virtualservice
+                    .GuestProviderRegistry.holderFor(it)
+            }
+            providerLookups++
+            if (holder != null) {
+                log("$label.${method.name} 容器应答：$authority")
+                return holder
+            }
+            if (providerLookups <= 40) {
+                log("$label.${method.name} 未命中：$authority（转发给系统）")
+            }
+            return null
+        }
         if (!method.name.startsWith("startActivity")) return null
         val intentIdx = args.indexOfFirst { it is Intent }
         if (intentIdx < 0) return null
@@ -103,6 +139,7 @@ class AmHook(
             componentClass = original.component?.className,
             action = original.action,
             callingPackage = callingIdx.takeIf { it >= 0 }?.let { args[it] as? String },
+            packageName = original.`package`,
         )
 
         when (val route = GuestIntentRouter.route(spec, containers, hostPackage)) {
@@ -122,6 +159,7 @@ class AmHook(
                 }
                 args[intentIdx] = proxyIntent
                 if (callingIdx >= 0) args[callingIdx] = hostPackage
+                com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.bump()
                 log(
                     "$label.${method.name} 容器跳转：${route.guestPackage}/${route.componentClass ?: "(默认)"} " +
                         "→ ProxyActivity",

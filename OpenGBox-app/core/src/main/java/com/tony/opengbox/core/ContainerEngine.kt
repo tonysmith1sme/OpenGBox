@@ -105,6 +105,9 @@ class ContainerEngine private constructor(context: Context) {
     }
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
 
+    /** 容器自己的账号存储：登录成功后 guest 写进来，读路径也由它应答。 */
+    val containerAccounts by lazy { com.tony.opengbox.core.account.ContainerAccounts(appContext) }
+
     /** 进程独占分配表（尽量让每个 guest 实例独占一个 `:gN`）。 */
     val processSlots by lazy { com.tony.opengbox.core.engine.proxy.ProcessSlotStore(appContext) }
 
@@ -220,6 +223,7 @@ class ContainerEngine private constructor(context: Context) {
                 accountsProvider = {
                     accounts.accounts().map { android.accounts.Account(it.name, it.type) }
                 },
+                store = containerAccounts,
                 log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             ).install()
         }.getOrElse {

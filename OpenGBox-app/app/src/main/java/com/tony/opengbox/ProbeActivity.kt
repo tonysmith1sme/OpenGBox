@@ -52,9 +52,23 @@ class ProbeActivity : Activity() {
         }
         // adb 无法启动 exported=false 的 SlotNActivity，这里提供与点图标等价的入口：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.launch <包名>
+        // 账号写路径验证（容器账号存储 + IAccountManager 接管）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.addAccount test@example.com
+        val addAccount = intent?.getStringExtra("probe.addAccount")
+        if (!addAccount.isNullOrEmpty()) {
+            runAddAccount(addAccount)
+            return
+        }
+        // 账号读路径闭环验证：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.listAccounts 1
+        if (intent?.getStringExtra("probe.listAccounts") != null) {
+            runListAccounts()
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
-            runGuestLaunch(launchPkg)
+            val component = intent?.getStringExtra("probe.component")
+            runGuestLaunch(launchPkg, component)
             return
         }
         sink = TraceSink(this, "probe")
@@ -112,6 +126,58 @@ class ProbeActivity : Activity() {
         super.onDestroy()
     }
 
+    /**
+     * 走一遍 `AccountManager.addAccountExplicitly`，验证容器的账号写路径是否真的落地。
+     * 宿主系统没有 `com.google` 的 authenticator，正常会被系统拒绝；被容器接管后应当成功。
+     */
+    private fun runAddAccount(name: String) {
+        Thread {
+            val report = runCatching {
+                // 本入口独立于容器页启动，必须先装框架 Hook（含 IAccountManager 接管），
+                // 否则 addAccountExplicitly 会直接打到系统，得到 SecurityException。
+                com.tony.opengbox.core.ContainerEngine.get(this@ProbeActivity).installFrameworkHooks()
+                val am = android.accounts.AccountManager.get(this@ProbeActivity)
+                val account = android.accounts.Account(name, "com.google")
+                val ok = am.addAccountExplicitly(
+                    account,
+                    "probe-password",
+                    android.os.Bundle().apply {
+                        putString("probe", "1")
+                    },
+                )
+                val token = am.peekAuthToken(account, "oauth2:https://www.googleapis.com/auth/googleplay")
+                val engine = com.tony.opengbox.core.ContainerEngine.get(this@ProbeActivity)
+                val stored = engine.containerAccounts.list().map { it.name }
+                "addAccountExplicitly=$ok peekToken=${token ?: "null"} containerAccounts=$stored"
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.addAccount: $report")
+            runOnUiThread { finish() }
+        }.start()
+    }
+
+    /**
+     * 验证账号"读"路径：先写一个账号 + token，再用 `AccountManager` 读回来。
+     * 这一步通，说明 microG 判断"已登录"的依据（`getAccountsByType`）在容器里成立。
+     */
+    private fun runListAccounts() {
+        Thread {
+            val report = runCatching {
+                com.tony.opengbox.core.ContainerEngine.get(this@ProbeActivity).installFrameworkHooks()
+                val am = android.accounts.AccountManager.get(this@ProbeActivity)
+                val account = android.accounts.Account("readback@example.com", "com.google")
+                val added = am.addAccountExplicitly(account, "pw", null)
+                val tokenType = "oauth2:https://www.googleapis.com/auth/googleplay"
+                val tokenSet = runCatching { am.setAuthToken(account, tokenType, "probe-token-123") }.isSuccess
+                val byType = am.getAccountsByType("com.google").map { it.name }
+                val all = am.getAccounts().map { it.name }
+                val peeked = runCatching { am.peekAuthToken(account, tokenType) }.getOrNull()
+                "added=$added tokenSet=$tokenSet byType=$byType all=$all peek=$peeked"
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.listAccounts: $report")
+            runOnUiThread { finish() }
+        }.start()
+    }
+
     /** 把指定 APK 导入容器（供 device_verify / 手工 adb 触发）。 */
     private fun runGuestImport(path: String) {
         Thread {
@@ -127,12 +193,33 @@ class ProbeActivity : Activity() {
     }
 
 
-    /** 按包名启动容器内的应用（等价于首页点图标）。 */
-    private fun runGuestLaunch(pkg: String) {
+    /**
+     * 按包名启动容器内的应用（等价于首页点图标）。
+     *
+     * `probe.component` 可指定具体 Activity（ADB 无法模拟 guest 内部的点击时很有用）：
+     * ```
+     * adb shell am start -n com.tony.opengbox/.ProbeActivity \
+     *   --es probe.launch com.google.android.gms \
+     *   --es probe.component org.microg.gms.auth.login.LoginActivity
+     * ```
+     */
+    private fun runGuestLaunch(pkg: String, component: String? = null) {
         val engine = com.tony.opengbox.core.ContainerEngine.get(this)
         val app = engine.registry.find(pkg)
         if (app == null) {
             com.tony.opengbox.core.engine.logger.Logger.i("probe.launch: 容器里没有 $pkg")
+            finish()
+            return
+        }
+        if (!component.isNullOrEmpty()) {
+            // 直接构造一次"容器内跳转"：与 AmHook 路由后交给 ProxyActivity 的形态一致
+            val intent = Intent(this, com.tony.opengbox.core.engine.proxy.ProxyActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, pkg)
+                putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, component)
+            }
+            val r = runCatching { startActivity(intent) }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.launch: $pkg/$component → $r")
             finish()
             return
         }

@@ -18,6 +18,8 @@ data class IntentSpec(
     val componentClass: String?,
     val action: String?,
     val callingPackage: String?,
+    /** `Intent.setPackage(...)` 的值。隐式 intent（无 component）靠它定位容器内应用。 */
+    val packageName: String? = null,
 ) {
     /** 是否指向某个容器内的应用。 */
     fun targetsAny(containerPackages: Set<String>): String? =
@@ -47,7 +49,17 @@ object GuestIntentRouter {
             return IntentRoute.Guest(guest, spec.componentClass)
         }
 
-        // 3) 隐式意图（无 component）：交回系统处理（浏览器/商店等）
+        // 3) 隐式意图 + setPackage 指向容器内应用 → 同样是容器内跳转。
+        //    典型：Vending 的 MainActivity 用
+        //    `Intent(ACTION_MAIN).setPackage("com.google.android.gms")` 拉起 microG 设置页。
+        //    这类 intent 没有 component，若直接放行给系统，会拿到
+        //    ActivityNotFoundException（guest 包根本没装进系统），外层 catch 再 Toast 报错。
+        //    组件留空 → 由容器回落到该应用的 launcher Activity。
+        spec.packageName?.takeIf { it in containerPackages }?.let { guest ->
+            return IntentRoute.Guest(guest, spec.componentClass)
+        }
+
+        // 4) 其余隐式意图：交回系统处理（浏览器/商店等）
         //    这里不猜"是哪个 guest 发的"，猜错会把外部跳转关进容器。
         return IntentRoute.PassThrough
     }

@@ -94,6 +94,9 @@ class NotificationBridge(
     private val manager: NotificationManager?
         get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
+    /** Toast 拦截计数（日志限流用）。 */
+    private var toastIntercepts = 0
+
     /** 角标：把 guest 通知里的 number 透传 + 厂商启动器广播（best-effort）。 */
     private val badges by lazy { BadgePusher(context) }
 
@@ -104,6 +107,7 @@ class NotificationBridge(
         // Toast 窗口在容器里会被系统拒绝（doesAddToastWindowRequireToken），
         // 未捕获会打断宿主 UI 线程 → 接管后直接应答，不转发。
         "enqueueToast",
+        "enqueueTextToast",
         "cancelToast",
     )
 
@@ -159,12 +163,19 @@ class NotificationBridge(
         val request = NotificationRequest.parse(bytes)
 
         return when (method) {
-            // Toast：容器内不显示，但必须"成功应答"，避免系统在 addWindow 处抛异常杀宿主 UI 线程
-            "enqueueToast", "cancelToast" -> {
-                runCatching {
-                    reply?.writeNoException()
-                }
-                false
+            // Toast：容器内不显示，但必须"成功应答"。
+            //
+            // 这里必须返回 true（= 已处理，不转发）。返回 false 会继续把 parcel 转给真实服务，
+            // NotificationManagerService.checkCallerIsSameApp 会以
+            // "Package com.android.vending not in UID 10051" 抛 SecurityException；
+            // 异常沿 guest 的 onCreate 冒出去，把它后面的 finish() 一起跳过 ——
+            // 路由型 Activity（microG Play Store 的 MainActivity 就是）永远留在栈上，
+            // 盖住后面真正要显示的容器页。
+            "enqueueToast", "enqueueTextToast", "cancelToast" -> {
+                runCatching { reply?.writeNoException() }
+                toastIntercepts++
+                if (toastIntercepts <= 20) log("Toast 已拦截：$method（容器内不弹，避免包名/UID 校验）")
+                true
             }
 
             "enqueueNotificationWithTag" -> {

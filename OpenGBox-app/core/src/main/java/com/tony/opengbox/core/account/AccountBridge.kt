@@ -31,12 +31,21 @@ class AccountBridge(private val context: Context) {
             PackageManager.PERMISSION_GRANTED
 
     fun accounts(): List<GoogleAccount> {
-        if (!hasPermission()) return emptyList()
-        return runCatching {
-            manager?.getAccountsByType(GOOGLE_ACCOUNT_TYPE)
-                ?.map { GoogleAccount(it.name, it.type) }
-                .orEmpty()
-        }.getOrDefault(emptyList())
+        // 容器里登录成功的账号优先（它们存在容器存储里），宿主账号作为补充
+        val merged = LinkedHashMap<String, GoogleAccount>()
+        runCatching {
+            ContainerAccounts(context).list().forEach {
+                merged["${it.name}|${it.type}"] = GoogleAccount(it.name, it.type)
+            }
+        }
+        if (hasPermission()) {
+            runCatching {
+                manager?.getAccountsByType(GOOGLE_ACCOUNT_TYPE)?.forEach {
+                    merged["${it.name}|${it.type}"] = GoogleAccount(it.name, it.type)
+                }
+            }
+        }
+        return merged.values.toList()
     }
 
     fun count(): Int = accounts().size
