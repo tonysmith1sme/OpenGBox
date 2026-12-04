@@ -17,9 +17,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // 只打包容器支持的 ABI（compose 自带的 x86 版 libandroidx.graphics.path.so 会被剔除）
+        // 只打包容器支持的 ABI（compose 自带的 x86 版 libandroidx.graphics.path.so 会被剔除）。
+        // x86_64 是为了在模拟器上验证 JNI 绑定：该 ABI 的 libopengbox-io 走降级后端
+        // （无 inline hook，规则表/属性表仍可用），体积极小，不影响真机分发。
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

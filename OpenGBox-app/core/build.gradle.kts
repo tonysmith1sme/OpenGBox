@@ -16,8 +16,10 @@ android {
         consumerProguardFiles("consumer-rules.pro")
 
         ndk {
-            // arm64 为主，arm32 兼容老设备（ShadowHook 两种 ABI 都支持）
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // arm64 为主，arm32 兼容老设备（ShadowHook 两种 ABI 都支持，走完整 hook 后端）。
+            // x86_64 只为**模拟器验证**：该 ABI 上没有 inline hook 后端，
+            // 库仍然编译并导出全部 JNI 方法（规则表/属性表可用），只是不接管 libc。
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 

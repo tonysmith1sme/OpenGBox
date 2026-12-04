@@ -13,7 +13,9 @@
 #include <string>
 #include <cstring>
 
+#if OBX_HAS_HOOK
 #include "shadowhook.h"
+#endif
 
 #define LOG_TAG "OpenGBoxProp"
 #include <android/log.h>
@@ -51,15 +53,17 @@ extern "C" int proxy_prop_get(const char *name, char *value) {
 
 /** 由 io_redirect.cpp 的 JNI_OnLoad 调用（一个 .so 只能有一个 JNI_OnLoad）。 */
 extern "C" void obx_prop_init(void) {
+#if OBX_HAS_HOOK
     shadowhook_hook_sym_name("libc.so", "__system_property_get",
                              (void *) proxy_prop_get, (void **) &orig_prop_get);
+#endif
     LOGI("property hook installed");
 }
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddNativeProp(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeAddNativeProp(
         JNIEnv *env, jobject thiz, jstring key, jstring value) {
     (void) thiz;
     if (key == nullptr || value == nullptr) return JNI_FALSE;
@@ -78,7 +82,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddNativeProp(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddBlockPropKey(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeAddBlockPropKey(
         JNIEnv *env, jobject thiz, jstring key) {
     (void) thiz;
     if (key == nullptr) return JNI_FALSE;

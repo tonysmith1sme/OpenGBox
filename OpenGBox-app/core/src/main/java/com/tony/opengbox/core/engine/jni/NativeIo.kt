@@ -46,8 +46,8 @@ object NativeIo {
         guestExternalDir: String,
         hostDataDir: String,
         hostExternalDir: String,
-    ): Boolean {
-        if (ensureLoaded() != Status.LOADED) return false
+    ): Int {
+        if (ensureLoaded() != Status.LOADED) return 0
         val rules = GuestPathRules.rules(
             packageName = app.packageName,
             guestDataDir = guestDataDir,
@@ -55,15 +55,17 @@ object NativeIo {
             hostDataDir = hostDataDir,
             hostExternalDir = hostExternalDir,
         )
-        if (rules.isEmpty()) return false
+        if (rules.isEmpty()) return 0
         // 先清掉该包旧规则（重装/重启后 host 目录可能变了），再逐条追加。
         // 注意：只清自己这个包，别的应用在同一进程里的规则不受影响。
         runCatching { nativeClearRules(app.packageName) }
-        var ok = true
+        var applied = 0
         rules.forEach { rule ->
-            ok = runCatching { nativeAddRule(app.packageName, rule.guest, rule.host) }.getOrDefault(false) && ok
+            if (runCatching { nativeAddRule(app.packageName, rule.guest, rule.host) }.getOrDefault(false)) {
+                applied++
+            }
         }
-        return ok
+        return applied
     }
 
     /**
@@ -84,6 +86,25 @@ object NativeIo {
     fun clearRules(packageName: String): Boolean {
         if (ensureLoaded() != Status.LOADED) return false
         return runCatching { nativeClearRules(packageName) }.getOrDefault(false)
+    }
+
+    /**
+     * 设置本进程对外暴露的 uid。
+     *
+     * 用途：容器里多个 guest 共用宿主 uid，应用用 `getuid()` 一比对就能看出
+     * "多个实例跑在同一个 uid 下"。给它一个稳定的伪值即可。
+     *
+     * @return true 表示 native 侧已接受；native 不可用时返回 false（不影响其他功能）
+     */
+    fun setFakeUid(uid: Int): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeSetFakeUid(uid) }.getOrDefault(false)
+    }
+
+    /** 真实 uid（内核盖章值），用于诊断对比。 */
+    fun realUid(): Int? {
+        if (ensureLoaded() != Status.LOADED) return null
+        return runCatching { nativeGetUid() }.getOrNull()
     }
 
     fun setEnabled(enabled: Boolean): Boolean {
@@ -134,4 +155,10 @@ object NativeIo {
     private external fun nativeClearRules(pkg: String): Boolean
 
     private external fun nativeSetEnabled(enabled: Boolean): Boolean
+
+    /** 设置本进程对外暴露的 uid（-1 恢复真实值）。 */
+    private external fun nativeSetFakeUid(uid: Int): Boolean
+
+    /** 真实 uid（内核盖章值）。 */
+    private external fun nativeGetUid(): Int
 }

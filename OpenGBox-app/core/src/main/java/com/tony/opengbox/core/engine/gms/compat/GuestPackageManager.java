@@ -22,9 +22,40 @@ public final class GuestPackageManager extends PackageManager {
     private final PackageManager base;
     private final GmsPackageState state;
 
+    /**
+     * 本容器实例对外暴露的 uid；-1 表示不伪造。
+     *
+     * native 侧的 getuid() hook 在 arm 真机上才是完整方案；这里补的是**数据面**：
+     * 应用读 {@code getApplicationInfo().uid} / {@code getPackageInfo().applicationInfo.uid}
+     * 时也应当看到一个"属于自己"的 uid，而不是宿主的。
+     */
+    private final int fakeUid;
+
     public GuestPackageManager(PackageManager base, GmsPackageState state) {
+        this(base, state, -1);
+    }
+
+    public GuestPackageManager(PackageManager base, GmsPackageState state, int fakeUid) {
         this.base = base;
         this.state = state;
+        this.fakeUid = fakeUid;
+    }
+
+    /** 把结果里的 uid 换成伪值（-1 时原样返回）。 */
+    private ApplicationInfo withFakeUid(ApplicationInfo info) {
+        if (info != null && fakeUid >= 0) {
+            info.uid = fakeUid;
+        }
+        return info;
+    }
+
+    private PackageInfo withFakeUid(PackageInfo info) {
+        if (info != null && fakeUid >= 0) {
+            if (info.applicationInfo != null) {
+                info.applicationInfo.uid = fakeUid;
+            }
+        }
+        return info;
     }
 
     @Override
@@ -161,7 +192,7 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ApplicationInfo getApplicationInfo(java.lang.String p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return GmsResolver.getApplicationInfo(base, state, p0, p1);
+        return withFakeUid(GmsResolver.getApplicationInfo(base, state, p0, p1));
     }
 
     @Override
@@ -184,10 +215,28 @@ public final class GuestPackageManager extends PackageManager {
         return base.getChangedPackages(p0);
     }
 
+    /** 组件启用状态覆盖表：key = "包名/类名"。语义等同系统的 PackageManagerService 内存态。 */
+    private static final java.util.Map<java.lang.String, java.lang.Integer> COMPONENT_STATE =
+            new java.util.concurrent.ConcurrentHashMap<java.lang.String, java.lang.Integer>();
+
+    private static java.lang.String stateKey(android.content.ComponentName c) {
+        return c.getPackageName() + "/" + c.getClassName();
+    }
+
     @Override
     public int getComponentEnabledSetting(android.content.ComponentName p0) {
-        // 同上
-        return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        // 语义必须和系统一致：从没被 set 过就是 DEFAULT（按 manifest 声明），
+        // 不能恒返回 ENABLED —— Vending 的 MainActivity 正是用
+        // `state == ENABLED` 判断"工作资料商店是否启用"，恒 ENABLED 会让它
+        // 进 WorkAppsActivity，而 WorkAppsActivity 发现没有 work 账号又跳回
+        // MainActivity，形成两个 Activity 互跳的死循环。
+        if (p0 == null) {
+            return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        }
+        java.lang.Integer v = COMPONENT_STATE.get(stateKey(p0));
+        return v == null
+                ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                : v.intValue();
     }
 
     @Override
@@ -262,7 +311,7 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.PackageInfo getPackageInfo(java.lang.String p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return GmsResolver.getPackageInfo(base, state, p0, p1);
+        return withFakeUid(GmsResolver.getPackageInfo(base, state, p0, p1));
     }
 
     @Override
@@ -482,8 +531,12 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public void setComponentEnabledSetting(android.content.ComponentName p0, int p1, int p2) {
-        // guest 包未安装，转发给系统必抛 RemoteException（实测中断 guest onCreate），直接吞掉
-        return;    }
+        // guest 包未安装，转发给系统必抛 RemoteException（实测中断 guest onCreate），
+        // 因此只记在容器自己的覆盖表里，让后续 getComponentEnabledSetting 读得到。
+        if (p0 != null) {
+            COMPONENT_STATE.put(stateKey(p0), java.lang.Integer.valueOf(p1));
+        }
+    }
 
     @Override
     public void setInstallerPackageName(java.lang.String p0, java.lang.String p1) {

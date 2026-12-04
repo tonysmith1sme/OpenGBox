@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <dirent.h>
+#include <sys/statfs.h>
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -23,8 +25,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
+#include <atomic>
 
+#if OBX_HAS_HOOK
 #include "shadowhook.h"
+#endif
 
 #define LOG_TAG "OpenGBoxIO"
 #include <android/log.h>
@@ -72,6 +77,31 @@ int (*orig_stat)(const char *, struct stat *) = nullptr;
 int (*orig_lstat)(const char *, struct stat *) = nullptr;
 int (*orig_access)(const char *, int) = nullptr;
 ssize_t (*orig_readlink)(const char *, char *, size_t) = nullptr;
+
+// ---- uid 伪造（GBox 的 setPidSelfUid 等价物）----
+// 只影响**本进程内** getuid()/geteuid() 的返回值：应用靠它判断"是不是独立安装"，
+// 而这些调用不会经过 Binder（内核盖章的身份在跨进程时由系统填，改不了也不该改）。
+std::atomic<int> g_fake_uid{-1};
+// getuid 的 inline hook 是否真的挂上了。
+// 注意：arm64 库在 x86 模拟器上会通过转译层跑，shadowhook_init 会失败 ——
+// 这时候规则表照样能用，但 uid 伪造无效，必须如实上报。
+std::atomic<bool> g_uid_hooked{false};
+uid_t (*orig_getuid)() = nullptr;
+uid_t (*orig_geteuid)() = nullptr;
+
+// ---- 写路径 hook ----
+int (*orig_mkdir)(const char *, mode_t) = nullptr;
+int (*orig_mkdirat)(int, const char *, mode_t) = nullptr;
+int (*orig_unlink)(const char *) = nullptr;
+int (*orig_unlinkat)(int, const char *, int) = nullptr;
+int (*orig_rename)(const char *, const char *) = nullptr;
+int (*orig_renameat)(int, const char *, int, const char *) = nullptr;
+int (*orig_truncate)(const char *, off_t) = nullptr;
+DIR *(*orig_opendir)(const char *) = nullptr;
+int (*orig_statfs)(const char *, struct statfs *) = nullptr;
+int (*orig___statfs)(const char *, struct statfs *) = nullptr;
+char *(*orig_realpath)(const char *, char *) = nullptr;
+int (*orig_rmdir)(const char *) = nullptr;
 
 thread_local char tl_path[4096];
 
@@ -209,18 +239,120 @@ static ssize_t proxy_readlink(const char *path, char *buf, size_t size) {
     return orig_readlink != nullptr ? orig_readlink(map_path(path), buf, size) : -1;
 }
 
+// ---- uid ----
+static uid_t proxy_getuid() {
+    int fake = g_fake_uid.load(std::memory_order_relaxed);
+    if (fake >= 0) return (uid_t) fake;
+    return orig_getuid != nullptr ? orig_getuid() : (uid_t) 0;
+}
+
+static uid_t proxy_geteuid() {
+    int fake = g_fake_uid.load(std::memory_order_relaxed);
+    if (fake >= 0) return (uid_t) fake;
+    return orig_geteuid != nullptr ? orig_geteuid() : (uid_t) 0;
+}
+
+/**
+ * 逐级创建父目录。
+ *
+ * 重定向目标可能落在 `…/external/obb`、`…/external/media` 这类还没建过的位置；
+ * 直接 mkdir 会因为父目录不存在而失败，所以先把 host 侧的祖先目录补齐。
+ * 只对 host 路径做（map_path 的结果），不动 guest 原来的路径语义。
+ */
+static void ensure_parent_dirs(const std::string &file) {
+    if (orig_mkdir == nullptr) return;
+    size_t pos = file.find('/', 1);
+    while (pos != std::string::npos) {
+        std::string dir = file.substr(0, pos);
+        orig_mkdir(dir.c_str(), 0700);
+        pos = file.find('/', pos + 1);
+    }
+}
+
+// ---- 写路径 ----
+static int proxy_mkdir(const char *path, mode_t mode) {
+    const char *mapped = map_path(path);
+    if (mapped != path) ensure_parent_dirs(mapped);
+    return orig_mkdir != nullptr ? orig_mkdir(mapped, mode) : -1;
+}
+
+static int proxy_mkdirat(int dirfd, const char *path, mode_t mode) {
+    const char *mapped = map_path(path);
+    if (mapped != path) ensure_parent_dirs(mapped);
+    return orig_mkdirat != nullptr ? orig_mkdirat(dirfd, mapped, mode) : -1;
+}
+
+static int proxy_unlink(const char *path) {
+    return orig_unlink != nullptr ? orig_unlink(map_path(path)) : -1;
+}
+
+static int proxy_unlinkat(int dirfd, const char *path, int flags) {
+    return orig_unlinkat != nullptr ? orig_unlinkat(dirfd, map_path(path), flags) : -1;
+}
+
+static int proxy_rmdir(const char *path) {
+    return orig_rmdir != nullptr ? orig_rmdir(map_path(path)) : -1;
+}
+
+static int proxy_rename(const char *old_path, const char *new_path) {
+    // 两次 map_path 会共用同一个 thread_local 缓冲，必须先拷出来
+    std::string from(map_path(old_path));
+    std::string to(map_path(new_path));
+    if (from != to) {
+        const char *mapped_to = map_path(new_path);
+        if (mapped_to != new_path) ensure_parent_dirs(mapped_to);
+    }
+    return orig_rename != nullptr ? orig_rename(from.c_str(), to.c_str()) : -1;
+}
+
+static int proxy_renameat(int old_dirfd, const char *old_path, int new_dirfd, const char *new_path) {
+    std::string from(map_path(old_path));
+    std::string to(map_path(new_path));
+    if (from != to) {
+        const char *mapped_to = map_path(new_path);
+        if (mapped_to != new_path) ensure_parent_dirs(mapped_to);
+    }
+    return orig_renameat != nullptr ? orig_renameat(old_dirfd, from.c_str(), new_dirfd, to.c_str()) : -1;
+}
+
+static int proxy_truncate(const char *path, off_t length) {
+    return orig_truncate != nullptr ? orig_truncate(map_path(path), length) : -1;
+}
+
+static DIR *proxy_opendir(const char *path) {
+    return orig_opendir != nullptr ? orig_opendir(map_path(path)) : nullptr;
+}
+
+static int proxy_statfs(const char *path, struct statfs *buf) {
+    return orig_statfs != nullptr ? orig_statfs(map_path(path), buf) : -1;
+}
+
+static int proxy___statfs(const char *path, struct statfs *buf) {
+    return orig___statfs != nullptr ? orig___statfs(map_path(path), buf) : -1;
+}
+
+static char *proxy_realpath(const char *path, char *resolved) {
+    return orig_realpath != nullptr ? orig_realpath(map_path(path), resolved) : nullptr;
+}
+
 // ---------- JNI ----------
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) vm;
     (void) reserved;
 
+#if OBX_HAS_HOOK
     int rc = shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false);
     if (rc != 0) {
         LOGI("shadowhook_init failed: %d", rc);
         return JNI_VERSION_1_6;
     }
+#else
+    LOGI("opengbox-io: 本 ABI 无 inline hook 后端（ShadowHook 只带 arm/arm64），"
+         "规则表与属性表照常可用，但不会接到 libc 上");
+#endif
 
+#if OBX_HAS_HOOK
     shadowhook_hook_sym_name("libc.so", "open", (void *) proxy_open, (void **) &orig_open);
     shadowhook_hook_sym_name("libc.so", "open64", (void *) proxy_open64, (void **) &orig_open64);
     shadowhook_hook_sym_name("libc.so", "__open_2", (void *) proxy___open_2, (void **) &orig___open_2);
@@ -232,9 +364,35 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     shadowhook_hook_sym_name("libc.so", "access", (void *) proxy_access, (void **) &orig_access);
     shadowhook_hook_sym_name("libc.so", "readlink", (void *) proxy_readlink, (void **) &orig_readlink);
 
+    shadowhook_hook_sym_name("libc.so", "mkdir", (void *) proxy_mkdir, (void **) &orig_mkdir);
+    shadowhook_hook_sym_name("libc.so", "mkdirat", (void *) proxy_mkdirat, (void **) &orig_mkdirat);
+    shadowhook_hook_sym_name("libc.so", "unlink", (void *) proxy_unlink, (void **) &orig_unlink);
+    shadowhook_hook_sym_name("libc.so", "unlinkat", (void *) proxy_unlinkat, (void **) &orig_unlinkat);
+    shadowhook_hook_sym_name("libc.so", "rmdir", (void *) proxy_rmdir, (void **) &orig_rmdir);
+    shadowhook_hook_sym_name("libc.so", "rename", (void *) proxy_rename, (void **) &orig_rename);
+    shadowhook_hook_sym_name("libc.so", "renameat", (void *) proxy_renameat, (void **) &orig_renameat);
+    shadowhook_hook_sym_name("libc.so", "truncate", (void *) proxy_truncate, (void **) &orig_truncate);
+    shadowhook_hook_sym_name("libc.so", "opendir", (void *) proxy_opendir, (void **) &orig_opendir);
+    shadowhook_hook_sym_name("libc.so", "statfs", (void *) proxy_statfs, (void **) &orig_statfs);
+    shadowhook_hook_sym_name("libc.so", "__statfs", (void *) proxy___statfs, (void **) &orig___statfs);
+    shadowhook_hook_sym_name("libc.so", "realpath", (void *) proxy_realpath, (void **) &orig_realpath);
+
+    // uid 伪造：应用侧 getuid() 拿到的是容器分配的假值，而不是宿主 uid
+    void *uid_stub = shadowhook_hook_sym_name("libc.so", "getuid", (void *) proxy_getuid,
+                                              (void **) &orig_getuid);
+    shadowhook_hook_sym_name("libc.so", "geteuid", (void *) proxy_geteuid, (void **) &orig_geteuid);
+    g_uid_hooked.store(uid_stub != nullptr);
+    LOGI("uid hook: %s", uid_stub != nullptr ? "installed" : "failed");
+
+#endif
+
     obx_prop_init();
 
-    LOGI("opengbox-io loaded, hooks installed");
+#if OBX_HAS_HOOK
+    LOGI("opengbox-io loaded（inline hook 后端已启用：open/stat/写路径 + getuid）");
+#else
+    LOGI("opengbox-io loaded（降级模式：本 ABI 无 inline hook 后端，规则表/属性表可用但不接管 libc）");
+#endif
     return JNI_VERSION_1_6;
 }
 
@@ -253,7 +411,7 @@ static std::string to_std_string(JNIEnv *env, jstring s) {
  * 可以各自拥有自己的规则；重复添加同一包的同一前缀会覆盖旧值（幂等）。
  */
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddRule(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeAddRule(
         JNIEnv *env, jobject thiz, jstring pkg, jstring guestPath, jstring hostPath) {
     (void) thiz;
     if (pkg == nullptr || guestPath == nullptr || hostPath == nullptr) return JNI_FALSE;
@@ -289,7 +447,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddRule(
  * @return true 表示本进程独占（之前为空或就是它）；false 表示已被别的应用占用。
  */
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetProcessOwner(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeSetProcessOwner(
         JNIEnv *env, jobject thiz, jstring pkg) {
     (void) thiz;
     if (pkg == nullptr) return JNI_FALSE;
@@ -304,7 +462,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetProcessOwner(
 
 /** 当前进程的 owner（空串表示未声明）。 */
 JNIEXPORT jstring JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeProcessOwner(JNIEnv *env, jobject thiz) {
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeProcessOwner(JNIEnv *env, jobject thiz) {
     (void) thiz;
     std::lock_guard<std::mutex> lock(g_mutex);
     return env->NewStringUTF(g_process_owner.c_str());
@@ -312,7 +470,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeProcessOwner(JNIEnv *env, job
 
 /** 清掉某个包的全部规则（重装/重开该实例前调用）。 */
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeClearRules(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeClearRules(
         JNIEnv *env, jobject thiz, jstring pkg) {
     (void) thiz;
     if (pkg == nullptr) return JNI_FALSE;
@@ -324,7 +482,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeClearRules(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeSetEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
     (void) env;
     (void) thiz;
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -333,7 +491,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetEnabled(JNIEnv *env, jobje
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetHookProcMaps(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeSetHookProcMaps(
         JNIEnv *env, jobject thiz, jboolean enabled) {
     (void) env;
     (void) thiz;
@@ -343,7 +501,7 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetHookProcMaps(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeMapPidSelfFile(
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeMapPidSelfFile(
         JNIEnv *env, jobject thiz, jstring name, jboolean enabled) {
     (void) thiz;
     if (name == nullptr) return JNI_FALSE;
@@ -362,3 +520,27 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeMapPidSelfFile(
 }
 
 } // extern "C"
+
+/**
+ * 设置本进程对外暴露的 uid（-1 表示恢复真实值）。
+ *
+ * 与 GBox 的 `setPidSelfUid` 同一目的：应用一旦用 `getuid()` 拿到宿主 uid，
+ * 多开环境就会被识别成"多个实例跑在同一个 uid 下"。
+ */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeSetFakeUid(
+        JNIEnv *env, jobject thiz, jint uid) {
+    (void) env;
+    (void) thiz;
+    g_fake_uid.store(uid, std::memory_order_relaxed);
+    LOGI("fake uid -> %d", uid);
+    // 只有 getuid 真的被接管时才声称成功；否则 getuid() 仍返回真实 uid
+    return g_uid_hooked.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeGetUid(JNIEnv *env, jobject thiz) {
+    (void) env;
+    (void) thiz;
+    return (jint) (orig_getuid != nullptr ? orig_getuid() : 0);
+}

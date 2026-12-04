@@ -30,7 +30,13 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1) {
     val external: File = File(base, "external")
 
     fun ensure(): GuestStorage {
-        listOf(base, files, cache, databases, external).forEach { it.mkdirs() }
+        // obb / media 也要预建：外部存储重定向规则会把
+        // Android/{data,obb,media}/<pkg> 映射到 external/{obb,media}，
+        // 目标父目录不存在时 guest 自己的 mkdir 会失败。
+        listOf(
+            base, files, cache, databases, external,
+            File(external, "obb"), File(external, "media"),
+        ).forEach { it.mkdirs() }
         return this
     }
 
