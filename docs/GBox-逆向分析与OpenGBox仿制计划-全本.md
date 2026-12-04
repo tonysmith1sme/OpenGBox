@@ -45,6 +45,7 @@
 - 第三十六部分 容器引擎结构对齐 GBox（R10）
 - 第三十七部分 容器引擎结构对齐 GBox（R11）
 - 第三十八部分 容器引擎结构对齐 GBox（R12）
+- 第三十九部分 结构对齐状态盘点（R13）
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -121,6 +122,7 @@
 | [36 容器引擎结构对齐 R10](36-容器引擎结构对齐GBox-R10.md) | Hook 覆盖率与观察层状态可视化（设置页） | 系统/应用 |
 | [37 容器引擎结构对齐 R11](37-容器引擎结构对齐GBox-R11.md) | 语义化优先级：观察计数 + 改写风险的排序规则 | 系统/架构 |
 | [38 容器引擎结构对齐 R12](38-容器引擎结构对齐GBox-R12.md) | transaction code 直方图（语义化落点数据） | 系统/架构 |
+| [39 结构对齐状态盘点 R13](39-结构对齐状态盘点-R13.md) | 已对齐/部分对齐/未对齐的可核对清单与后续优先级 | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -6871,6 +6873,80 @@ R12 之后，语义化流程变成一条可执行链：
 - R12 没有改任何运行期语义，只增加了一层**观测精度**（服务 → code → 频次）；
 - 这一层是语义化的必要条件：没有它，改写就是盲改；
 - 177 个单测全绿，构建通过。
+
+---
+
+
+# 第三十九部分 结构对齐状态盘点（R13）
+
+> 时间：2026-12-04
+> R13 是一次**收敛盘点**：把"结构对齐到什么程度""还差什么"用可核对的数据写死，
+> 避免后续轮次凭印象推进。数据来自本次构建与源码统计（非叙述）。
+
+---
+
+### 1 已对齐（可核对）
+
+| 维度 | 数据 | 证据 |
+|---|---|---|
+| GBox 分层包 | **20 个包 → 我们 17 个 engine 子包**（`ad`/`openid` 明确不做；`p000` 由 `systemservice` 承接） | `engine/{proxy,reflect,systemservice,servicehook,client,application,server,context,jni,gms,extension,utils,model,trace,logger,event,annotation}` |
+| 组件桩 | **代码 1200 个**（12 族 × 100） + **manifest 1200 条声明** | `ComponentProxyStubs.kt` 1200 个 `class`；manifest 1200 处 `ComponentProxyStubs$` |
+| 桩命名/编码 | `<Family><两位十六进制槽号>`；`stubId = userId*100000 + family*100 + slot-1` | `StubRegistry` + 单测（可逆性/族序锁定） |
+| 槽位进程 | **64 个** `:g1..:g64`（对应 GBox `:vlapp01..64`），槽位上限 100 | `SlotProcesses.COUNT=64`、`AppRegistry.MAX_SLOTS=100` |
+| 宿主业务包 | 5 个留在顶层（installer/storage/preset/store/account），对应 GBox 宿主 `com.gbox.android.*` | docs/32 §2 |
+| 引擎源码规模 | **71 个文件**（不含生成的 1200 桩类与 128 个槽位组件） | 本次统计 |
+| 单测 | **177 个全绿** | 本次构建 |
+| 提交 | 90 | `git rev-list --count` |
+
+---
+
+### 2 部分对齐（结构在、覆盖不全）
+
+| 项 | 现状 | 差距 |
+|---|---|---|
+| 系统服务 Hook | `p000` 名单 6 个服务，**语义 2**（`activity`/`notification`）+ **观察 4**（`package`/`user`/`location`/`telephony`） | 语义化覆盖 2/6 |
+| 观察精度 | 已有"服务→code→频次"直方图（R12） | 尚未用真实数据挑出第一个语义 handler |
+| ActivityThread 托管 | `InstrumentationProxy` + `ActivityThreadHook` + `LaunchClassResolver` 就位 | **开关未打开**，需真机 |
+| 组件接管语义 | 桩已存在、`StubDispatch` 已接事件总线 | "桩→guest"后 `onActivityResult`/`launchMode`/状态恢复仍待真机验证 |
+| `server` 层 | `GuestActivityHost`/`GuestServiceHost`/`GuestProviderHost` 三个 | GBox 该层 169 个类；我们只覆盖 Activity/Service/Provider 三条主链 |
+
+---
+
+### 3 未对齐（明确不做或有硬约束）
+
+| 项 | 原因 |
+|---|---|
+| `ad`（广告）、`openid`（OPPO HeyTap 账号桥） | 商业/设备特化，本项目不做 |
+| 类数量级（GBox ~1000 手写类） | 结构对齐 ≠ 实现等量；我们的实现按需推进 |
+| `p000` 的 97 个 Hook | 逐条补齐是长期工作（R13 后仍为 2 语义 + 4 观察） |
+| 真机验证 | 当前无设备；托管开关、观察层、无障碍代跑都需上机 |
+
+---
+
+### 4 结论：结构已"对齐"，未"一模一样"
+
+- **结构层面**：GBox 的包分层、组件桩数量与命名、槽位进程数、`stubId` 编码、
+  manifest 声明方式——六条硬指标全部对齐，且是**可核对的数据**（见 §1）；
+- **实现层面**：语义化覆盖、Hook 数量、`server` 层类数仍差一个量级；
+- **验证层面**：ActivityThread 托管开关与多处运行时行为仍待真机。
+
+因此目标**不能标记为完成**：结构骨架已同构，但"一模一样"还差实现体量与真机验证。
+
+---
+
+### 5 R14 起的优先级（按可验证性排序）
+
+1. **真机一轮**（最高优先）：跑 docs/17、18、19、21、25 的验收清单，把"代码完成"变成"实测通过"；
+2. 打开 ActivityThread 托管开关并验证 5 项 Activity 语义（`onActivityResult`/`launchMode`/状态恢复/转场/多窗口）；
+3. 用 R12 的直方图挑第一个语义 handler（`location`），把语义覆盖推到 3/6；
+4. `server` 层按 GBox 的 `virtualservice` 细化（Activity 生命周期分流、Relaunch、Result 回传）。
+
+---
+
+### 6 小结
+
+R13 不新增代码，只把"做到什么程度"变成一张可核对表。
+**结论：结构已对齐，实现与验证仍有明确缺口，目标保持 active。**
 
 ---
 
