@@ -268,6 +268,12 @@ class GuestActivityHost(private val host: Activity) {
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
             guest = activity
+            val contentChildren = (guest?.window?.decorView as? android.view.ViewGroup)?.let { g ->
+                (0 until g.childCount).count { g.getChildAt(it) !is android.view.ViewStub }
+            } ?: 0
+            if (contentChildren == 0) {
+                showEmptyContentHint(container, app)
+            }
             Outcome(true, "容器模式：${app.label}", steps.toList())
         }.getOrElse { t ->
             t.printStackTrace()
@@ -565,6 +571,52 @@ class GuestActivityHost(private val host: Activity) {
             }
         }
         if (ok == 0) error("三个 owner 都设置失败")
+    }
+
+
+    /**
+     * guest 没有创建任何内容视图时的兜底：在容器上显示诊断文字。
+     *
+     * 真实场景：microG Vending 的 onCreate 完成、Activity 处于 resumed，
+     * 但 content 里只有 ViewStub（说明它没 setContent）。此时屏幕是纯背景色，
+     * 没有任何可判断的信息 —— 这里把诊断信息显示出来。
+     */
+    private fun showEmptyContentHint(container: android.view.ViewGroup, app: com.tony.opengbox.core.engine.model.InstalledApp) {
+        runCatching {
+            val ctx = host
+            val text = android.widget.TextView(ctx).apply {
+                setPadding(48, 120, 48, 48)
+                textSize = 15f
+                setTextColor(0xFFE6E1E5.toInt())
+                setBackgroundColor(0xFF1B1B1F.toInt())
+                text = buildString {
+                    appendLine("容器已就绪，但目标应用没有渲染界面")
+                    appendLine()
+                    appendLine("应用：" + app.label + "（" + app.packageName + "）")
+                    appendLine("组件：" + (guest?.javaClass?.name ?: "?"))
+                    appendLine("Activity 状态：resumed，内容视图为空")
+                    appendLine()
+                    appendLine("可能原因：")
+                    appendLine("· 该应用把首屏放在 startActivity 路由后的另一个 Activity")
+                    appendLine("· 首屏依赖 Google Play 服务连接（microG 未连通）")
+                    appendLine("· 使用了容器尚未支持的 UI 通道")
+                    appendLine()
+                    appendLine("容器诊断（最近步骤）：")
+                    steps.takeLast(8).forEach { appendLine("· " + it) }
+                }
+            }
+            container.addView(
+                text,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            steps += "内容为空 -> 已显示诊断页"
+            LoggerCompat.i("guest 内容为空，已显示诊断页: " + app.packageName)
+        }
+    }
+
+    private object LoggerCompat {
+        fun i(message: String) = com.tony.opengbox.core.engine.logger.Logger.i(message)
     }
 
 }
