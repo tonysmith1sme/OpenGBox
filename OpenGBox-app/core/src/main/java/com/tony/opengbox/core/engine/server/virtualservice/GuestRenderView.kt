@@ -25,6 +25,8 @@ import android.view.View
  */
 class GuestRenderView(context: Context) : View(context) {
 
+    private var frames = 0
+
     var guestView: View? = null
         set(value) {
             field = value
@@ -57,6 +59,26 @@ class GuestRenderView(context: Context) : View(context) {
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
             )
             guest.layout(0, 0, width, height)
+        }
+        frames++
+        if (frames % 30 == 1) {
+            var nodes = 0
+            var maxDepth = 0
+            var composeView: android.view.View? = null
+            fun walk(v: android.view.View, depth: Int) {
+                nodes++
+                if (depth > maxDepth) maxDepth = depth
+                if (composeView == null && v.javaClass.name.contains("ComposeView")) composeView = v
+                if (v is android.view.ViewGroup) {
+                    for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
+                }
+            }
+            runCatching { walk(guest, 0) }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "TREE frame=" + frames + " nodes=" + nodes + " depth=" + maxDepth +
+                    " compose=" + (composeView?.let { it.javaClass.simpleName + " " + it.width + "x" + it.height } ?: "none") +
+                    " root=" + guest.width + "x" + guest.height,
+            )
         }
         guest.draw(canvas)
         // 先保证画面能持续刷新（列表滚动/动画），后续改为按 guest 的重绘请求触发

@@ -62,7 +62,10 @@ class GuestContext(
 
     override fun getPackageName(): String = guestPackage
 
-    override fun getOpPackageName(): String = guestPackage
+    // Toast / NotificationManager 会拿它做 caller 校验（checkCallerIsSameApp）：
+    // 返回 guest 包名必然与我们的 uid 不匹配 → RemoteException → guest onCreate 中断、UI 建不出来。
+    // 返回宿主包名（uid 真正对应的包）即可通过校验。
+    override fun getOpPackageName(): String = baseContext.packageName
 
     override fun getClassLoader(): ClassLoader = guestClassLoader
 
