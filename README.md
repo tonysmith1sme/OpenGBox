@@ -43,6 +43,7 @@ cd OpenGBox-app
 | M2.6 | **多 Activity**：hidden API 层（Unsafe）、AM/ATMS 缓存实例替换、意图路由、容器页栈与返回键 | ✅ 代码完成，待真机验证 |
 | M3.6 | **Service 容器化**：每包一份实例（与 Activity 共享 ClassLoader/Application）、`Service.attach` 生命周期、bind/start/stop | ✅ 代码完成，待真机验证 |
 | M3.7 | **通知与推送**：`INotificationManager` 接管并重发到宿主通知栏、推送网关（华为通道判定 + 回环） | ✅ 代码完成，待真机验证 |
+| M3.8 | **多进程**：8 个 guest 进程（`:g1..:g8`）、槽位路由、每个应用独立进程（崩溃/静态状态隔离） | ✅ 代码完成，待真机验证 |
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |
