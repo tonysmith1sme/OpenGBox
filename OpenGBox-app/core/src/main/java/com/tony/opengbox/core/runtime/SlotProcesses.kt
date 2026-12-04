@@ -1,34 +1,36 @@
 package com.tony.opengbox.core.runtime
 
 import android.content.ComponentName
-import com.tony.opengbox.core.model.InstalledApp
+import android.content.Context
 import java.io.File
 
 /**
- * 槽位 → 独立进程的映射（GBox 的 `:vlapp01..64` 的等价物）。
+ * 槽位/实例 → 独立进程的映射（GBox 的 `:vlapp01..64` 的等价物）。
  *
  * 为什么需要独立进程：
  * - **崩溃隔离**：一个 guest 崩了不该把宿主 UI 和其它 guest 一起带走；
  * - **静态状态隔离**：两个应用里的同名库、单例、`System.loadLibrary` 互不干扰；
- * - **部分应用/游戏会检查"我是不是独立进程"**，主进程里跑会被判异常。
+ * - **native hook 独占**：IO/属性 hook 是**进程级**的，一个进程里只有"自己的"应用时，
+ *   hook 集合就只属于它，不会被别的应用"看见"或影响。
  *
  * 现实约束：Android 的进程由 **manifest 的 `android:process`** 决定，无法在运行期指定。
- * 所以只能"预先声明若干带 `android:process` 的空壳 Activity"（GBox 声明了 1,200 个组件桩，
- * 这里用 8 个进程 × 每个 1 个入口页的最小集）。
+ * 所以只能"预先声明若干带 `android:process` 的空壳组件"（GBox 声明了 1,200 个组件桩，
+ * 这里用 [COUNT] 个进程 × 每个 1 个入口页 + 1 个服务）。
  *
  * 约定：
  * - 宿主 UI 始终在**主进程**；
- * - 每个 guest 按自己的 `slot`（1..16）落到 `:g1..:g8`；
- * - 同一进程可以承载多个 guest（槽位取模），因为它们的 ClassLoader/实例本来就是隔离的。
+ * - 每个 guest 实例尽量独占一个 `:gN`（见 [ProcessSlotStore]），
+ *   数量超过 [COUNT] 时才按"最少占用"共享；
+ * - 同包名不同实例**必须**不同进程（它们 guest 侧路径完全相同，无法靠映射区分）。
  */
 object SlotProcesses {
 
     /** 声明的 guest 进程数（必须与 `core/src/main/AndroidManifest.xml` 一致）。 */
-    const val COUNT = 8
+    const val COUNT = 16
 
-    /** slot 从 1 开始；映射到 1..COUNT（0 保留给宿主主进程）。 */
-    fun indexFor(slot: Int): Int {
-        val safe = if (slot <= 0) 1 else slot
+    /** 按实例号直接映射（保底规则，不需要分配表时用它）。 */
+    fun indexForInstance(instanceId: Int): Int {
+        val safe = if (instanceId <= 0) 1 else instanceId
         return ((safe - 1) % COUNT) + 1
     }
 
@@ -40,31 +42,41 @@ object SlotProcesses {
         return "com.tony.opengbox.core.runtime.Slot${safe}Activity"
     }
 
-    /**
-     * **多开安全**的进程下标：按实例号分配，保证同一包名的不同实例永远落在不同进程。
-     *
-     * 为什么不用槽位：槽位是按"安装顺序"分配的，两个实例的槽位可能对 8 取模后相同；
-     * 而实例号 1..8 与进程数 1..8 一一对应，天然不撞车（实例上限也是 8）。
-     */
-    fun indexForInstance(instanceId: Int): Int {
-        val safe = if (instanceId <= 0) 1 else instanceId
-        return ((safe - 1) % COUNT) + 1
+    fun serviceClassName(index: Int): String {
+        val safe = index.coerceIn(1, COUNT)
+        return "com.tony.opengbox.core.runtime.crossproc.SlotService$safe"
     }
 
     /** 给某个 guest 分配承载它的容器页组件。 */
     fun component(hostPackage: String, slot: Int): ComponentName =
-        ComponentName(hostPackage, activityClassName(indexFor(slot)))
+        ComponentName(hostPackage, activityClassName(indexForSlot(slot)))
 
-    /** 按实例号分配入口页（多开时用它）。 */
+    /** 按实例号分配入口页（不需要独占分配时的保底路径）。 */
     fun componentForInstance(hostPackage: String, instanceId: Int): ComponentName =
         ComponentName(hostPackage, activityClassName(indexForInstance(instanceId)))
 
-    fun indexOf(app: InstalledApp?): Int = indexFor(app?.slot ?: 1)
+    /** 按**已分配的进程下标**取入口页（独占分配的主路径）。 */
+    fun componentForIndex(hostPackage: String, index: Int): ComponentName =
+        ComponentName(hostPackage, activityClassName(index))
+
+    fun indexForSlot(slot: Int): Int {
+        val safe = if (slot <= 0) 1 else slot
+        return ((safe - 1) % COUNT) + 1
+    }
+
+    fun indexOf(app: com.tony.opengbox.core.model.InstalledApp?): Int = indexForInstance(app?.instanceId ?: 1)
 
     /** 当前进程名（`/proc/self/cmdline` → `包名` 或 `包名:g3`）。 */
     fun currentProcessName(fallbackPackage: String): String = runCatching {
         File("/proc/self/cmdline").readText().trim('\u0000', ' ', '\n')
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallbackPackage
+
+    /** 当前进程的下标（主进程返回 0）。 */
+    fun currentIndex(packageName: String): Int {
+        val name = currentProcessName(packageName)
+        val match = Regex(":g(\\d+)$").find(name) ?: return 0
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
 
     /** 当前进程是否 guest 进程（带 `:gN` 后缀）。 */
     fun isGuestProcess(processName: String): Boolean =

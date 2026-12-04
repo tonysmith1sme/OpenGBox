@@ -1,0 +1,104 @@
+package com.tony.opengbox.core
+
+import com.tony.opengbox.core.runtime.ProcessSlotTable
+import com.tony.opengbox.core.runtime.SlotProcesses
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 进程独占分配表（纯逻辑）。
+ *
+ * 这段错了的后果：两个 guest 挤进同一个 `:gN` —— native hook 集合变成共享的，
+ * 也就是"进程里还有别的应用"，这正是本轮要消除的检测面。
+ */
+class ProcessSlotTableTest {
+
+    @Test
+    fun `首次分配独占且按 hint 落位`() {
+        val table = ProcessSlotTable(count = 4)
+        val (index, exclusive) = table.assign("com.a", hint = 2)
+        assertEquals(2, index)
+        assertTrue(exclusive)
+        assertTrue(table.isExclusive("com.a"))
+    }
+
+    @Test
+    fun `同一实例重复分配结果不变`() {
+        val table = ProcessSlotTable(count = 4)
+        val first = table.assign("com.a", hint = 1)
+        val second = table.assign("com.a", hint = 3)
+        assertEquals(first, second)
+        assertEquals(1, table.size())
+    }
+
+    @Test
+    fun `hint 被占用时让位到空闲进程`() {
+        val table = ProcessSlotTable(count = 4)
+        table.assign("com.a", hint = 1)
+        val (index, exclusive) = table.assign("com.b", hint = 1)
+        assertEquals(2, index)
+        assertTrue(exclusive)
+    }
+
+    @Test
+    fun `同一包的相邻实例一定落不同进程`() {
+        val table = ProcessSlotTable(count = 4)
+        val a1 = table.assign("com.a", hint = SlotProcesses.indexForInstance(1)).first
+        val a2 = table.assign("com.a#2", hint = SlotProcesses.indexForInstance(2)).first
+        assertTrue(a1 != a2)
+        assertTrue(table.isExclusive("com.a"))
+        assertTrue(table.isExclusive("com.a#2"))
+    }
+
+    @Test
+    fun `进程用尽后退化为共享`() {
+        val table = ProcessSlotTable(count = 2)
+        table.assign("com.a", hint = 1)
+        table.assign("com.b", hint = 2)
+        val (index, exclusive) = table.assign("com.c", hint = null)
+        assertTrue(index in 1..2)
+        assertFalse(exclusive)
+        // 共享时占用最少的那个进程会有两个 owner
+        assertEquals(2, table.ownersOf(index).size)
+    }
+
+    @Test
+    fun `释放后进程可复用`() {
+        val table = ProcessSlotTable(count = 2)
+        val (index, _) = table.assign("com.a", hint = 1)
+        table.release("com.a")
+        assertNull(table.indexOf("com.a"))
+        val again = table.assign("com.b", hint = 1)
+        assertEquals(index, again.first)
+        assertTrue(again.second)
+    }
+
+    @Test
+    fun `恢复持久化内容会忽略非法下标`() {
+        val table = ProcessSlotTable(count = 3)
+        table.restore(mapOf("com.a" to 2, "com.b" to 99, "com.c" to 0))
+        assertEquals(2, table.indexOf("com.a"))
+        assertNull(table.indexOf("com.b"))
+        assertNull(table.indexOf("com.c"))
+    }
+
+    @Test
+    fun `进程数是 16 且实例号与进程一一对应`() {
+        assertEquals(16, SlotProcesses.COUNT)
+        assertEquals(":g1", SlotProcesses.processName(1))
+        assertEquals(":g16", SlotProcesses.processName(16))
+        assertEquals(
+            "com.tony.opengbox.core.runtime.Slot16Activity",
+            SlotProcesses.activityClassName(16),
+        )
+        assertEquals(
+            "com.tony.opengbox.core.runtime.crossproc.SlotService16",
+            SlotProcesses.serviceClassName(16),
+        )
+        // 16 个实例各占一个进程，17 号才回绕
+        assertEquals(1, SlotProcesses.indexForInstance(17))
+    }
+}

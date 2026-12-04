@@ -79,7 +79,7 @@ class RuntimeRulesTest {
     fun `实例号 1 到 8 各占一个进程`() {
         val indices = (1..SlotProcesses.COUNT).map { SlotProcesses.indexForInstance(it) }
         assertEquals(indices.size, indices.toSet().size)
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8), indices)
+        assertEquals((1..SlotProcesses.COUNT).toList(), indices)
     }
 
     @Test

@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Shop
 import androidx.compose.material.icons.outlined.Palette
@@ -85,6 +87,18 @@ fun SettingsScreen(
     var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
     var notificationHook by remember { mutableStateOf(engine.notificationHookStatus()) }
     val pushStatus = remember { engine.pushStatus() }
+    var overlayGranted by remember { mutableStateOf(com.tony.opengbox.core.overlay.OverlaySupport.status(context).granted) }
+    var dockRunning by remember { mutableStateOf(com.tony.opengbox.core.overlay.FloatingDockService.isRunning()) }
+    var accessibilityEnabled by remember { mutableStateOf(com.tony.opengbox.core.access.AccessibilitySupport.isEnabled(context)) }
+    val overlayNote = remember(overlayGranted, dockRunning) {
+        if (!overlayGranted) "未授权：点一下去系统设置开启（容器内应用的悬浮窗也依赖它）"
+        else if (dockRunning) "悬浮球运行中：点一下停止"
+        else "已授权：点一下显示悬浮球"
+    }
+    val accessibilityNote = remember(accessibilityEnabled) {
+        if (accessibilityEnabled) "已启用：容器内应用的无障碍查询会经由宿主代理"
+        else "未启用：点一下去系统设置开启"
+    }
     val requestAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -279,6 +293,34 @@ fun SettingsScreen(
                 leadingContent = { Icon(Icons.Outlined.CloudQueue, contentDescription = null) },
                 headlineContent = { Text("推送通道（华为）") },
                 supportingContent = { Text(pushStatus.note) },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Layers, contentDescription = null) },
+                headlineContent = { Text("悬浮球 / 悬浮窗权限") },
+                supportingContent = { Text(overlayNote) },
+                modifier = Modifier.clickable {
+                    if (!overlayGranted) {
+                        runCatching { context.startActivity(com.tony.opengbox.core.overlay.OverlaySupport.requestIntent(context)) }
+                    } else {
+                        if (dockRunning) {
+                            com.tony.opengbox.core.overlay.FloatingDockService.stop(context)
+                        } else {
+                            com.tony.opengbox.core.overlay.FloatingDockService.start(context)
+                        }
+                        dockRunning = com.tony.opengbox.core.overlay.FloatingDockService.isRunning()
+                    }
+                },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Accessibility, contentDescription = null) },
+                headlineContent = { Text("无障碍代理") },
+                supportingContent = { Text(accessibilityNote) },
+                modifier = Modifier.clickable {
+                    com.tony.opengbox.core.access.AccessibilitySupport.openSettings(context)
+                    accessibilityEnabled = com.tony.opengbox.core.access.AccessibilitySupport.isEnabled(context)
+                },
             )
 
             ListItem(

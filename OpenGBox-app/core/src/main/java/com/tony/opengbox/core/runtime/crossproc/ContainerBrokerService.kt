@@ -39,7 +39,8 @@ class CrossProcessBroker(
 
         data.enforceInterface(CrossProcProtocol.BROKER_DESCRIPTOR)
         val request = CrossProcProtocol.readRequest(data)
-        val processIndex = SlotProcesses.indexFor(slotOf(request.targetPackage) ?: 1)
+        // 用与启动时同一张分配表，保证连的是"这个实例分配到的进程"
+        val processIndex = processIndexFor(request.targetPackage)
         log("broker code=$code ${request.callerPackage} → ${request.targetPackage} (:g$processIndex)")
 
         // 死亡观察登记（携带调用方进程里的回调 binder）
@@ -128,10 +129,7 @@ class CrossProcessBroker(
     private fun agentFor(processIndex: Int): IBinder? {
         agents[processIndex]?.let { if (it.pingBinder()) return it }
 
-        val component = ComponentName(
-            context.packageName,
-            "com.tony.opengbox.core.runtime.crossproc.SlotService$processIndex",
-        )
+        val component = ComponentName(context.packageName, SlotProcesses.serviceClassName(processIndex))
         val result = connector.bindAndWait(component)
         val binder = result.binder
         if (binder == null) {
@@ -143,6 +141,19 @@ class CrossProcessBroker(
         log("broker: 已连接 :g$processIndex（$component）")
         return binder
     }
+
+    /** 目标包对应的进程下标（与 ContainerRuntime 启动时用的分配一致）。 */
+    private fun processIndexFor(packageName: String): Int = runCatching {
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val app = engine.registry.find(packageName)
+        if (app != null) {
+            engine.processSlots
+                .assign(app.instanceKey, SlotProcesses.indexForInstance(app.instanceId))
+                .index
+        } else {
+            SlotProcesses.indexForSlot(slotOf(packageName) ?: 1)
+        }
+    }.getOrDefault(1)
 
     private fun watchAgent(processIndex: Int, binder: IBinder) {
         if (recipients.containsKey(processIndex)) return

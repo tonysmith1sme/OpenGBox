@@ -118,6 +118,14 @@ object GuestAppRuntime {
                 hostExternalDir = storage.external.absolutePath,
             )
             log("IO 规则下发：${if (applied) "成功" else "失败"}")
+
+            // 进程独占：hook 是进程级的，独占时它只属于本应用
+            val exclusive = NativeIo.markProcessOwner(app.packageName)
+            if (!exclusive) {
+                log("进程已被 ${NativeIo.processOwner() ?: "?"} 占用：本应用与它共享 native hook")
+            } else {
+                log("进程独占：${NativeIo.processOwner()}")
+            }
         }
 
         val antiStore = AntiDetectStore(host)

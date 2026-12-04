@@ -58,6 +58,8 @@ bool g_hook_proc_maps = false;
 std::set<std::string> g_pid_files;
 std::string g_pkg;
 std::string g_tmp_dir;
+// 该进程"属于"哪个 guest：进程独占时 hook 集合只服务于它（GBox 的一 App 一进程语义）
+std::string g_process_owner;
 
 // ---- 原始函数 ----
 int (*orig_open)(const char *, int, ...) = nullptr;
@@ -280,6 +282,32 @@ Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddRule(
         if (slash != std::string::npos) g_tmp_dir = h.substr(0, slash);
     }
     return JNI_TRUE;
+}
+
+/**
+ * 声明"本进程属于哪个应用"。
+ * @return true 表示本进程独占（之前为空或就是它）；false 表示已被别的应用占用。
+ */
+JNIEXPORT jboolean JNICALL
+Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetProcessOwner(
+        JNIEnv *env, jobject thiz, jstring pkg) {
+    (void) thiz;
+    if (pkg == nullptr) return JNI_FALSE;
+    std::string p = to_std_string(env, pkg);
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_process_owner.empty()) {
+        g_process_owner = p;
+        return JNI_TRUE;
+    }
+    return g_process_owner == p ? JNI_TRUE : JNI_FALSE;
+}
+
+/** 当前进程的 owner（空串表示未声明）。 */
+JNIEXPORT jstring JNICALL
+Java_com_tony_opengbox_core_runtime_NativeIo_nativeProcessOwner(JNIEnv *env, jobject thiz) {
+    (void) thiz;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return env->NewStringUTF(g_process_owner.c_str());
 }
 
 /** 清掉某个包的全部规则（重装/重开该实例前调用）。 */

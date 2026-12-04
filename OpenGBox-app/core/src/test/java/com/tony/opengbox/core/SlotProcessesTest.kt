@@ -17,17 +17,18 @@ class SlotProcessesTest {
 
     @Test
     fun `槽位按顺序映射到 1 到 8`() {
-        assertEquals(1, SlotProcesses.indexFor(1))
-        assertEquals(8, SlotProcesses.indexFor(8))
-        assertEquals(1, SlotProcesses.indexFor(9))
-        assertEquals(2, SlotProcesses.indexFor(10))
-        assertEquals(8, SlotProcesses.indexFor(16))
+        assertEquals(1, SlotProcesses.indexForSlot(1))
+        assertEquals(8, SlotProcesses.indexForSlot(8))
+        assertEquals(9, SlotProcesses.indexForSlot(9))
+        assertEquals(10, SlotProcesses.indexForSlot(10))
+        assertEquals(16, SlotProcesses.indexForSlot(16))
+        assertEquals(1, SlotProcesses.indexForSlot(17))
     }
 
     @Test
     fun `非法槽位回落到 1`() {
-        assertEquals(1, SlotProcesses.indexFor(0))
-        assertEquals(1, SlotProcesses.indexFor(-3))
+        assertEquals(1, SlotProcesses.indexForSlot(0))
+        assertEquals(1, SlotProcesses.indexForSlot(-3))
     }
 
     @Test
@@ -45,7 +46,7 @@ class SlotProcessesTest {
         )
         // 越界收敛，不会生成不存在的类名
         assertEquals(
-            "com.tony.opengbox.core.runtime.Slot8Activity",
+            "com.tony.opengbox.core.runtime.Slot${SlotProcesses.COUNT}Activity",
             SlotProcesses.activityClassName(99),
         )
     }
@@ -59,8 +60,8 @@ class SlotProcessesTest {
     }
 
     @Test
-    fun `两个不同应用不会落进同一进程（前 8 个槽位）`() {
-        val indices = (1..8).map { SlotProcesses.indexFor(it) }
+    fun `前 16 个槽位各落一个进程`() {
+        val indices = (1..SlotProcesses.COUNT).map { SlotProcesses.indexForSlot(it) }
         assertEquals(indices.size, indices.toSet().size)
     }
 }

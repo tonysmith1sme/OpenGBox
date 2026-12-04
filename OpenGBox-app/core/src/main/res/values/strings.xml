@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opengbox_accessibility_description">OpenGBox 容器无障碍代理（只转发能力查询，不读取界面内容）</string>
+</resources>

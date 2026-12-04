@@ -63,6 +63,9 @@ class ContainerEngine private constructor(context: Context) {
     }
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
 
+    /** 进程独占分配表（尽量让每个 guest 实例独占一个 `:gN`）。 */
+    val processSlots by lazy { com.tony.opengbox.core.runtime.ProcessSlotStore(appContext) }
+
     /** 商店管线（目录 → 下载 → split/OBB 安装）。 */
     val store by lazy { com.tony.opengbox.core.store.StoreManager.of(appContext) }
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
@@ -148,6 +151,15 @@ class ContainerEngine private constructor(context: Context) {
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
             slotOf = { pkg -> runCatching { registry.find(pkg)?.slot }.getOrNull() },
             instanceOf = { pkg -> runCatching { registry.find(pkg)?.instanceId ?: 1 }.getOrDefault(1) },
+            processIndexOf = { pkg ->
+                runCatching {
+                    val app = registry.find(pkg) ?: return@runCatching 1
+                    processSlots.assign(
+                        app.instanceKey,
+                        com.tony.opengbox.core.runtime.SlotProcesses.indexForInstance(app.instanceId),
+                    ).index
+                }.getOrDefault(1)
+            },
             log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
         )
         val result = hook.install()

@@ -65,6 +65,20 @@ object NativeIo {
         return ok
     }
 
+    /**
+     * 声明"本进程属于哪个应用"（进程独占）。
+     * @return true 表示独占；false 表示该进程已被其它应用占用（会共享 hook）
+     */
+    fun markProcessOwner(packageName: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return true
+        return runCatching { nativeSetProcessOwner(packageName) }.getOrDefault(true)
+    }
+
+    fun processOwner(): String? {
+        if (ensureLoaded() != Status.LOADED) return null
+        return runCatching { nativeProcessOwner() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
     /** 清掉某个包的全部规则（卸载/重建实例时用）。 */
     fun clearRules(packageName: String): Boolean {
         if (ensureLoaded() != Status.LOADED) return false
@@ -109,6 +123,10 @@ object NativeIo {
     private external fun nativeAddNativeProp(key: String, value: String): Boolean
 
     private external fun nativeAddBlockPropKey(key: String): Boolean
+
+    private external fun nativeSetProcessOwner(pkg: String): Boolean
+
+    private external fun nativeProcessOwner(): String
 
     private external fun nativeAddRule(pkg: String, guestPath: String, hostPath: String): Boolean
 

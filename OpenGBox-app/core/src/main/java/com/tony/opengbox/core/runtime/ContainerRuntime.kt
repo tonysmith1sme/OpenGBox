@@ -44,8 +44,13 @@ class ContainerRuntime(private val context: Context) {
         val component = app.launchComponent
             ?: return LaunchResult.Failed("该 APK 没有可启动的 Activity")
 
-        // 多开安全：按实例号选进程（同包名不同实例必落不同进程）
-        val page = SlotProcesses.componentForInstance(context.packageName, app.instanceId)
+        // 进程独占分配：尽量每个实例一个独立进程（超出上限才共享）
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val assignment = engine.processSlots.assign(
+            app.instanceKey,
+            SlotProcesses.indexForInstance(app.instanceId),
+        )
+        val page = SlotProcesses.componentForIndex(context.packageName, assignment.index)
         val intent = Intent().apply {
             setComponent(page)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -53,14 +58,20 @@ class ContainerRuntime(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_COMPONENT, ComponentName.unflattenFromString(component)?.flattenToString() ?: component)
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
             putExtra(ProxyActivity.EXTRA_APK, app.apkPath)
-            putExtra(ProxyActivity.EXTRA_SLOT, app.slot)
+            putExtra(ProxyActivity.EXTRA_SLOT, assignment.index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
         }
         return runCatching {
             context.startActivity(intent)
+            val processLabel = SlotProcesses.processName(assignment.index) ?: "main"
             LaunchResult.Proxied(
-                "${component} @ ${SlotProcesses.processName(SlotProcesses.indexForInstance(app.instanceId))}" +
-                    if (app.instanceId > 1) " #${app.instanceId}" else "",
+                buildString {
+                    append(component)
+                    append(" @ ")
+                    append(processLabel)
+                    if (!assignment.exclusive) append("（共享进程）")
+                    if (app.instanceId > 1) append(" #").append(app.instanceId)
+                },
             )
         }.getOrElse { LaunchResult.Failed(it.message ?: "无法启动容器代理") }
     }
