@@ -30,6 +30,7 @@ class SystemServiceTapInstaller(
     )
 
     private val counts = HashMap<String, Int>()
+    private val histogram = CodeHistogram()
 
     /** 已挂载的服务名（进程级）。 */
     private val installed = LinkedHashSet<String>()
@@ -75,6 +76,14 @@ class SystemServiceTapInstaller(
     /** 语义化建议（一行文字，设置页/日志用）。 */
     fun recommendation(): String = SemanticPriority.recommend(snapshot())
 
+    /** transaction code 直方图（语义化落点靠它，见 CodeHistogram 注释）。 */
+    fun codeHistogram(): CodeHistogram = histogram
+
+    /** 某服务的高频 code 摘要（日志/设置页）。 */
+    fun topCodes(service: String, limit: Int = 5): String =
+        histogram.top(service, limit).joinToString(",") { "c${it.code}×${it.count}" }
+            .ifEmpty { "暂无统计" }
+
     private fun installOne(name: String): Boolean {
         if (!HiddenApi.status.usable) return false
         val serviceManager = HiddenApi.forName("android.os.ServiceManager") ?: return false
@@ -94,6 +103,7 @@ class SystemServiceTapInstaller(
             label = name,
             observer = { code ->
                 synchronized(counts) { counts[name] = (counts[name] ?: 0) + 1 }
+                histogram.record(name, code)
                 log("$name ← code=$code")
             },
         )

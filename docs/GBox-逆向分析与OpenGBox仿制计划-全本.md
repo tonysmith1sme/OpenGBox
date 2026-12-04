@@ -44,6 +44,7 @@
 - 第三十五部分 容器引擎结构对齐 GBox（R9）
 - 第三十六部分 容器引擎结构对齐 GBox（R10）
 - 第三十七部分 容器引擎结构对齐 GBox（R11）
+- 第三十八部分 容器引擎结构对齐 GBox（R12）
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -119,6 +120,7 @@
 | [35 容器引擎结构对齐 R9](35-容器引擎结构对齐GBox-R9.md) | 系统服务观察层（package/user/location/telephony），Hook 覆盖 6/6 | 系统/架构 |
 | [36 容器引擎结构对齐 R10](36-容器引擎结构对齐GBox-R10.md) | Hook 覆盖率与观察层状态可视化（设置页） | 系统/应用 |
 | [37 容器引擎结构对齐 R11](37-容器引擎结构对齐GBox-R11.md) | 语义化优先级：观察计数 + 改写风险的排序规则 | 系统/架构 |
+| [38 容器引擎结构对齐 R12](38-容器引擎结构对齐GBox-R12.md) | transaction code 直方图（语义化落点数据） | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -6804,6 +6806,71 @@ R9 给 `package`/`user`/`location`/`telephony` 挂了观察层，但四个都不
 - R11 没有新增运行期行为，但把"下一步改什么"从口味问题变成了**可计算、可复核的排序**；
 - 风险表本身也是 GBox `p000` 阅读的产物：改写面越大、依赖越广，权重越高；
 - 171 个单测全绿，构建通过。
+
+---
+
+
+# 第三十八部分 容器引擎结构对齐 GBox（R12）
+
+> 时间：2026-12-04
+> R12 补上语义化的**最后一块前置数据**：每个系统服务被调用的 transaction code 分布。
+> 有了它，"改写哪个方法"不再靠猜。
+
+---
+
+### 1 为什么需要直方图
+
+R9 的观察层能回答"`package` 被调了 5 万次"，但**语义化必须落到具体 code**：
+`BinderTap` 的 handler 是按 `transaction code` 挂的。
+没有 code 分布就只能猜 —— 猜错的后果是改坏了别的方法（例如把 `getPackageInfo` 的
+回包格式套到 `getInstalledPackages` 上），而且很难发现。
+
+R12 之后，语义化流程变成一条可执行链：
+
+```
+观察一轮 → histogram.top("package", 5) → 拿到真实高频 code
+        → 在反编译的 AIDL（I*.java 的 TRANSACTION_* 常量）里查 method 名
+        → 只改那个方法的入参/回包
+```
+
+---
+
+### 2 实现
+
+| 组件 | 位置 | 职责 |
+|---|---|---|
+| `CodeHistogram`（纯逻辑） | `engine/systemservice/` | `record(service, code)`、`total()`、`codeCount()`、`top(n)`（频次降序、同频按 code 升序）、`snapshot()`、`summary()` |
+| `SystemServiceTapInstaller` | 同上 | 观察回调里同时喂计数与直方图；新增 `codeHistogram()`、`topCodes(service)` |
+
+---
+
+### 3 验收证据
+
+| 项 | 结果 |
+|---|---|
+| `:core:compileDebugKotlin` / `:app:assembleDebug` | ✅ |
+| `:core:testDebugUnitTest` | ✅ **177 个全绿**（新增 6 个：总数/code 数、高频降序、同频稳定、未知服务、快照与摘要、清空归零） |
+
+单测锁定的排序规则：**频次降序、同频按 code 升序** —— 保证同样的观察数据在两次运行里
+给出同样的"第一候选"，否则语义化决策会抖动。
+
+---
+
+### 4 R13 计划
+
+1. 真机观察一轮，用 `topCodes("package")` / `topCodes("location")` 取真实 code；
+2. 对照反编译的 `I*.java` 常量表把 code 映射到方法名，落成 `SemanticHandler` 表；
+3. 第一个语义 handler 建议做 `location`（风险最低），把 `getLastLocation` 类调用改写成
+   容器伪造的位置；
+4. 每加一个 handler，`SystemServiceHooks` 从 `OBSERVE_ONLY` 升 `IMPLEMENTED`（单测会盯）。
+
+---
+
+### 5 小结
+
+- R12 没有改任何运行期语义，只增加了一层**观测精度**（服务 → code → 频次）；
+- 这一层是语义化的必要条件：没有它，改写就是盲改；
+- 177 个单测全绿，构建通过。
 
 ---
 
