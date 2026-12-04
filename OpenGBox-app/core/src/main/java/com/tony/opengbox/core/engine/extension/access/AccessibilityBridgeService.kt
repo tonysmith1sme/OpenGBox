@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 无障碍代理（宿主侧）。
@@ -27,7 +28,7 @@ class AccessibilityBridgeService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = true
-        android.util.Log.i("OpenGBoxTrace", "accessibility bridge connected")
+        Logger.i("accessibility bridge connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

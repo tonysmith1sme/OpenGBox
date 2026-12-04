@@ -9,6 +9,7 @@ import android.os.Parcel
 import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import java.util.Collections
 import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 主进程里的**跨进程 Service 中转站**。
@@ -189,13 +190,13 @@ class CrossProcessBroker(
 class ContainerBrokerService : Service() {
     override fun onBind(intent: Intent?): IBinder {
         val ctx = applicationContext
-        android.util.Log.i("OpenGBoxTrace", "broker service bound (main process)")
+        Logger.i("broker service bound (main process)")
         return CrossProcessBroker(
             context = ctx,
             slotOf = { pkg ->
                 runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx).registry.find(pkg)?.slot }.getOrNull()
             },
-            log = { android.util.Log.i("OpenGBoxTrace", "broker: $it") },
+            log = { Logger.i("broker: $it") },
         )
     }
 }

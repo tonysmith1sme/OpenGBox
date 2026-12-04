@@ -12,6 +12,7 @@ import com.tony.opengbox.core.engine.reflect.HiddenApi
 import com.tony.opengbox.core.engine.client.GuestAppRuntime
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * Instrumentation 代理（对应 GBox `com.vlite.sdk.application.InstrumentationProxy`）。
@@ -68,7 +69,7 @@ class InstrumentationProxy(
                 ?: engine.registry.find(guestPkg)
                 ?: error("guest 不在容器库：$guestPkg")
             val instance = GuestAppRuntime.get(app, hostContext) {
-                android.util.Log.i("OpenGBoxTrace", "instrumentation: $it")
+                Logger.i("instrumentation: $it")
             }
             android.util.Log.i(
                 "OpenGBoxTrace",
@@ -147,7 +148,7 @@ object ActivityThreadHook {
             ?: return Result(false, "创建 InstrumentationProxy 失败")
         val ok = HiddenApi.setInstanceObject(thread, "mInstrumentation", proxy)
         if (ok) installed = true
-        android.util.Log.i("OpenGBoxTrace", "ActivityThreadHook.install: ${if (ok) "ok" else "failed"}")
+        Logger.i("ActivityThreadHook.install: ${if (ok) "ok" else "failed"}")
         return Result(ok, if (ok) "已接管 newActivity" else "写入 mInstrumentation 失败")
     }
 

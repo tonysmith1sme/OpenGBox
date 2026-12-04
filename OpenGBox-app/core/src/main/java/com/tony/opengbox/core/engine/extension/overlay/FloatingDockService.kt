@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 宿主悬浮球（`:pushservice` 之外唯一常驻前台的服务）。
@@ -125,10 +126,10 @@ class FloatingDockService : Service() {
             .onSuccess {
                 dockView = view
                 params = lp
-                android.util.Log.i("OpenGBoxTrace", "floating dock shown")
+                Logger.i("floating dock shown")
             }
             .onFailure {
-                android.util.Log.i("OpenGBoxTrace", "floating dock failed: ${it.javaClass.simpleName} ${it.message}")
+                Logger.i("floating dock failed: ${it.javaClass.simpleName} ${it.message}")
                 stopSelf()
             }
     }

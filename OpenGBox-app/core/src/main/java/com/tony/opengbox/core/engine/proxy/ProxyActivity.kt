@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.systemservice.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 容器代理 Activity（槽位入口页 [Slot1Activity] 等的父类）。
@@ -35,7 +36,7 @@ open class ProxyActivity : Activity() {
         val hook = runCatching { ContainerEngine.get(this).installFrameworkHooks() }.getOrNull()
 
         val processName = SlotProcesses.currentProcessName(packageName)
-        android.util.Log.i("OpenGBoxTrace", "container page in process=$processName (pid=${android.os.Process.myPid()})")
+        Logger.i("container page in process=$processName (pid=${android.os.Process.myPid()})")
 
         val root = FrameLayout(this)
         setContentView(root)

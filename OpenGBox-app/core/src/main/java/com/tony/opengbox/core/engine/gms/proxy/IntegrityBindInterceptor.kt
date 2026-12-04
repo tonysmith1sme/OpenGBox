@@ -18,6 +18,7 @@ import com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel
 import java.util.Collections
 import com.tony.opengbox.core.engine.servicehook.*
 import com.tony.opengbox.core.engine.trace.*
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 拦截 guest 对完整性服务的 `bindService`（T2.5.3 + 照搬 GBox 的处理方式）。
@@ -70,14 +71,14 @@ class IntegrityBindInterceptor(
 
         // 直通 + 不需要空快照 + 没有改写规则 → 完全不接管（最稳的路径）
         if (strategy == IntegrityStrategy.PASSTHROUGH && !emptySnapshot && rules.isEmpty) {
-            android.util.Log.i("OpenGBoxTrace", "bind pass-through（不改写） action=$action pkg=$guestPackage")
+            Logger.i("bind pass-through（不改写） action=$action pkg=$guestPackage")
             return false
         }
 
         // 直通但要改写身份 → 容器自己做中间人
         if (strategy == IntegrityStrategy.PASSTHROUGH && !emptySnapshot) {
             log("bindService $action（直通 + 身份改写）")
-            android.util.Log.i("OpenGBoxTrace", "bind forwarded action=$action pkg=$guestPackage rules=${rules.intRules}${rules.stringRules}")
+            Logger.i("bind forwarded action=$action pkg=$guestPackage rules=${rules.intRules}${rules.stringRules}")
             if (conn == null || intent == null) return false
             return forwarder.bind(intent, flags, conn, guestPackage)
         }
@@ -211,7 +212,7 @@ class IntegrityStubBinder(
         )
         if (bytes != null) {
             val dump = AidlParcel.describe(bytes)
-            android.util.Log.i("OpenGBoxTrace", "stub parcel:\n$dump")
+            Logger.i("stub parcel:\n$dump")
             sink?.write("≡ stub $action code=$code size=${bytes.size}\n$dump")
         }
 

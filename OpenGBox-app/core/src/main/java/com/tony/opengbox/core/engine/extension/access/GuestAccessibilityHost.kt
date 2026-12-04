@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.util.Collections
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
+import com.tony.opengbox.core.engine.logger.Logger
 
 /**
  * 在容器进程里**代跑** guest 的 `AccessibilityService`。
@@ -174,7 +175,7 @@ object AccessibilityRouter {
         synchronized(this) {
             host?.let { return it }
             val created = GuestAccessibilityHost(context.applicationContext) {
-                android.util.Log.i("OpenGBoxTrace", "a11y: $it")
+                Logger.i("a11y: $it")
             }
             store = AccessibilitySettingsStore(context.applicationContext)
             host = created
