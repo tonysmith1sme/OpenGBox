@@ -92,6 +92,24 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 - **microG 版 Play Store 没有商店界面**：入口页只做路由，真正的商店 UI 需要工作资料账号
 - **`getpid`/`getppid` 未伪造**：只做 uid，避免破坏 binder 语义
 
+## TODO
+
+只列**不需要真机**就能推进的项。依赖 arm64 真机的部分（inline hook 实效、银行/支付类应用实测）不在此列。
+
+**功能缺口**
+
+- [ ] 权限伪造：危险权限直接拒绝、短信族透传（分流表已从 GBox 解出）
+- [ ] 系统服务 Hook 补齐：当前 6/11，缺 appops / connectivity / wifi / storage / jobscheduler / shortcut / bluetooth
+- [ ] 多 Stub 形态：画中画、横竖屏、对话框
+- [ ] 设备信息模板库：补齐到 10 个主流机型 Profile
+- [ ] 伴生 helper APK：容器内拉不起系统 UI 时的文件选择 / 账号选择兜底
+- [ ] 崩溃治理：崩溃聚类与 TopN 修复（要先有基准应用集才有数据）
+
+**明确不做**
+
+- **DroidGuard 云机化**：GBox 这块不是伪造本地结果，而是在**它自己的服务器**上跑真实 DroidGuard 流程，靠 JWT + 真机集群拿 verdict —— 属于商业运营资产，不实现
+- **音频回调拦截**：JNI 签名复杂、收益不明
+
 ## 调试
 
 `ProbeActivity` 提供 adb 直达入口，绕开 UI 做验证：
