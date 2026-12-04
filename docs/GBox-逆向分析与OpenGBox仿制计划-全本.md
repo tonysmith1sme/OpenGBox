@@ -4713,6 +4713,48 @@ Intent 用 `Intent.toUri(URI_INTENT_SCHEME)` 序列化，丢了就用组件名�
 
 ---
 
+#### 3.6 回调 binder 代理与死亡通知
+
+跨进程 bind 之后有两个"细活"，本轮补齐：
+
+**（1）回调 binder 代理（双向）**
+
+线协议新增 `CODE_WATCH` / `CODE_UNWATCH` 与描述符 `opengbox.crossproc.IDeathNotifier`。
+调用方在 WATCH 请求里**把自己的回调 binder 写进 parcel**：
+
+```
+:g3 的 DeathNotifierBinder ──(写进 WATCH 请求)──▶ 主进程（内核生成代理）──▶ 保存
+                                                          目标进程死亡时反向 transact onDied
+                                            ◀──────────────┘
+:g3 的 onDied → ServiceConnection.onServiceDisconnected
+```
+
+这条链路本身就是"回调 binder 跨进程代理"的完整验证：binder 从 `:g3` 出发，
+经主进程保存，最后由主进程发起反向调用落回 `:g3`。
+
+**（2）死亡通知（两条路同时上）**
+
+| 路径 | 机制 | 特点 |
+|---|---|---|
+| 本地 | 对拿到的 binder `linkToDeath` | 内核级，最快；不需要中转 |
+| 远端 | 主进程对 Agent `linkToDeath` → 反向 transact notifier | 顺带丢掉中转站的死 Agent 缓存 |
+
+去重：`Binding.notified` 标记，任一路径先到只回调一次。
+
+主进程侧还要处理"缓存里的 Agent 已死"：
+
+```
+onAgentDied(processIndex):
+  agents.remove(index)                 ← 下次 bind 会重新拉起进程（否则拿到死 binder）
+  watchers.takeDead(index)             ← 取出该进程所有观察者
+  → 逐个 notifyDied(notifier, pkg, cls)
+```
+
+`DeathWatchRegistry` 是纯逻辑：同一 `(进程, 目标, 类)` 只保留最后一个观察者
+（避免重复通知），`takeDead` 一次性取走并清空。
+
+---
+
 ### 4 真机验收清单
 
 | # | 动作 | 期望日志 / 现象 |
@@ -4723,6 +4765,9 @@ Intent 用 `Intent.toUri(URI_INTENT_SCHEME)` 序列化，丢了就用组件名�
 | 4 | A 的内页拿到 binder 后调用 | 调用真正落到 `:g5`：`adb shell ps` 里 `:g5` 的 pid 与 A 不同，且方法生效 |
 | 5 | A 解绑 | `broker code=2`；`:g5` 侧 `service 停止：…`（无其它连接时） |
 | 6 | microG 已在 `:g5` 起过，A 再次 bind | 直接复用（不再重复 `bindService(SlotService)`） |
+| 7 | A 连上后杀掉 `:g5` 进程（`adb shell kill <pid>`） | A 收到 `onServiceDisconnected`；日志 `crossproc: onServiceDisconnected …` |
+| 8 | 同上 | 主进程日志 `broker: :gN 已死亡，通知 N 个调用方`；再次 bind 会把进程重新拉起 |
+| 9 | A 解绑 | `broker code=6`（UNWATCH）+ `code=2`（UNBIND）；登记表清空 |
 
 ```powershell
 adb logcat -s OpenGBoxTrace | Select-String "crossproc|broker|agent|slot service"
@@ -4733,14 +4778,14 @@ adb shell ps -A | Select-String "com.tony.opengbox"
 
 ### 5 已知限制
 
-1. **跨进程回调（callback binder）未代理**：如果目标 Service 的 AIDL 里带回调对象，
-   回调会直接在调用方进程执行——对多数 SDK 没问题，但"回调里访问目标进程状态"的场景会错。
+1. **AIDL 方法参数里的 callback binder**：内核会自动代理（这条路本来就通），
+   本轮补的是"经主进程保存、稍后反向调用"的那种（死亡通知即为此形态）。
 2. **`startService` 的 `onStartCommand` 返回值不跨进程**（只回 bool）。
 3. **进程常驻**：`SlotService` 是 `START_STICKY`，被拉起后会常驻到系统回收；
    当前没有"空闲超时回收"策略。
 4. **每次跨进程 bind 有一次进程唤醒成本**（首次 100~500 ms，取决于 APK 大小与 native 解包）。
-5. **Binder 代理的死亡通知未透传**：目标进程被杀时，调用方拿到的是 `DeadObjectException`，
-   不会触发 `onServiceDisconnected`。
+5. **死亡通知只覆盖 Service 所在进程整体死亡**；单个 Service 被 `stopService` 不会触发
+   `onServiceDisconnected`（与真实 Android 一致）。
 6. **仅 Context.bindService 路径**：`Activity.bindService` 仍走 AMS（与第二十部分一致）。
 
 ---
@@ -4766,16 +4811,18 @@ adb shell ps -A | Select-String "com.tony.opengbox"
 |---|---|---|
 | 中转层 | `servicehook`（Binder 包装/解包、MediaSession 代理等） | `ContainerBrokerService` + `ProcessAgent` |
 | 进程唤醒 | 组件桩（1,200 个） | 8 个 `SlotServiceN` |
-| 回调代理 | 有（`servicehook/utils`） | 未做（见 §5.1） |
-| 死亡通知 | 有 | 未透传（见 §5.5） |
+| 回调代理 | 有（`servicehook/utils`） | ✅ 本轮（WATCH/UNWATCH + notifier 反向调用） |
+| 死亡通知 | 有 | ✅ 本轮（本地 linkToDeath + 远端 notifier，去重） |
 
 ---
 
 ### 8 小结
 
 - 现在 `:g3` 能把 `:g5` 里的 Service 起起来并拿到**真正跨进程**的 Binder；
-- 三个参与方（调用方 / 中转 / 目标）都只用公开的 `Parcel`/`IBinder` API，没有隐藏 AIDL 依赖；
-- 剩下的缺口是两个"细活"：回调 binder 的代理、死亡通知的透传 —— 都不影响主链路可用。
+- **回调 binder 可双向代理**（调用方把 notifier 交给主进程保存，死亡时反向调用）；
+- **死亡通知已通**：本地 `linkToDeath` + 远端 notifier 双路，去重后回调
+  `onServiceDisconnected`，并顺带清掉中转站的死 Agent 缓存；
+- 三个参与方（调用方 / 中转 / 目标）都只用公开的 `Parcel`/`IBinder` API，没有隐藏 AIDL 依赖。
 
 ---
 
