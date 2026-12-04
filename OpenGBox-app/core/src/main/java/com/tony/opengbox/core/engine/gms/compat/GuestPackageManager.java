@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
 import android.content.pm.VersionedPackage;
+import com.tony.opengbox.core.engine.gms.spoof.SigningInfoSpoof;
 import com.tony.opengbox.core.engine.gms.spoof.SpoofSignatures;
 
 /**
@@ -60,16 +61,48 @@ public final class GuestPackageManager extends PackageManager {
      * 所以替换 DER 就足以让 `getPackageInfo(GET_SIGNATURES)` 的调用方认为
      * 这是 Google（或 microG）签名的包。
      */
-    private PackageInfo withSpoofedSignatures(PackageInfo info) {
+    /** 每包缓存一个伪造的 SigningInfo，避免每次查询都重新反射构造。 */
+    private final java.util.Map<String, Object> signingInfoCache = new java.util.HashMap<>();
+
+    /** `PackageManager.GET_SIGNING_CERTIFICATES`（API 28+）。用字面值避免低版本找不到字段。 */
+    private static final int FLAG_SIGNING_CERTIFICATES = 0x08000000;
+
+    private PackageInfo withSpoofedSignatures(PackageInfo info, int flags) {
         if (!spoofSignatures || info == null) return info;
         Signature spoofed = SpoofSignatures.INSTANCE.signatureFor(info.packageName);
         if (spoofed == null) return info;
+
         info.signatures = new Signature[]{spoofed};
+
+        // API 28+ 还有 signingInfo（GET_SIGNING_CERTIFICATES）。只换 signatures 的话，
+        // 同一个应用换一种查询方式就能看出签名是假的。
+        //
+        // 注意判断的是 **flags 有没有要 signingInfo**，而不是「原对象里有没有」——
+        // GMS 三件套的 PackageInfo 是我们自己合成的，signingInfo 本来就是 null，
+        // 按后者判断会永远跳过填充。
+        boolean wantsSigningInfo = (flags & FLAG_SIGNING_CERTIFICATES) != 0;
+        if (android.os.Build.VERSION.SDK_INT >= 28 && wantsSigningInfo) {
+            Object fake = signingInfoCache.get(info.packageName);
+            if (fake == null) {
+                fake = SigningInfoSpoof.INSTANCE.create(new Signature[]{spoofed});
+                if (fake != null) {
+                    signingInfoCache.put(info.packageName, fake);
+                } else {
+                    android.util.Log.w("OpenGBoxSpoof",
+                            "signingInfo 构造失败：" + SigningInfoSpoof.INSTANCE.getLastNote());
+                }
+            }
+            if (fake instanceof android.content.pm.SigningInfo) {
+                info.signingInfo = (android.content.pm.SigningInfo) fake;
+            }
+        }
+
         if (!spoofLogged) {
             spoofLogged = true;
             android.util.Log.i("OpenGBoxSpoof",
                     "签名伪装生效：" + info.packageName + " → "
-                            + SpoofSignatures.INSTANCE.spoofedPackages().size() + " 个包在伪装表内");
+                            + SpoofSignatures.INSTANCE.spoofedPackages().size() + " 个包在伪装表内"
+                            + (SigningInfoSpoof.INSTANCE.isUsable() ? "（含 signingInfo）" : "（signingInfo 不可用）"));
         }
         return info;
     }
@@ -358,7 +391,7 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return withSpoofedSignatures(GmsResolver.getPackageInfo(base, state, p0, p1));
+        return withSpoofedSignatures(GmsResolver.getPackageInfo(base, state, p0, p1), p1);
     }
 
     /**
@@ -372,12 +405,12 @@ public final class GuestPackageManager extends PackageManager {
     @Override
     public PackageInfo getPackageArchiveInfo(String archiveFilePath, int flags) {
         PackageInfo info = base.getPackageArchiveInfo(archiveFilePath, flags);
-        return withSpoofedSignatures(info);
+        return withSpoofedSignatures(info, flags);
     }
 
     @Override
     public android.content.pm.PackageInfo getPackageInfo(java.lang.String p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return withSpoofedSignatures(withFakeUid(GmsResolver.getPackageInfo(base, state, p0, p1)));
+        return withSpoofedSignatures(withFakeUid(GmsResolver.getPackageInfo(base, state, p0, p1)), p1);
     }
 
     @Override

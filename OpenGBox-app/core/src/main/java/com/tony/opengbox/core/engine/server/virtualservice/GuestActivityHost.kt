@@ -244,6 +244,25 @@ class GuestActivityHost(private val host: Activity) {
                     "（进程真实 uid=${android.os.Process.myUid()}）"
             }.onFailure { steps += "uid 数据面：查询失败（${it.javaClass.simpleName}）" }
 
+            // 签名伪装诊断：走 GET_SIGNING_CERTIFICATES 这条路，确认 signingInfo 也被换了
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    val pi = activity.packageManager.getPackageInfo(
+                        activity.packageName,
+                        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+                    )
+                    val signers = pi.signingInfo?.apkContentsSigners
+                    val sha1 = signers?.firstOrNull()?.let { sig ->
+                        java.security.MessageDigest.getInstance("SHA-1")
+                            .digest(sig.toByteArray())
+                            .joinToString("") { "%02x".format(it) }
+                    }
+                    steps += "签名伪装：signingInfo=${pi.signingInfo != null} " +
+                        "signers=${signers?.size ?: 0} sha1=${sha1 ?: "null"} " +
+                        "note=${com.tony.opengbox.core.engine.gms.spoof.SigningInfoSpoof.lastNote}"
+                }
+            }.onFailure { steps += "签名伪装：查询失败（${it.javaClass.simpleName}）" }
+
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)
