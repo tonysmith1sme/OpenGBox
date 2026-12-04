@@ -19,6 +19,7 @@ import com.tony.opengbox.core.model.InstalledApp
 import dalvik.system.PathClassLoader
 import java.io.File
 import java.lang.reflect.Method
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * M2 核心：把容器库里的 guest Activity **真的跑起来**。

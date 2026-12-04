@@ -55,6 +55,7 @@ cd OpenGBox-app
 | M4.9 | **guest 无障碍服务代跑**：宿主代跑 guest 的 AccessibilityService，事件按各自配置过滤 | ✅ 代码完成（监听类可用，操作类受系统架构限制） |
 | M5.1 | **结构对齐 GBox R1**：1200 组件桩（12 族 × 100）、64 槽位进程、`stubId` 编码、manifest 声明对齐 | ✅ 构建 + 148 单测通过 |
 | M5.2 | **结构对齐 GBox R2**：包分层归位（`engine/reflect`、`engine/systemservice`、`engine/servicehook`）+ 可重跑搬迁脚本 | ✅ 构建 + 148 单测通过 |
+| M5.3 | **结构对齐 GBox R3**：`engine/client` 分层、`hook/` 清空、ActivityThread 托管入口（`InstrumentationProxy` + `LaunchClassResolver`） | ✅ 构建 + 151 单测通过 |
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |

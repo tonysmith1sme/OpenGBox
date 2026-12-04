@@ -14,6 +14,7 @@ import com.tony.opengbox.core.integrity.TraceSettings
 import com.tony.opengbox.core.integrity.TraceSink
 import com.tony.opengbox.core.model.InstalledApp
 import java.io.File
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 一个 guest 应用的**运行期实例**（每个包名一份，Activity 与 Service 共享）。

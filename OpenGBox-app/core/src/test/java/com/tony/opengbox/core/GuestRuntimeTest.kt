@@ -3,7 +3,7 @@ package com.tony.opengbox.core
 import com.tony.opengbox.core.antidetect.AntiDetectTargets
 import com.tony.opengbox.core.integrity.IntegrityApi
 import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
-import com.tony.opengbox.core.runtime.GuestStorage
+import com.tony.opengbox.core.engine.client.GuestStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import com.tony.opengbox.core.engine.client.*
 
 class GuestRuntimeTest {
 

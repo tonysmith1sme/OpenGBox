@@ -2,13 +2,14 @@ package com.tony.opengbox.core
 
 import com.tony.opengbox.core.preset.BundledPresetIndex
 import com.tony.opengbox.core.preset.PresetCatalog
-import com.tony.opengbox.core.runtime.GuestNativeLibs
+import com.tony.opengbox.core.engine.client.GuestNativeLibs
 import com.tony.opengbox.core.util.Hashes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 内置 microG 相关纯逻辑单测：摘要、清单解析、native ABI 选择。

@@ -58,6 +58,7 @@
 | [26 guest 无障碍服务代跑](26-guest无障碍服务代跑.md) | 宿主代跑 guest 的 AccessibilityService、事件过滤、能力边界 | 系统/应用 |
 | [27 容器引擎结构对齐 R1](27-容器引擎结构对齐GBox-R1.md) | GBox SDK 结构取证、1200 组件桩与 64 槽位进程落地、stubId 编码、后续路线 | 系统/架构 |
 | [28 容器引擎结构对齐 R2](28-容器引擎结构对齐GBox-R2.md) | 包分层归位（`engine/reflect`、`engine/systemservice`、`engine/servicehook`）与可重跑搬迁脚本 | 系统/架构 |
+| [29 容器引擎结构对齐 R3](29-容器引擎结构对齐GBox-R3.md) | `engine/client` 分层、`hook/` 清空、ActivityThread 托管入口（`InstrumentationProxy`） | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |

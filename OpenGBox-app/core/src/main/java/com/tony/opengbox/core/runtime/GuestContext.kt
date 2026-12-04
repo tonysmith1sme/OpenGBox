@@ -16,6 +16,7 @@ import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
 import com.tony.opengbox.core.runtime.crossproc.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 给 guest Activity 用的 Context（M2 + M3 的 Java 层）。

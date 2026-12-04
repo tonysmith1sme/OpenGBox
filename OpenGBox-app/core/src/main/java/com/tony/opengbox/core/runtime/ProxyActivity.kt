@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.systemservice.*
 
 /**
  * 容器代理 Activity（槽位入口页 [Slot1Activity] 等的父类）。
@@ -71,7 +72,7 @@ open class ProxyActivity : Activity() {
         }
     }
 
-    private fun hookLine(hook: com.tony.opengbox.core.hook.AmHook.Result?): String = when {
+    private fun hookLine(hook: com.tony.opengbox.core.engine.systemservice.AmHook.Result?): String = when {
         hook == null -> "\n框架 Hook：安装失败（异常）"
         hook.installed -> "\n框架 Hook：${hook.target} 已接管"
         else -> "\n框架 Hook：不可用（${hook.note}）——多页面跳转将退回单页模式"

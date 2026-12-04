@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.client
 
 import android.content.res.Configuration
 import android.content.res.Resources

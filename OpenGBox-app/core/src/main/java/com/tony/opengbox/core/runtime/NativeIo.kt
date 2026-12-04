@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.runtime
 
 import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * native IO 重定向的桥（M3 native 部分）。

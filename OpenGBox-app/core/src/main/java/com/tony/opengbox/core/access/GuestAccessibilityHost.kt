@@ -12,6 +12,7 @@ import com.tony.opengbox.core.runtime.GuestAppInstance
 import com.tony.opengbox.core.runtime.GuestAppRuntime
 import org.json.JSONObject
 import java.util.Collections
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 在容器进程里**代跑** guest 的 `AccessibilityService`。
@@ -127,7 +128,7 @@ class GuestAccessibilityHost(
         val args = method.parameterTypes.map { type ->
             when {
                 type == Context::class.java -> instance.context
-                type.name.endsWith("ActivityThread") -> com.tony.opengbox.core.runtime.ActivityThreadCompat.current()
+                type.name.endsWith("ActivityThread") -> com.tony.opengbox.core.engine.client.ActivityThreadCompat.current()
                 type == String::class.java -> info.name
                 type == IBinder::class.java -> null
                 type == android.app.Application::class.java -> instance.application

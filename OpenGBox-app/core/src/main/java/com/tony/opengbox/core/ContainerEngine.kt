@@ -13,6 +13,7 @@ import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.core.storage.ContainerPaths
 import com.tony.opengbox.core.engine.servicehook.*
+import com.tony.opengbox.core.engine.systemservice.*
 /**
  * 容器引擎门面：UI 层只跟它打交道。
  *
@@ -127,7 +128,7 @@ class ContainerEngine private constructor(context: Context) {
     // ---------------------------------------------------------------- 框架 Hook
 
     @Volatile
-    private var amHookResult: com.tony.opengbox.core.hook.AmHook.Result? = null
+    private var amHookResult: com.tony.opengbox.core.engine.systemservice.AmHook.Result? = null
 
     @Volatile
     private var accountInjectResult: com.tony.opengbox.core.account.AccountServiceInjector.Result? = null
@@ -144,9 +145,9 @@ class ContainerEngine private constructor(context: Context) {
      *    让 guest 的 `AccountManager.getAccountsByType("com.google")` 能看到账号。
      */
     @Synchronized
-    fun installFrameworkHooks(): com.tony.opengbox.core.hook.AmHook.Result {
+    fun installFrameworkHooks(): com.tony.opengbox.core.engine.systemservice.AmHook.Result {
         amHookResult?.let { return it }
-        val hook = com.tony.opengbox.core.hook.AmHook(
+        val hook = com.tony.opengbox.core.engine.systemservice.AmHook(
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
             slotOf = { pkg -> runCatching { registry.find(pkg)?.slot }.getOrNull() },
@@ -197,7 +198,7 @@ class ContainerEngine private constructor(context: Context) {
         return result
     }
 
-    fun frameworkHookStatus(): com.tony.opengbox.core.hook.AmHook.Result? = amHookResult
+    fun frameworkHookStatus(): com.tony.opengbox.core.engine.systemservice.AmHook.Result? = amHookResult
 
     fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult
 

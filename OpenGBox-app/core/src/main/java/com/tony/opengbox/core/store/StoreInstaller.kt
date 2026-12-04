@@ -10,6 +10,7 @@ import com.tony.opengbox.core.storage.ContainerPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 把下载好的"包集合"装进容器 —— 关键是 **split APK 与 OBB**。

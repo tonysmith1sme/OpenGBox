@@ -14,6 +14,7 @@ import android.os.Looper
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.model.InstalledApp
 import java.io.File
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 容器内的 **Service 宿主**（GBox 的 Service 代理的最小等价物）。
