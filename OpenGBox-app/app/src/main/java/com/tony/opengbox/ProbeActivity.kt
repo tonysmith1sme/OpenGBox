@@ -42,6 +42,21 @@ class ProbeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 真机验证入口（R29）：adb 直接触发容器导入，绕开文件选择器
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.import <apk 绝对路径>
+        val importPath = intent?.getStringExtra("probe.import")
+        if (!importPath.isNullOrEmpty()) {
+            runGuestImport(importPath)
+            return
+        }
+        // adb 无法启动 exported=false 的 SlotNActivity，这里提供与点图标等价的入口：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.launch <包名>
+        val launchPkg = intent?.getStringExtra("probe.launch")
+        if (!launchPkg.isNullOrEmpty()) {
+            runGuestLaunch(launchPkg)
+            return
+        }
         sink = TraceSink(this, "probe")
 
         val root = LinearLayout(this).apply {
@@ -96,4 +111,34 @@ class ProbeActivity : Activity() {
         connections.clear()
         super.onDestroy()
     }
+
+    /** 把指定 APK 导入容器（供 device_verify / 手工 adb 触发）。 */
+    private fun runGuestImport(path: String) {
+        Thread {
+            val outcome = runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.tony.opengbox.core.ContainerEngine.get(this@ProbeActivity)
+                        .installer.installFile(java.io.File(path))
+                }
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.import: $outcome")
+            runOnUiThread { finish() }
+        }.start()
+    }
+
+
+    /** 按包名启动容器内的应用（等价于首页点图标）。 */
+    private fun runGuestLaunch(pkg: String) {
+        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+        val app = engine.registry.find(pkg)
+        if (app == null) {
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.launch: 容器里没有 $pkg")
+            finish()
+            return
+        }
+        val r = runCatching { engine.runtime.launch(app) }
+        com.tony.opengbox.core.engine.logger.Logger.i("probe.launch: ${app.packageName} → $r")
+        finish()
+    }
+
 }

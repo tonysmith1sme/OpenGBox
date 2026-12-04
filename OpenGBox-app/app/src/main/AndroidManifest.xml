@@ -57,7 +57,7 @@
 
         <!-- 容器代理 Activity：里程碑 M1 用于验证 guest APK 的类加载，M2 接入真正的组件代理 -->
         <activity
-            android:name="com.tony.opengbox.core.runtime.ProxyActivity"
+            android:name="com.tony.opengbox.core.engine.proxy.ProxyActivity"
             android:exported="true"
             android:theme="@style/Theme.OpenGBox" />
     </application>

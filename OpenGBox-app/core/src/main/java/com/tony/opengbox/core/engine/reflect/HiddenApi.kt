@@ -67,8 +67,24 @@ object HiddenApi {
     val status: Status by lazy { install() }
 
     private fun install(): Status {
-        if (unsafe == null || staticFieldBase == null || staticFieldOffset == null) {
-            return Status(false, false, "Unsafe 不可用")
+        val unsafeOk = unsafe != null && staticFieldBase != null && staticFieldOffset != null
+        if (!unsafeOk) {
+            // 真机事实：部分设备拿不到 sun.misc.Unsafe，但普通字段反射仍然可用
+            // （观察层就是这么写进 ServiceManager.sCache 的）。因此这里用探针确认可用性，
+            // 而不是把 Unsafe 当成硬前提。
+            val reflectionOk = runCatching {
+                val probe = Class.forName("android.os.Build").getDeclaredField("MODEL")
+                probe.isAccessible = true
+                probe.get(null) != null
+            }.getOrDefault(false)
+            if (!reflectionOk) {
+                return Status(false, false, "Unsafe 与字段反射都不可用")
+            }
+            return Status(
+                unsafeReady = true,
+                exemptionsApplied = false,
+                note = "Unsafe 不可用，改用普通字段反射（targetSdk 28 下可用）",
+            )
         }
         val exemptions = runCatching { setHiddenApiExemptions() }.getOrDefault(false)
         return Status(

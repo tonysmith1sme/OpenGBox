@@ -6,22 +6,26 @@ import android.database.Cursor
 import android.net.Uri
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.logger.Logger
+import java.io.File
 
 /**
  * 进程启动引导（对应 GBox 由 SDK 内部 Provider 自动初始化的方式）。
  *
- * 为什么用 ContentProvider 而不是 Application：
- * 1. GBox 的 SDK 就是这样自动初始化的（manifest 里声明 Provider，进程一起来就 `onCreate`）；
- * 2. 我们不需要为宿主写 Application 子类，容器层自成一体；
- * 3. `onCreate` 早于任何 Activity，Hook 能在页面打开前就位。
+ * 职责：
+ * 1. 进程一起来就安装**零语义风险**的系统服务观察层（package/user/location/telephony）；
+ * 2. 把 [Logger] 的输出**同时写入文件**（`files/diag/engine.log`）。
  *
- * 现在只做**零语义风险**的部分：系统服务观察层（package/user/location/telephony）。
- * AM/账号/通知等语义 Hook 仍由容器页启动或设置页手动触发。
+ * 第 2 条是真机验证逼出来的：HarmonyOS 的 logcat 主缓冲很小，guest 一启动就被自己的
+ * 日志冲掉，导致容器诊断日志完全抓不到（实测 10787 行里 0 命中）。写文件后
+ * `adb shell run-as com.tony.opengbox cat files/diag/engine.log` 就能拿到完整时间线。
  */
 class ContainerBootProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
+
+        installFileSink(ctx)
+
         runCatching {
             val engine = ContainerEngine.get(ctx)
             val result = engine.installObserveTaps()
@@ -30,6 +34,39 @@ class ContainerBootProvider : ContentProvider() {
             Logger.w("boot provider 初始化失败：${it.javaClass.simpleName}: ${it.message}")
         }
         return true
+    }
+
+    /** 日志落盘：logcat 会被冲掉，文件不会。 */
+    private fun installFileSink(ctx: android.content.Context) {
+        runCatching {
+            val dir = File(ctx.filesDir, "diag").apply { mkdirs() }
+            val file = File(dir, "engine.log")
+            // 单文件超过 512KB 就轮转一次，避免无限增长
+            if (file.exists() && file.length() > 512 * 1024) {
+                file.renameTo(File(dir, "engine.log.1"))
+            }
+            Logger.sink = { level, message, throwable ->
+                val line = buildString {
+                    append(System.currentTimeMillis())
+                    append(' ')
+                    append(level.name.first())
+                    append(' ')
+                    append(message)
+                    if (throwable != null) {
+                        append(" | ")
+                        append(throwable.javaClass.simpleName)
+                        append(": ")
+                        append(throwable.message)
+                    }
+                    append('\n')
+                }
+                synchronized(LOCK) {
+                    file.appendText(line)
+                }
+            }
+        }.onFailure {
+            android.util.Log.w("OpenGBoxTrace", "日志落盘不可用：${it.message}")
+        }
     }
 
     override fun query(
@@ -52,4 +89,8 @@ class ContainerBootProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
     ): Int = 0
+
+    private companion object {
+        val LOCK = Any()
+    }
 }

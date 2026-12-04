@@ -26,6 +26,45 @@ class ContainerEngine private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     val paths = ContainerPaths(appContext)
+    /**
+     * 日志落盘（幂等）。放在引擎初始化里而不是只在 boot provider：
+     * 槽位进程（:gN）不跑 ContentProvider，只有走 get() 才能保证它们的日志也能落盘。
+     */
+    init {
+        installFileLogging()
+    }
+
+    @Volatile
+    private var fileLoggingReady = false
+
+    fun installFileLogging() {
+        if (fileLoggingReady) return
+        synchronized(this) {
+            if (fileLoggingReady) return
+            runCatching {
+                val dir = java.io.File(appContext.filesDir, "diag").apply { mkdirs() }
+                val file = java.io.File(dir, "engine.log")
+                if (file.exists() && file.length() > 512 * 1024) {
+                    file.renameTo(java.io.File(dir, "engine.log.1"))
+                }
+                val pid = android.os.Process.myPid()
+                com.tony.opengbox.core.engine.logger.Logger.sink = { level, message, throwable ->
+                    val line = buildString {
+                        append(System.currentTimeMillis()).append(' ')
+                        append('p').append(pid).append(' ')
+                        append(level.name.first()).append(' ')
+                        append(message)
+                        if (throwable != null) {
+                            append(" | ").append(throwable.javaClass.simpleName).append(": ").append(throwable.message)
+                        }
+                        append('\n')
+                    }
+                    runCatching { synchronized(this) { file.appendText(line) } }
+                }
+                fileLoggingReady = true
+            }
+        }
+    }
     val settings = AppSettings(appContext)
     val registry = AppRegistry(paths.registryFile(settings.currentUserId))
     val inspector = ApkInspector(appContext)

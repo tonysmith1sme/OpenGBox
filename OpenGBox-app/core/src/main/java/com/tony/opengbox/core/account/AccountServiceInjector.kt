@@ -42,7 +42,8 @@ class AccountServiceInjector(
     )
 
     fun install(): Result {
-        if (!HiddenApi.status.usable) return Result(false, "Unsafe 不可用")
+        val mode = HiddenApi.status
+        if (!mode.usable) return Result(false, "字段访问不可用：${mode.note}")
 
         val stub = HiddenApi.forName("android.accounts.IAccountManager\$Stub")
             ?: return Result(false, "找不到 IAccountManager\$Stub")

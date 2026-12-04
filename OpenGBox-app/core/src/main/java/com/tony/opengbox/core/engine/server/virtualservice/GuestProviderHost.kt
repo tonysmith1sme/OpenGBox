@@ -44,18 +44,21 @@ class GuestProviderHost(
         val created = ArrayList<String>(providers.size)
         val failed = ArrayList<Pair<String, String>>(0)
 
-        // 服务端代理路由（GBox server/proxy 的一层）：不属于容器的权威名直接跳过，
-        // 避免把系统的 Provider 请求揽进容器（会表现为权限不足或找不到 Provider）
-        val containerPackages = setOf(app.packageName, app.instanceKey)
+        // 只跳过"明确属于**另一个**容器应用"的 authority。
+        // 真机教训：authority 与包名未必同前缀（microG 的 SettingsProvider 是
+        // org.microg.gms.settings，而宿主包是 com.google.android.gms），
+        // 早先按前缀推断会把 guest 自己的 provider 判成 SYSTEM 全部跳过。
+        val otherGuestPackages = runCatching {
+            com.tony.opengbox.core.ContainerEngine.get(context)
+                .registry.list().map { it.packageName }.toSet() - app.packageName
+        }.getOrDefault(emptySet())
         providers.forEach { info ->
             val className = info.name ?: return@forEach
-            val decision = com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.decide(
-                authority = info.authority,
-                containerPackages = containerPackages,
-                guestPackage = app.packageName,
-            )
-            if (decision.route != com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.Route.PROVIDER) {
-                failed += className to "路由=${decision.route}（${decision.detail}）"
+            val owner = info.authority?.let {
+                com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.ownerPackage(it)
+            }
+            if (owner != null && owner != app.packageName && owner in otherGuestPackages) {
+                failed += className to "authority 属于其它容器应用（$owner）"
                 return@forEach
             }
             runCatching {

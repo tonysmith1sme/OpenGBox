@@ -31,7 +31,13 @@ class ContainerRuntime(private val context: Context) {
         val pm = context.packageManager
 
         // 1) 宿主已安装 → 直接启动（这条路径今天就能用）
-        val hostIntent = runCatching { pm.getLaunchIntentForPackage(app.packageName) }.getOrNull()
+        // 容器优先级：只要容器库里有这个应用，就必须在容器里跑（GBox 语义）。
+        // 真机踩坑：测试包恰好也被装到了宿主，宿主优先分支把容器整条链路绕掉了。
+        val registeredInContainer = runCatching {
+            com.tony.opengbox.core.ContainerEngine.get(context).registry.find(app.packageName) != null
+        }.getOrDefault(false)
+        val hostIntent = if (registeredInContainer) null
+        else runCatching { pm.getLaunchIntentForPackage(app.packageName) }.getOrNull()
         if (hostIntent != null) {
             hostIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return runCatching {

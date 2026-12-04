@@ -104,7 +104,8 @@ class NotificationBridge(
     )
 
     fun install(): Result {
-        if (!HiddenApi.status.usable) return Result(false, "Unsafe 不可用")
+        val accessMode = HiddenApi.status
+        if (!accessMode.usable) return Result(false, "字段访问不可用：${accessMode.note}")
 
         val stub = HiddenApi.forName("android.app.INotificationManager\$Stub")
             ?: return Result(false, "找不到 INotificationManager\$Stub")

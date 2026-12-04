@@ -38,7 +38,7 @@ class GuestIntentRouterTest {
         val r = route(
             IntentSpec(
                 componentPackage = host,
-                componentClass = "$host.core.runtime.ProxyActivity",
+                componentClass = "$host.core.engine.proxy.ProxyActivity",
                 action = null,
                 callingPackage = host,
             ),
