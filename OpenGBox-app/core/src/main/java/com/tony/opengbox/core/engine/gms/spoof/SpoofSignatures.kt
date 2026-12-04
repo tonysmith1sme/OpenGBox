@@ -69,7 +69,7 @@ object SpoofSignatures {
      * 只列「官方签名是确定公开信息」的包；不在表里的包一律返回 null，
      * 交给真实签名（容器里就是它们自己的签名）。
      */
-    private val TABLE: Map<String, ByteArray> = mapOf(
+    private val STATIC_TABLE: Map<String, ByteArray> = mapOf(
         // GMS 三件套：应用校验「有没有装官方 Google 服务」时看的就是它们
         "com.google.android.gms" to GOOGLE_ANDROID_CERT,
         "com.android.vending" to GOOGLE_ANDROID_CERT,
@@ -78,10 +78,35 @@ object SpoofSignatures {
         "com.android.chrome" to GOOGLE_ANDROID_CERT,
     )
 
+    /**
+     * 运行时注册的证书（来自 guest APK 自己的 manifest 声明）。
+     *
+     * 优先级高于静态白名单：应用自己声明了要伪装成哪张证书，就以它为准——
+     * 这正是 GBox 的通用协议，不必把包名写死。
+     */
+    private val dynamicTable = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /** 注册一个「APK 自带证书」。@return true 表示登记成功（DER 非空） */
+    fun register(packageName: String?, der: ByteArray?): Boolean {
+        if (packageName.isNullOrEmpty() || der == null || der.isEmpty()) return false
+        dynamicTable[packageName] = der
+        return true
+    }
+
+    fun unregister(packageName: String?) {
+        if (!packageName.isNullOrEmpty()) dynamicTable.remove(packageName)
+    }
+
+    /** 清空动态条目（切换实例/卸载时用），静态白名单不受影响。 */
+    fun clearDynamic() = dynamicTable.clear()
+
+    fun dynamicPackages(): List<String> = dynamicTable.keys.sorted()
+
     /** 返回该包应当伪装的证书 DER；不需要伪装时为 null。 */
     fun certFor(packageName: String?): ByteArray? {
         if (packageName.isNullOrEmpty()) return null
-        return TABLE[packageName]
+        // 动态优先：APK 自带的声明比内置白名单更具体
+        return dynamicTable[packageName] ?: STATIC_TABLE[packageName]
     }
 
     /** 返回该包应当伪装的 [Signature]；不需要伪装时为 null。 */
@@ -100,8 +125,9 @@ object SpoofSignatures {
         return ca != null && cb != null && ca.contentEquals(cb)
     }
 
-    /** 便于自检/日志：当前伪装表里有哪些包。 */
-    fun spoofedPackages(): List<String> = TABLE.keys.toList()
+    /** 便于自检/日志：当前伪装表里有哪些包（含动态注册的）。 */
+    fun spoofedPackages(): List<String> =
+        (STATIC_TABLE.keys + dynamicTable.keys).distinct().sorted()
 
     private fun hexToBytes(hex: String): ByteArray {
         val clean = hex.filter { !it.isWhitespace() }

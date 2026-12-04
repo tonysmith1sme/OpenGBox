@@ -173,6 +173,24 @@ object GuestAppRuntime {
         ) { log(it) }
 
         // 5) Context（含 PackageManager 应答层）
+        // 通用签名伪装协议：APK 若声明了 FAKE_PACKAGE_SIGNATURE 并在 meta-data 里带了
+        // 证书，就把它登记为这个包的对外签名（优先于内置白名单）。
+        runCatching {
+            val declaration = com.tony.opengbox.core.installer.ManifestLauncher
+                .resolve(apk).declaration
+            val certificate = declaration?.certificate
+            if (certificate != null) {
+                com.tony.opengbox.core.engine.gms.spoof.SpoofSignatures
+                    .register(app.packageName, certificate)
+                log(
+                    "签名伪装：APK 自带证书 ${certificate.size} 字节" +
+                        "（meta-data=${declaration.metaKey}）",
+                )
+            } else if (declaration?.requestsFakeSignature == true) {
+                log("签名伪装：APK 声明了 FAKE_PACKAGE_SIGNATURE，但 meta-data 里没有可用证书")
+            }
+        }.onFailure { log("签名伪装：解析 APK 声明失败（${it.javaClass.simpleName}）") }
+
         val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState(), fakeUid)
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
