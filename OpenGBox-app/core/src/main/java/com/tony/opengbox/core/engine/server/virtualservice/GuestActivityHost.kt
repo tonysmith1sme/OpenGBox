@@ -75,6 +75,43 @@ class GuestActivityHost(private val host: Activity) {
 
     /** 待回传数量（诊断用）。 */
     fun pendingResultCount(): Int = resultRouter.size()
+    /**
+     * 把结果交给 guest Activity 的 `onActivityResult`（R25）。
+     *
+     * 用反射调用：guest 的 `onActivityResult` 是 protected，且不同 androidx 版本签名一致，
+     * 这里不依赖任何编译期类型，直接按名字+参数类型找方法。
+     */
+    fun dispatchResult(guestRequestCode: Int, resultCode: Int, data: android.content.Intent?): Boolean {
+        val activity = guest ?: return false
+        val method = runCatching {
+            android.app.Activity::class.java.getDeclaredMethod(
+                "onActivityResult",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                android.content.Intent::class.java,
+            )
+        }.getOrNull() ?: return false
+        method.isAccessible = true
+        method.invoke(activity, guestRequestCode, resultCode, data)
+        logLine("onActivityResult($guestRequestCode, $resultCode)")
+        return true
+    }
+
+    /** 把新 Intent 交给 guest 的 `onNewIntent`（launchMode 复用路径）。 */
+    fun dispatchNewIntent(intent: android.content.Intent): Boolean {
+        val activity = guest ?: return false
+        val method = runCatching {
+            android.app.Activity::class.java.getDeclaredMethod(
+                "onNewIntent",
+                android.content.Intent::class.java,
+            )
+        }.getOrNull() ?: return false
+        method.isAccessible = true
+        method.invoke(activity, intent)
+        logLine("onNewIntent(${intent.component?.className})")
+        return true
+    }
+
 
     /**
      * 本次启动该新建还是复用（guest 的 launchMode 由容器解释）。

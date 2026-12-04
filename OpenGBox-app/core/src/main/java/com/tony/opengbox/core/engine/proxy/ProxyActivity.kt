@@ -14,6 +14,8 @@ import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.systemservice.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
 import com.tony.opengbox.core.engine.logger.Logger
+import android.content.Intent
+import com.tony.opengbox.core.engine.server.virtualservice.ActivityResultRouter
 
 /**
  * 容器代理 Activity（槽位入口页 [Slot1Activity] 等的父类）。
@@ -27,6 +29,47 @@ import com.tony.opengbox.core.engine.logger.Logger
 open class ProxyActivity : Activity() {
 
     private var guestHost: GuestActivityHost? = null
+    /** guest 实例键（结果回传/多开路由用）。 */
+    private var guestInstanceKey: String = ""
+
+    /**
+     * 系统回调 → guest 的结果回传（R25）。
+     *
+     * `requestCode` 是 R24 编码过的全局号；解出后交给发起它的 guest 实例。
+     * 若发起页面已销毁（dropPendingResults 已清），这里取不到，直接丢弃 —— 不能投给新页面。
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val host = guestHost ?: return
+        val pending = host.takePendingResult(requestCode) ?: run {
+            Logger.d("onActivityResult: 无待回传（$requestCode），丢弃")
+            return
+        }
+        Logger.i(
+            "onActivityResult：${pending.instanceKey} code=${pending.guestRequestCode} " +
+                "result=$resultCode，data=${if (ActivityResultRouter.shouldForwardData(resultCode)) "有" else "无"}",
+        )
+        runCatching {
+            host.dispatchResult(pending.guestRequestCode, resultCode, data)
+        }.onFailure { Logger.w("结果回传失败：${it.javaClass.simpleName}: ${it.message}") }
+    }
+
+    /** 系统回调 → guest 的 onNewIntent（launchMode 复用时走这里）。 */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val host = guestHost ?: return
+        Logger.i("onNewIntent：${intent.component?.className}")
+        runCatching { host.dispatchNewIntent(intent) }
+            .onFailure { Logger.w("onNewIntent 分发失败：${it.message}") }
+    }
+
+    /** 启动目标页并登记回传（供 guest 的 startActivityForResult 使用）。 */
+    fun startGuestForResult(intent: Intent, guestRequestCode: Int): Boolean = runCatching {
+        val code = guestHost?.registerForResult(guestInstanceKey, guestRequestCode) ?: return false
+        startActivityForResult(intent, code)
+        true
+    }.getOrDefault(false)
     private var container: FrameLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
