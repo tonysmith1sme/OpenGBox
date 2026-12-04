@@ -74,10 +74,20 @@ class GuestRenderView(context: Context) : View(context) {
                 }
             }
             runCatching { walk(guest, 0) }
+            val names = ArrayList<String>()
+            runCatching {
+                fun collect(v: android.view.View, depth: Int) {
+                    if (names.size < 12) names.add(v.javaClass.simpleName + "@" + depth)
+                    if (v is android.view.ViewGroup) {
+                        for (i in 0 until v.childCount) collect(v.getChildAt(i), depth + 1)
+                    }
+                }
+                collect(guest, 0)
+            }
             com.tony.opengbox.core.engine.logger.Logger.i(
                 "TREE frame=" + frames + " nodes=" + nodes + " depth=" + maxDepth +
                     " compose=" + (composeView?.let { it.javaClass.simpleName + " " + it.width + "x" + it.height } ?: "none") +
-                    " root=" + guest.width + "x" + guest.height,
+                    " root=" + guest.width + "x" + guest.height + " view=" + names.joinToString(","),
             )
         }
         guest.draw(canvas)
