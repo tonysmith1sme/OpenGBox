@@ -24,7 +24,7 @@ else()
     set(OBX_HAS_PLT_HOOK 1)
 endif()
 
-set(OBX_SRC io_redirect.cpp prop_redirect.cpp plt_hook.cpp)
+set(OBX_SRC io_redirect.cpp prop_redirect.cpp plt_hook.cpp net_guard.cpp)
 
 if(OBX_HAS_HOOK)
     set(SH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bhook/shadowhook/src/main/cpp)

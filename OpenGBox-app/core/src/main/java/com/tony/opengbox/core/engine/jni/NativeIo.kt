@@ -150,6 +150,41 @@ object NativeIo {
 
     private external fun nativeReadProp(key: String): String
 
+    /**
+     * 下发一条网络黑名单（CIDR），命中时 `connect` 直接返回 ECONNREFUSED。
+     *
+     * 对应 GBox 的 `Native.addBlockedInetAddress`。风控常靠"能否连上内网/回环"
+     * 判断运行环境，阻断后这些探测会表现为连接失败。
+     */
+    fun blockCidr(cidr: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeBlockCidr(cidr) }.getOrDefault(false)
+    }
+
+    fun clearBlockedCidrs() {
+        if (ensureLoaded() != Status.LOADED) return
+        runCatching { nativeClearBlockedCidrs() }
+    }
+
+    fun blockedCidrCount(): Int {
+        if (ensureLoaded() != Status.LOADED) return 0
+        return runCatching { nativeBlockedCidrCount() }.getOrDefault(0)
+    }
+
+    /** 自检：尝试连一个地址，返回 errno（0=成功，111=ECONNREFUSED 表示被拦）。 */
+    fun testConnect(host: String, port: Int): Int {
+        if (ensureLoaded() != Status.LOADED) return -1
+        return runCatching { nativeTestConnect(host, port) }.getOrDefault(-1)
+    }
+
+    private external fun nativeBlockCidr(cidr: String): Boolean
+
+    private external fun nativeClearBlockedCidrs()
+
+    private external fun nativeBlockedCidrCount(): Int
+
+    private external fun nativeTestConnect(host: String, port: Int): Int
+
     private external fun nativeSetHookProcMaps(enabled: Boolean): Boolean
 
     private external fun nativeMapPidSelfFile(name: String, enabled: Boolean): Boolean

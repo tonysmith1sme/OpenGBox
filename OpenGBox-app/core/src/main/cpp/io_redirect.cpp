@@ -43,6 +43,8 @@
 #define OBX_HOOK_INSTALLED 0
 #endif
 
+extern "C" void obx_net_init(void);
+
 #if OBX_HAS_PLT_HOOK
 extern "C" int obx_plt_hook(const char *symbol, void *replacement, void **original_out);
 extern "C" int obx_plt_rescan(const char *symbol, void *replacement, void **original_out);
@@ -406,6 +408,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 #endif
 
     obx_prop_init();
+    obx_net_init();
 
 #if OBX_HAS_HOOK
     LOGI("opengbox-io loaded（inline hook 后端：open/stat/写路径 + getuid）");
