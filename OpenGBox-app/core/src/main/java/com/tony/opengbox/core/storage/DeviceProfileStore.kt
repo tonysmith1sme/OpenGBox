@@ -1,7 +1,7 @@
 package com.tony.opengbox.core.storage
 
 import android.os.Build
-import com.tony.opengbox.core.model.DeviceProfile
+import com.tony.opengbox.core.engine.model.DeviceProfile
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale

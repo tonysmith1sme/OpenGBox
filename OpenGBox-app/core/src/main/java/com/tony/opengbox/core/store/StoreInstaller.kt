@@ -4,7 +4,7 @@ import android.content.Context
 import com.tony.opengbox.core.installer.ApkInspector
 import com.tony.opengbox.core.installer.InstallOutcome
 import com.tony.opengbox.core.installer.InspectResult
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.ContainerPaths
 import kotlinx.coroutines.Dispatchers

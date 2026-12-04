@@ -7,7 +7,7 @@ import android.graphics.BitmapFactory
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import java.io.File
 import com.tony.opengbox.core.engine.proxy.*
 

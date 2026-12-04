@@ -4,9 +4,10 @@ import android.content.ContentProvider
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import java.io.File
-import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.client.*
 
 /**

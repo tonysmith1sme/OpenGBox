@@ -1,9 +1,9 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.integrity.IntegrityApi
-import com.tony.opengbox.core.integrity.IntegrityFinding
-import com.tony.opengbox.core.integrity.IntegrityReport
-import com.tony.opengbox.core.integrity.IntegrityStrategy
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityApi
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityFinding
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityReport
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

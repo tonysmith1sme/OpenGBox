@@ -58,6 +58,7 @@ cd OpenGBox-app
 | M5.3 | **结构对齐 GBox R3**：`engine/client` 分层、`hook/` 清空、ActivityThread 托管入口（`InstrumentationProxy` + `LaunchClassResolver`） | ✅ 构建 + 151 单测通过 |
 | M5.4 | **结构对齐 GBox R4**：`engine/server/virtualservice`、`engine/context`、`engine/servicehook` 三块归位 | ✅ 构建 + 151 单测通过 |
 | M5.5 | **结构对齐 GBox R5**：`runtime/` 清零、`engine` 九层成型（含 `jni`）、槽位类与 manifest 类名同步 | ✅ 构建 + 151 单测通过 |
+| M5.6 | **结构对齐 GBox R6**：顶层 9 包并入 `engine/*`（gms/proxy、gms/compat、extension、utils、model），引擎全部位于 `engine/`；产出 GBox↔我们的最终包对照表 | ✅ 构建 + 151 单测通过 |
 | M2.5 | 完整性校验兼容：扫描 + 策略 + `bindService` 拦截 + 回包形状注入 + 出站身份自洽化 + 远程代签 | ✅ 代码完成，待真机验证 |
 | M3 | guest 私有存储隔离、Locale 注入、设备模板持久化；**native IO 重定向 / 属性伪装 / `/proc/self` 过滤已编译进 `libopengbox-io.so`（arm64 + armv7）** | ✅ 真机加载成功 |
 | M3.5 | 反检测（照搬 GBox）：按包点名的开关、`/proc/self` 伪装、属性伪装的配置与下发链路 | ✅ 真机下发成功 |

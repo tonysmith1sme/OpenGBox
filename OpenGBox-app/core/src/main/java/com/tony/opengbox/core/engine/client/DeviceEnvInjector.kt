@@ -2,7 +2,7 @@ package com.tony.opengbox.core.engine.client
 
 import android.content.res.Configuration
 import android.content.res.Resources
-import com.tony.opengbox.core.model.DeviceProfile
+import com.tony.opengbox.core.engine.model.DeviceProfile
 import java.util.Locale
 
 /**

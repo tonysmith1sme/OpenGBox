@@ -1,6 +1,6 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.storage.AppRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -64,7 +64,7 @@ object SlotProcesses {
         return ((safe - 1) % COUNT) + 1
     }
 
-    fun indexOf(app: com.tony.opengbox.core.model.InstalledApp?): Int = indexForInstance(app?.instanceId ?: 1)
+    fun indexOf(app: com.tony.opengbox.core.engine.model.InstalledApp?): Int = indexForInstance(app?.instanceId ?: 1)
 
     /** 当前进程名（`/proc/self/cmdline` → `包名` 或 `包名:g3`）。 */
     fun currentProcessName(fallbackPackage: String): String = runCatching {

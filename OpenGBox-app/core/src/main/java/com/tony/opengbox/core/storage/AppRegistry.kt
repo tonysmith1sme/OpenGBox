@@ -1,6 +1,6 @@
 package com.tony.opengbox.core.storage
 
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

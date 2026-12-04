@@ -1,6 +1,6 @@
 package com.tony.opengbox.core.store
 
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 
 /**
  * 更新检查（纯逻辑）。

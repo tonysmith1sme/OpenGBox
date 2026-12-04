@@ -33,7 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tony.opengbox.core.access.AccessibilitySupport
+import com.tony.opengbox.core.engine.extension.access.AccessibilitySupport
 import com.tony.opengbox.ui.home.MessageEffect
 
 /**

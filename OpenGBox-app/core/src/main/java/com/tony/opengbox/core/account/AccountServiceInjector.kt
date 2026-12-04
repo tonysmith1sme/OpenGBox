@@ -5,7 +5,7 @@ import android.os.IBinder
 import android.os.Parcel
 import com.tony.opengbox.core.engine.servicehook.BinderTap
 import com.tony.opengbox.core.engine.reflect.HiddenApi
-import com.tony.opengbox.core.integrity.parcel.AidlParcel
+import com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel
 import com.tony.opengbox.core.engine.reflect.*
 import com.tony.opengbox.core.engine.servicehook.*
 /**

@@ -2,12 +2,12 @@ package com.tony.opengbox.core
 
 import android.content.Context
 import androidx.annotation.MainThread
-import com.tony.opengbox.core.gms.GmsEnvironment
-import com.tony.opengbox.core.integrity.IntegrityManager
+import com.tony.opengbox.core.engine.gms.GmsEnvironment
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityManager
 import com.tony.opengbox.core.installer.ApkInspector
 import com.tony.opengbox.core.installer.AppInstaller
-import com.tony.opengbox.core.model.GmsStatus
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.GmsStatus
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.engine.proxy.ContainerRuntime
 import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.AppSettings
@@ -78,27 +78,27 @@ class ContainerEngine private constructor(context: Context) {
         )
     }
     private val gmsProfileStore by lazy {
-        com.tony.opengbox.core.gmscompat.GmsProfileStore(
+        com.tony.opengbox.core.engine.gms.compat.GmsProfileStore(
             java.io.File(paths.userDir(settings.currentUserId), "gms-profile.json")
         )
     }
 
     /** GMS 应答策略（版本号 / FLAG_SYSTEM / 模块）。 */
-    fun gmsProfile(): com.tony.opengbox.core.model.GmsProfile = gmsProfileStore.load()
+    fun gmsProfile(): com.tony.opengbox.core.engine.model.GmsProfile = gmsProfileStore.load()
 
-    fun saveGmsProfile(profile: com.tony.opengbox.core.model.GmsProfile) = gmsProfileStore.save(profile)
+    fun saveGmsProfile(profile: com.tony.opengbox.core.engine.model.GmsProfile) = gmsProfileStore.save(profile)
 
     /** 供 guest 的 PackageManager 应答层使用的快照。 */
-    fun gmsPackageState(): com.tony.opengbox.core.gmscompat.GmsPackageState =
-        com.tony.opengbox.core.gmscompat.GmsPackageState(
+    fun gmsPackageState(): com.tony.opengbox.core.engine.gms.compat.GmsPackageState =
+        com.tony.opengbox.core.engine.gms.compat.GmsPackageState(
             containerApps = registry.list(),
             profile = gmsProfile(),
         )
 
     /** 当前容器的设备信息模板（默认 = 本机真实值）。 */
-    fun deviceProfile(): com.tony.opengbox.core.model.DeviceProfile = profileStore.load()
+    fun deviceProfile(): com.tony.opengbox.core.engine.model.DeviceProfile = profileStore.load()
 
-    fun saveDeviceProfile(profile: com.tony.opengbox.core.model.DeviceProfile) = profileStore.save(profile)
+    fun saveDeviceProfile(profile: com.tony.opengbox.core.engine.model.DeviceProfile) = profileStore.save(profile)
 
     fun apps(): List<InstalledApp> =
         registry.list().sortedBy { it.label.lowercase() }
@@ -211,8 +211,8 @@ class ContainerEngine private constructor(context: Context) {
      *
      * 这里只做"能不能接"的判定，不假装能推：缺 HMS Core 或 AGC 配置都会如实说明。
      */
-    fun pushStatus(): com.tony.opengbox.core.push.HmsAvailability.Status =
-        com.tony.opengbox.core.push.HmsAvailability.check(
+    fun pushStatus(): com.tony.opengbox.core.engine.extension.push.HmsAvailability.Status =
+        com.tony.opengbox.core.engine.extension.push.HmsAvailability.check(
             packageInstalled = { pkg ->
                 runCatching {
                     appContext.packageManager.getPackageInfo(pkg, 0)
@@ -221,7 +221,7 @@ class ContainerEngine private constructor(context: Context) {
             },
             assetExists = {
                 runCatching {
-                    appContext.assets.open(com.tony.opengbox.core.push.HmsAvailability.AGC_ASSET).close()
+                    appContext.assets.open(com.tony.opengbox.core.engine.extension.push.HmsAvailability.AGC_ASSET).close()
                     true
                 }.getOrDefault(false)
             },

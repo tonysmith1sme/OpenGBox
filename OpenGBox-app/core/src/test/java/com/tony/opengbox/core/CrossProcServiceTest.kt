@@ -69,13 +69,13 @@ class CrossProcServiceTest {
         )
         val out = ByteArrayOutputStream()
         // 直接验证四个字段的写出顺序（Parcel 的 writeString 是 String16）
-        out.write(com.tony.opengbox.core.integrity.parcel.AidlParcel.encodeString16(request.callerPackage))
-        out.write(com.tony.opengbox.core.integrity.parcel.AidlParcel.encodeString16(request.targetPackage))
-        out.write(com.tony.opengbox.core.integrity.parcel.AidlParcel.encodeString16(request.className!!))
-        out.write(com.tony.opengbox.core.integrity.parcel.AidlParcel.encodeString16(request.intentUri!!))
+        out.write(com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel.encodeString16(request.callerPackage))
+        out.write(com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel.encodeString16(request.targetPackage))
+        out.write(com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel.encodeString16(request.className!!))
+        out.write(com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel.encodeString16(request.intentUri!!))
 
         val bytes = out.toByteArray()
-        val strings = com.tony.opengbox.core.integrity.parcel.AidlParcel.strings16(bytes).map { it.value }
+        val strings = com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel.strings16(bytes).map { it.value }
         assertEquals(request.callerPackage, strings[0])
         assertEquals(request.targetPackage, strings[1])
         assertEquals(request.className, strings[2])

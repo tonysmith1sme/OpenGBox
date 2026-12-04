@@ -6,8 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.installer.InstallOutcome
-import com.tony.opengbox.core.model.GmsStatus
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.GmsStatus
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.engine.proxy.LaunchResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +36,7 @@ data class HomeUiState(
     val installing: Boolean = false,
     val hostApps: List<com.tony.opengbox.core.installer.HostApp> = emptyList(),
     val loadingHostApps: Boolean = false,
-    val integrityReport: com.tony.opengbox.core.integrity.IntegrityReport? = null,
+    val integrityReport: com.tony.opengbox.core.engine.gms.proxy.IntegrityReport? = null,
     val provision: ProvisionUi = ProvisionUi(),
     val bundledAvailable: Boolean = false,
     val message: String? = null,

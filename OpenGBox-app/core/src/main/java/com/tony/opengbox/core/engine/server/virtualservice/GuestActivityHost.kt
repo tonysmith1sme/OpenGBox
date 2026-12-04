@@ -15,16 +15,17 @@ import android.os.Bundle
 import android.os.IBinder
 import android.view.View
 import android.view.ViewGroup
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import dalvik.system.PathClassLoader
 import java.io.File
 import java.lang.reflect.Method
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.context.*
-import com.tony.opengbox.core.runtime.*
-import com.tony.opengbox.core.integrity.*
-import com.tony.opengbox.core.antidetect.*
-import com.tony.opengbox.core.gmscompat.*
+import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.gms.proxy.*
+import com.tony.opengbox.core.engine.utils.antidetect.*
+import com.tony.opengbox.core.engine.gms.compat.*
 
 /**
  * M2 核心：把容器库里的 guest Activity **真的跑起来**。

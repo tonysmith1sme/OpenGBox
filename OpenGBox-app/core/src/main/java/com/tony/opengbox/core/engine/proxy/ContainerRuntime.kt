@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 
 /** 启动结果：把"怎么启动的"如实告诉 UI，便于诊断。 */
 sealed interface LaunchResult {

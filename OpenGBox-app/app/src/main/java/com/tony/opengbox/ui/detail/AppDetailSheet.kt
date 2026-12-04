@@ -27,8 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.tony.opengbox.core.model.InstalledApp
-import com.tony.opengbox.core.util.formatSize
+import com.tony.opengbox.core.engine.model.InstalledApp
+import com.tony.opengbox.core.engine.utils.formatSize
 import com.tony.opengbox.ui.components.AppIcon
 
 /**
@@ -45,9 +45,9 @@ fun AppDetailSheet(
     onClone: () -> Unit = {},
     onAddShortcut: () -> Unit = {},
     onScanIntegrity: () -> Unit = {},
-    antiDetect: com.tony.opengbox.core.antidetect.AntiDetectConfig =
-        com.tony.opengbox.core.antidetect.AntiDetectConfig(),
-    onAntiDetectChange: (com.tony.opengbox.core.antidetect.AntiDetectConfig) -> Unit = {},
+    antiDetect: com.tony.opengbox.core.engine.utils.antidetect.AntiDetectConfig =
+        com.tony.opengbox.core.engine.utils.antidetect.AntiDetectConfig(),
+    onAntiDetectChange: (com.tony.opengbox.core.engine.utils.antidetect.AntiDetectConfig) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 

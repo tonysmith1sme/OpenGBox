@@ -11,7 +11,7 @@ import android.os.Parcel
 import android.os.RemoteException
 import java.io.FileDescriptor
 import java.util.Collections
-import com.tony.opengbox.core.integrity.*
+import com.tony.opengbox.core.engine.gms.proxy.*
 
 /**
  * 容器内 Binder 身份的进出两个方向。

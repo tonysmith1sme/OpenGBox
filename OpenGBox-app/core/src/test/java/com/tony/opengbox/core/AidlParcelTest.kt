@@ -1,6 +1,6 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.integrity.parcel.AidlParcel
+import com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

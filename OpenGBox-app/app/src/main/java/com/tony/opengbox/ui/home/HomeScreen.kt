@@ -47,7 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.ui.components.AppIcon
 import com.tony.opengbox.ui.components.EmptyState
 
@@ -122,7 +122,7 @@ fun HomeScreen(
 
                 else -> AppGrid(
                     apps = state.visibleApps,
-                    showGmsHint = state.gms?.kind == com.tony.opengbox.core.model.GmsStatus.Kind.NONE,
+                    showGmsHint = state.gms?.kind == com.tony.opengbox.core.engine.model.GmsStatus.Kind.NONE,
                     bundledAvailable = state.bundledAvailable,
                     provision = state.provision,
                     onAppClick = onAppClick,

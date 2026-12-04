@@ -3,7 +3,7 @@ package com.tony.opengbox.core.installer
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.ContainerPaths
 import kotlinx.coroutines.Dispatchers

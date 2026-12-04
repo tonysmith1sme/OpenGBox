@@ -1,7 +1,7 @@
 package com.tony.opengbox.core.preset
 
 import android.content.Context
-import com.tony.opengbox.core.util.Hashes
+import com.tony.opengbox.core.engine.utils.Hashes
 import org.json.JSONObject
 import java.io.File
 

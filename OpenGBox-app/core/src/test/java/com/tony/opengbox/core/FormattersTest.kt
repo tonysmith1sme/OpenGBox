@@ -1,7 +1,7 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.util.formatSize
-import com.tony.opengbox.core.util.formatVersion
+import com.tony.opengbox.core.engine.utils.formatSize
+import com.tony.opengbox.core.engine.utils.formatVersion
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

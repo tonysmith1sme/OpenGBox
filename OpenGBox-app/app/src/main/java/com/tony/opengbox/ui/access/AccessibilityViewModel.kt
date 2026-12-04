@@ -4,11 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tony.opengbox.core.ContainerEngine
-import com.tony.opengbox.core.access.AccessibilityConfig
-import com.tony.opengbox.core.access.AccessibilityRegistry
-import com.tony.opengbox.core.access.AccessibilityRouter
-import com.tony.opengbox.core.access.AccessibilitySettingsStore
-import com.tony.opengbox.core.access.AccessibilitySupport
+import com.tony.opengbox.core.engine.extension.access.AccessibilityConfig
+import com.tony.opengbox.core.engine.extension.access.AccessibilityRegistry
+import com.tony.opengbox.core.engine.extension.access.AccessibilityRouter
+import com.tony.opengbox.core.engine.extension.access.AccessibilitySettingsStore
+import com.tony.opengbox.core.engine.extension.access.AccessibilitySupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

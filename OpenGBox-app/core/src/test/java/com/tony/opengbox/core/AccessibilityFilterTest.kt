@@ -1,7 +1,7 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.access.AccessibilityConfig
-import com.tony.opengbox.core.access.AccessibilityFilter
+import com.tony.opengbox.core.engine.extension.access.AccessibilityConfig
+import com.tony.opengbox.core.engine.extension.access.AccessibilityFilter
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

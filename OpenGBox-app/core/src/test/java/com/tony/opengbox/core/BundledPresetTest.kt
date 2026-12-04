@@ -3,7 +3,7 @@ package com.tony.opengbox.core
 import com.tony.opengbox.core.preset.BundledPresetIndex
 import com.tony.opengbox.core.preset.PresetCatalog
 import com.tony.opengbox.core.engine.client.GuestNativeLibs
-import com.tony.opengbox.core.util.Hashes
+import com.tony.opengbox.core.engine.utils.Hashes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

@@ -26,7 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.ui.about.AboutScreen
 import com.tony.opengbox.ui.detail.AppDetailSheet
@@ -51,7 +51,7 @@ fun OpenGBoxApp(
     val engine = remember { com.tony.opengbox.core.ContainerEngine.get(context) }
 
     var integrityStrategy by remember {
-        mutableStateOf(com.tony.opengbox.core.integrity.IntegrityStrategy.from(engine.integrity.settings.strategy.id))
+        mutableStateOf(com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy.from(engine.integrity.settings.strategy.id))
     }
     var integrityEndpoint by remember { mutableStateOf(engine.integrity.settings.remoteEndpoint) }
     var deviceProfile by remember { mutableStateOf(engine.deviceProfile()) }
@@ -174,7 +174,7 @@ fun OpenGBoxApp(
 
     detail?.let { app ->
         val antiStore = remember(app.packageName) {
-            com.tony.opengbox.core.antidetect.AntiDetectStore(context)
+            com.tony.opengbox.core.engine.utils.antidetect.AntiDetectStore(context)
         }
         var antiConfig by remember(app.packageName) { mutableStateOf(antiStore.get(app.packageName)) }
 

@@ -1,8 +1,8 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.antidetect.AntiDetectTargets
-import com.tony.opengbox.core.integrity.IntegrityApi
-import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
+import com.tony.opengbox.core.engine.utils.antidetect.AntiDetectTargets
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityApi
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityBindInterceptor
 import com.tony.opengbox.core.engine.client.GuestStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

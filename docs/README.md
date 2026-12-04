@@ -61,6 +61,7 @@
 | [29 容器引擎结构对齐 R3](29-容器引擎结构对齐GBox-R3.md) | `engine/client` 分层、`hook/` 清空、ActivityThread 托管入口（`InstrumentationProxy`） | 系统/架构 |
 | [30 容器引擎结构对齐 R4](30-容器引擎结构对齐GBox-R4.md) | `server/virtualservice`、`context`、`servicehook` 归位 | 系统/架构 |
 | [31 容器引擎结构对齐 R5](31-容器引擎结构对齐GBox-R5.md) | `runtime/` 清零、`engine` 九层成型、manifest 类名同步 | 系统/架构 |
+| [32 容器引擎结构对齐 R6](32-容器引擎结构对齐GBox-R6.md) | 顶层 9 包并入 `engine`、GBox↔我们的**最终包对照表**、六轮汇总 | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |

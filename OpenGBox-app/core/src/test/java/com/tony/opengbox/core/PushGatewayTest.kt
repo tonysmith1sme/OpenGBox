@@ -1,10 +1,10 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.push.HmsAvailability
-import com.tony.opengbox.core.push.HmsTransport
-import com.tony.opengbox.core.push.LoopbackTransport
-import com.tony.opengbox.core.push.PushGateway
-import com.tony.opengbox.core.push.PushMessage
+import com.tony.opengbox.core.engine.extension.push.HmsAvailability
+import com.tony.opengbox.core.engine.extension.push.HmsTransport
+import com.tony.opengbox.core.engine.extension.push.LoopbackTransport
+import com.tony.opengbox.core.engine.extension.push.PushGateway
+import com.tony.opengbox.core.engine.extension.push.PushMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

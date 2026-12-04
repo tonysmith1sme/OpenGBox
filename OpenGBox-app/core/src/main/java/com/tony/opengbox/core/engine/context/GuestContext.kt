@@ -12,13 +12,14 @@ import android.content.res.Resources
 import android.os.Build
 import android.view.LayoutInflater
 import androidx.annotation.RequiresApi
-import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
+import com.tony.opengbox.core.engine.gms.proxy.IntegrityBindInterceptor
 import com.tony.opengbox.core.engine.servicehook.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
-import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.servicehook.*
 
@@ -45,7 +46,7 @@ class GuestContext(
     private val storage: GuestStorage? = null,
     private val integrityInterceptor: IntegrityBindInterceptor? = null,
     private val packageManagerOverride: PackageManager? = null,
-    private val traceSink: com.tony.opengbox.core.integrity.TraceSink? = null,
+    private val traceSink: com.tony.opengbox.core.engine.gms.proxy.TraceSink? = null,
     /** 容器库里的包名集合（用于判断一次 bind 是本进程还是跨进程）。 */
     private val containerPackages: () -> Set<String> = { emptySet() },
     private val onLog: (String) -> Unit = {},
@@ -168,7 +169,7 @@ class GuestContext(
         val sink = traceSink ?: return conn
         val tag = intent.action ?: intent.component?.className ?: "bindService"
         onLog("trace: $tag")
-        return com.tony.opengbox.core.integrity.TracingConnection(conn, tag, sink)
+        return com.tony.opengbox.core.engine.gms.proxy.TracingConnection(conn, tag, sink)
     }
 
     override fun unbindService(conn: ServiceConnection) {

@@ -1,10 +1,10 @@
 package com.tony.opengbox.core
 
 import android.content.pm.ApplicationInfo
-import com.tony.opengbox.core.gmscompat.GmsPackageState
-import com.tony.opengbox.core.gmscompat.GmsPackageSynthesizer
-import com.tony.opengbox.core.model.GmsProfile
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.gms.compat.GmsPackageState
+import com.tony.opengbox.core.engine.gms.compat.GmsPackageSynthesizer
+import com.tony.opengbox.core.engine.model.GmsProfile
+import com.tony.opengbox.core.engine.model.InstalledApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

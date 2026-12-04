@@ -49,9 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.tony.opengbox.core.model.GmsStatus
+import com.tony.opengbox.core.engine.model.GmsStatus
 import com.tony.opengbox.core.storage.AppSettings
-import com.tony.opengbox.core.util.formatSize
+import com.tony.opengbox.core.engine.utils.formatSize
 import com.tony.opengbox.core.engine.proxy.*
 
 /**
@@ -65,12 +65,12 @@ fun SettingsScreen(
     gmsStatus: GmsStatus?,
     usedBytes: Long,
     appVersion: String,
-    integrityStrategy: com.tony.opengbox.core.integrity.IntegrityStrategy,
+    integrityStrategy: com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy,
     integrityEndpoint: String,
-    deviceProfile: com.tony.opengbox.core.model.DeviceProfile,
+    deviceProfile: com.tony.opengbox.core.engine.model.DeviceProfile,
     onThemeModeChange: (AppSettings.ThemeMode) -> Unit,
-    onIntegrityChange: (com.tony.opengbox.core.integrity.IntegrityStrategy, String) -> Unit,
-    onSaveProfile: (com.tony.opengbox.core.model.DeviceProfile) -> Unit,
+    onIntegrityChange: (com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy, String) -> Unit,
+    onSaveProfile: (com.tony.opengbox.core.engine.model.DeviceProfile) -> Unit,
     onPresetsClick: () -> Unit,
     onStoreClick: () -> Unit = {},
     onAccessibilityClick: () -> Unit = {},
@@ -89,9 +89,9 @@ fun SettingsScreen(
     var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
     var notificationHook by remember { mutableStateOf(engine.notificationHookStatus()) }
     val pushStatus = remember { engine.pushStatus() }
-    var overlayGranted by remember { mutableStateOf(com.tony.opengbox.core.overlay.OverlaySupport.status(context).granted) }
-    var dockRunning by remember { mutableStateOf(com.tony.opengbox.core.overlay.FloatingDockService.isRunning()) }
-    var accessibilityEnabled by remember { mutableStateOf(com.tony.opengbox.core.access.AccessibilitySupport.isEnabled(context)) }
+    var overlayGranted by remember { mutableStateOf(com.tony.opengbox.core.engine.extension.overlay.OverlaySupport.status(context).granted) }
+    var dockRunning by remember { mutableStateOf(com.tony.opengbox.core.engine.extension.overlay.FloatingDockService.isRunning()) }
+    var accessibilityEnabled by remember { mutableStateOf(com.tony.opengbox.core.engine.extension.access.AccessibilitySupport.isEnabled(context)) }
     val overlayNote = remember(overlayGranted, dockRunning) {
         if (!overlayGranted) "未授权：点一下去系统设置开启（容器内应用的悬浮窗也依赖它）"
         else if (dockRunning) "悬浮球运行中：点一下停止"
@@ -211,7 +211,7 @@ fun SettingsScreen(
                     Text(
                         buildString {
                             append(integrityStrategy.title)
-                            if (integrityStrategy == com.tony.opengbox.core.integrity.IntegrityStrategy.REMOTE_ATTEST) {
+                            if (integrityStrategy == com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy.REMOTE_ATTEST) {
                                 append("：")
                                 append(integrityEndpoint.ifBlank { "未配置端点" })
                             }
@@ -303,14 +303,14 @@ fun SettingsScreen(
                 supportingContent = { Text(overlayNote) },
                 modifier = Modifier.clickable {
                     if (!overlayGranted) {
-                        runCatching { context.startActivity(com.tony.opengbox.core.overlay.OverlaySupport.requestIntent(context)) }
+                        runCatching { context.startActivity(com.tony.opengbox.core.engine.extension.overlay.OverlaySupport.requestIntent(context)) }
                     } else {
                         if (dockRunning) {
-                            com.tony.opengbox.core.overlay.FloatingDockService.stop(context)
+                            com.tony.opengbox.core.engine.extension.overlay.FloatingDockService.stop(context)
                         } else {
-                            com.tony.opengbox.core.overlay.FloatingDockService.start(context)
+                            com.tony.opengbox.core.engine.extension.overlay.FloatingDockService.start(context)
                         }
-                        dockRunning = com.tony.opengbox.core.overlay.FloatingDockService.isRunning()
+                        dockRunning = com.tony.opengbox.core.engine.extension.overlay.FloatingDockService.isRunning()
                     }
                 },
             )
@@ -468,7 +468,7 @@ fun SettingsScreen(
             title = { Text("完整性校验兼容策略") },
             text = {
                 Column {
-                    com.tony.opengbox.core.integrity.IntegrityStrategy.entries.forEach { item ->
+                    com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy.entries.forEach { item ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -491,7 +491,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (strategyDraft == com.tony.opengbox.core.integrity.IntegrityStrategy.REMOTE_ATTEST) {
+                    if (strategyDraft == com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy.REMOTE_ATTEST) {
                         androidx.compose.material3.OutlinedTextField(
                             value = endpointDraft,
                             onValueChange = { endpointDraft = it },

@@ -12,10 +12,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.tony.opengbox.core.ContainerEngine
-import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.engine.model.InstalledApp
 import java.io.File
 import com.tony.opengbox.core.engine.client.*
-import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.servicehook.*
 
 /**

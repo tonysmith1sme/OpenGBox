@@ -1,14 +1,14 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.gms.BrokerRequest
-import com.tony.opengbox.core.gms.BrokerRoute
-import com.tony.opengbox.core.gms.BrokerTable
-import com.tony.opengbox.core.gms.GmsBrokerStub
-import com.tony.opengbox.core.integrity.CallbackProtocol
-import com.tony.opengbox.core.integrity.CallbackShape
-import com.tony.opengbox.core.integrity.ParcelRewriter
-import com.tony.opengbox.core.integrity.RewriteRules
-import com.tony.opengbox.core.integrity.parcel.AidlParcel
+import com.tony.opengbox.core.engine.gms.BrokerRequest
+import com.tony.opengbox.core.engine.gms.BrokerRoute
+import com.tony.opengbox.core.engine.gms.BrokerTable
+import com.tony.opengbox.core.engine.gms.GmsBrokerStub
+import com.tony.opengbox.core.engine.gms.proxy.CallbackProtocol
+import com.tony.opengbox.core.engine.gms.proxy.CallbackShape
+import com.tony.opengbox.core.engine.gms.proxy.ParcelRewriter
+import com.tony.opengbox.core.engine.gms.proxy.RewriteRules
+import com.tony.opengbox.core.engine.gms.proxy.parcel.AidlParcel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
