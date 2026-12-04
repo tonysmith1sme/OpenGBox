@@ -67,7 +67,9 @@ $rows = @(
     Check "槽位进程被叫起" "slot service bound:",
     Check "ActivityThread 托管替换" "instrumentation\.newActivity:",
     Check "guest Provider 接管" "provider 初始化：",
-    Check "观察层收到真实调用" "← code="
+    Check "观察层收到真实调用" "← code=",
+    Check "结果回传链路" "onActivityResult：",
+    Check "onNewIntent 复用" "onNewIntent："
 )
 $rows | Format-Table -AutoSize | Out-String | Tee-Object -FilePath (Join-Path $out "report.txt")
 $rows | Format-Table -AutoSize
