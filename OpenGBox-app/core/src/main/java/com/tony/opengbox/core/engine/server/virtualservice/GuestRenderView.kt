@@ -61,7 +61,7 @@ class GuestRenderView(context: Context) : View(context) {
             guest.layout(0, 0, width, height)
         }
         frames++
-        if (frames % 30 == 1) {
+        if (frames <= 2 || frames % 600 == 0) {
             var nodes = 0
             var maxDepth = 0
             var composeView: android.view.View? = null

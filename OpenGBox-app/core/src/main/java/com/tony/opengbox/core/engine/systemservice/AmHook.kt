@@ -107,6 +107,8 @@ class AmHook(
 
         when (val route = GuestIntentRouter.route(spec, containers, hostPackage)) {
             IntentRoute.PassThrough -> {
+                log(". 放行: comp= " +
+                    "action= pkg= caller=")
                 // 仍需把"guest 自称的 callingPackage"改成宿主包名，否则 AMS 会拒绝
                 if (callingIdx >= 0) args[callingIdx] = hostPackage
                 return null
