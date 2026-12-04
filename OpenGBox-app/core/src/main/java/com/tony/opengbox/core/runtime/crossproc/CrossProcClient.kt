@@ -18,12 +18,15 @@ import java.util.concurrent.Executors
  * ```
  * bindService(intent) → 立即返回 true
  *   后台线程：绑定主进程的 ContainerBrokerService → 拿到 IBroker 代理
- *           → transact(BIND, caller, target, class, intentUri)
- *   回主线程：conn.onServiceConnected(component, 目标进程的 IBinder)
+ *           → transact(BIND, caller, target, class, intentUri)  → 目标进程的 IBinder
+ *           → transact(WATCH, …, notifier)   ← 把本进程的回调 binder 交给中转站保存
+ *   回主线程：conn.onServiceConnected(component, binder)
  * ```
  *
- * 为什么必须异步：`bindService` 本身是异步 API，而中间要跨两次进程边界（叫起 Broker、
- * 叫起目标进程），不可能在调用点同步返回。
+ * 死亡处理（两条路同时上）：
+ * 1. **本地**：对拿到的 binder `linkToDeath`（内核级，最快）；
+ * 2. **远端**：中转站观察到目标进程死亡后，transact 我们传过去的 notifier（跨进程回调）。
+ * 任一先到都会回调 `onServiceDisconnected`，重复通知由 [Binding] 里的标记去重。
  */
 class CrossProcClient(
     private val context: Context,
@@ -34,11 +37,19 @@ class CrossProcClient(
     private val io = Executors.newCachedThreadPool { r -> Thread(r, "opengbox-crossproc").apply { isDaemon = true } }
     private val connector = SelfServiceConnector(context)
 
-    /** 本进程缓存的 Broker 代理。 */
     @Volatile
     private var broker: IBinder? = null
 
-    private val pending = Collections.synchronizedMap(HashMap<ServiceConnection, ServiceRequest>())
+    private data class Binding(
+        val request: ServiceRequest,
+        val component: ComponentName,
+        val notifier: IBinder,
+        var recipient: IBinder.DeathRecipient? = null,
+        var binder: IBinder? = null,
+        var notified: Boolean = false,
+    )
+
+    private val bindings = Collections.synchronizedMap(HashMap<ServiceConnection, Binding>())
 
     data class ServiceRequest(
         val callerPackage: String,
@@ -54,7 +65,13 @@ class CrossProcClient(
             className = intent.component?.className,
             intentUri = CrossProcProtocol.encodeIntent(intent),
         )
-        if (conn != null) pending[conn] = request
+        val component = ComponentName(targetPackage, intent.component?.className ?: "")
+        val binding = Binding(
+            request = request,
+            component = component,
+            notifier = DeathNotifierBinder { _, _ -> notifyDisconnected(conn) },
+        )
+        conn?.let { bindings[it] = binding }
 
         io.execute {
             val b = broker ?: connectBroker()
@@ -76,31 +93,44 @@ class CrossProcClient(
                 data.writeString(request.intentUri)
             }
 
+            if (binder != null) {
+                watchLocally(binding, binder)
+                registerDeathWatch(b, binding)
+            }
+
             log("crossproc: bind ${request.targetPackage}/${request.className} binder=${binder != null}")
             main.post {
-                val component = ComponentName(request.targetPackage, request.className ?: "")
-                if (binder != null) {
-                    conn?.onServiceConnected(component, binder)
-                } else {
-                    conn?.onServiceConnected(component, null)
-                }
+                conn?.onServiceConnected(component, binder)
             }
         }
         return true
     }
 
     fun unbind(conn: ServiceConnection?): Boolean {
-        val request = conn?.let { pending.remove(it) } ?: return false
+        val binding = conn?.let { bindings.remove(it) } ?: return false
+        binding.binder?.let { binder ->
+            binding.recipient?.let { recipient -> runCatching { binder.unlinkToDeath(recipient, 0) } }
+        }
         io.execute {
             val b = broker ?: return@execute
             BinderCall.transactVoid(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
+                CrossProcProtocol.CODE_UNWATCH,
+            ) { data ->
+                data.writeString(binding.request.callerPackage)
+                data.writeString(binding.request.targetPackage)
+                data.writeString(binding.request.className)
+                data.writeString(null)
+            }
+            BinderCall.transactVoid(
+                b,
+                CrossProcProtocol.BROKER_DESCRIPTOR,
                 CrossProcProtocol.CODE_UNBIND,
             ) { data ->
-                data.writeString(request.callerPackage)
-                data.writeString(request.targetPackage)
-                data.writeString(request.className)
+                data.writeString(binding.request.callerPackage)
+                data.writeString(binding.request.targetPackage)
+                data.writeString(binding.request.className)
                 data.writeString(null)
             }
         }
@@ -128,6 +158,59 @@ class CrossProcClient(
         return true
     }
 
+    // ---------------------------------------------------------------- 死亡处理
+
+    /** 本地 linkToDeath：目标进程死亡时内核会直接回调，无需中转。 */
+    private fun watchLocally(binding: Binding, binder: IBinder) {
+        val recipient = IBinder.DeathRecipient {
+            log("crossproc: 本地检测到 ${binding.request.targetPackage} 进程死亡")
+            notifyDisconnectedOf(binding)
+        }
+        binding.binder = binder
+        runCatching { binder.linkToDeath(recipient, 0) }
+            .onSuccess { binding.recipient = recipient }
+            .onFailure { log("crossproc: linkToDeath 失败：${it.javaClass.simpleName}") }
+    }
+
+    /** 远端观察：把本进程的 notifier 交给中转站，进程死亡时它反向调用。 */
+    private fun registerDeathWatch(brokerBinder: IBinder, binding: Binding) {
+        val data = android.os.Parcel.obtain()
+        val reply = android.os.Parcel.obtain()
+        try {
+            data.writeInterfaceToken(CrossProcProtocol.BROKER_DESCRIPTOR)
+            data.writeString(binding.request.callerPackage)
+            data.writeString(binding.request.targetPackage)
+            data.writeString(binding.request.className)
+            data.writeString(null)
+            data.writeStrongBinder(binding.notifier)
+            val ok = brokerBinder.transact(CrossProcProtocol.CODE_WATCH, data, reply, 0)
+            runCatching { reply.readException() }
+            val accepted = runCatching { reply.readInt() == 1 }.getOrDefault(false)
+            log("crossproc: 死亡观察注册 ok=$ok accepted=$accepted")
+        } catch (t: Throwable) {
+            log("crossproc: 死亡观察注册失败 ${t.javaClass.simpleName}")
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    private fun notifyDisconnected(conn: ServiceConnection?) {
+        val binding = conn?.let { bindings[it] } ?: return
+        notifyDisconnectedOf(binding)
+    }
+
+    /** 去重后回调调用方（本地 linkToDeath 与远端 notifier 可能都触发）。 */
+    private fun notifyDisconnectedOf(binding: Binding) {
+        if (binding.notified) return
+        binding.notified = true
+        main.post {
+            val conn = bindings.entries.firstOrNull { it.value === binding }?.key
+            runCatching { conn?.onServiceDisconnected(binding.component) }
+            log("crossproc: onServiceDisconnected ${binding.component.flattenToShortString()}")
+        }
+    }
+
     private fun fail(conn: ServiceConnection?) {
         main.post { runCatching { conn?.onServiceConnected(ComponentName("", ""), null) } }
     }
@@ -146,7 +229,6 @@ class CrossProcClient(
     }
 
     companion object {
-        /** 进程内单例（每个 guest 进程一份）。 */
         private val instances = ConcurrentHashMap<String, CrossProcClient>()
 
         fun of(context: Context, log: (String) -> Unit = {}): CrossProcClient =

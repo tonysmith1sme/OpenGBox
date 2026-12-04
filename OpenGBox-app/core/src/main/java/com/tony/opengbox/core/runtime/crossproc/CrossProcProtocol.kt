@@ -36,10 +36,27 @@ object CrossProcProtocol {
     const val AGENT_DESCRIPTOR = "opengbox.crossproc.IProcessAgent"
     const val BROKER_DESCRIPTOR = "opengbox.crossproc.IBroker"
 
+    /**
+     * 调用方进程里实现、由主进程中转站持有的**回调 Binder**。
+     *
+     * 这是"回调 binder 代理"的具体落地：`onDied` 由 `:g3` 实现，
+     * 写进请求 parcel 后经主进程保存为代理，目标进程死亡时主进程反过来 transact 它。
+     */
+    const val NOTIFIER_DESCRIPTOR = "opengbox.crossproc.IDeathNotifier"
+
     const val CODE_BIND = 1
     const val CODE_UNBIND = 2
     const val CODE_START = 3
     const val CODE_PING = 4
+
+    /** 注册死亡观察：参数末尾多一个 notifier binder。 */
+    const val CODE_WATCH = 5
+
+    /** 注销死亡观察。 */
+    const val CODE_UNWATCH = 6
+
+    /** notifier 上的方法：`onDied(targetPackage, className)`。 */
+    const val NOTIFIER_CODE_DIED = 1
 
     /** 一次 bind/start 请求。 */
     data class Request(
