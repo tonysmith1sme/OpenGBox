@@ -4,16 +4,18 @@
 
 不需要 root，不改系统，不往设备装任何额外组件 —— 全部跑在 OpenGBox 自己的进程空间里，卸载即清除。
 
-Kotlin + Compose（Material 3） · Android 8.0+ · arm64-v8a / armeabi-v7a · Apache-2.0
+Kotlin + Compose（Material 3） · Android 8.0+ · Apache-2.0
+arm64-v8a / armeabi-v7a（inline hook）· x86_64（PLT/GOT hook，模拟器可跑）
 
 ## 能做什么
 
 - **装应用**：文件选择器导入 APK，或「从本机添加」已安装的应用；支持 `.apks` / `.xapk` / `.apkm` / `.apkx`（含 xapk 的 OBB），同样支持同包名多开
 - **跑应用**：宿主进程里承载 guest 的 Activity / Service / Provider，完整生命周期与返回栈，触摸、键盘、输入法三条通路都接到 guest 视图树
 - **GMS 兼容**：内置 microG，首启自动装进容器；自检、设备注册、Google 账号登录（WebView 真实表单）全部在容器内完成
-- **签名伪装**：容器内 GMS / Play Store 对外呈现 Google 官方证书，microG 自检的三项签名检查全绿
+- **签名伪装**：容器内 GMS / Play Store 对外呈现 Google 官方证书，`GET_SIGNATURES` 与 `GET_SIGNING_CERTIFICATES` 两条查询路径都覆盖
+- **反检测与伪装**：厂商属性成套伪装（华为/小米/OPPO/vivo，跟随宿主）、目录遍历隐藏、内网探测阻断、`/proc/self/cmdline` 伪造、frida 痕迹过滤
 - **数据隔离**：`/data/data`、`/data/user/N`、`Android/{data,obb,media}`、`/sdcard` 等 32 条路径前缀映射到容器私有目录
-- **商店**：Aurora Store 从 F-Droid 自动下载安装；Play Store 走 APKMirror（受 Cloudflare 限制，见「已知边界」）
+- **商店**：引导页可一键装 Aurora Store（F-Droid）或 Play Store（APKMirror，受 Cloudflare 限制，见「已知边界」）
 
 ## 快速开始
 
@@ -44,20 +46,24 @@ ProxyActivity（一个真实 Activity 承载一个 guest 页面）
   ├─ IActivityTaskManager ← startActivity 改写成容器页跳转
   ├─ IActivityManager     ← getContentProvider 回答容器内 provider
   ├─ IAccountManager      ← 账号查询/写入/token 由容器存储应答
-  ├─ ServiceManager.sCache ← 通知等服务的转发与观察
+  ├─ ServiceManager.sCache ← 通知/Tap 等服务的转发与观察
   └─ PackageManager       ← uid 伪值 + 签名伪装
 
-libopengbox-io.so（arm64/armv7）
+libopengbox-io.so —— 两套后端，同一批调用点
+  ├─ arm：ShadowHook inline hook（连 dlsym 直接调用一起拦）
+  ├─ x86/x86_64：PLT/GOT 重定位 hook（改各 so 的跳转表，不碰指令）
   ├─ 路径重定向：open/stat/access/readlink + mkdir/rename/unlink/…
-  ├─ 属性伪装与 /proc/self 过滤
-  └─ getuid/geteuid 返回容器分配的伪值
+  ├─ 路径隐藏：readdir / readdir64 过滤条目
+  ├─ 网络阻断：connect 命中 CIDR 黑名单直接 ECONNREFUSED
+  ├─ 属性伪装：__system_property_get / find / read_callback 三个入口
+  └─ /proc 伪造：maps 过滤 + cmdline 替换；getuid/geteuid 返回伪 uid
 ```
 
 1200 个组件桩（12 族 × 100）预声明在 manifest 里，guest 的组件通过这些桩实例化 —— 绕过「guest 组件不在宿主 manifest」这一根本限制。每个应用落在独立 `:gN` 进程（64 个槽位），崩溃互不影响。
 
 ## 状态
 
-在 Android 15（API 35）模拟器上逐项验证过：
+在 Android 15（API 35）**x86_64 模拟器**上逐项验证过：
 
 | 能力 | 状态 |
 |---|---|
@@ -66,13 +72,19 @@ libopengbox-io.so（arm64/armv7）
 | 触摸、键盘、WebView 输入框 + IME | ✅ |
 | microG 自检：服务、伴侣、**签名**三项全绿 | ✅ |
 | Google 账号登录页 → WebView 真实表单 → token 落库 | ✅ |
-| 内容提供者、uid 伪造（数据面）、路径规则下发 | ✅ |
+| 内容提供者、uid 伪造、路径规则下发 | ✅ |
+| 通知桥接管（5 个 transaction，API 35 上反解 code 表） | ✅ |
+| 厂商属性伪装：`miui.code='14'`、`emui=''`、`selinux=''` | ✅ |
+| 目录隐藏：隐藏前可见 → 隐藏后不可见，文件仍可 stat | ✅ |
+| 网络阻断：同一个监听端口，拦截前后 errno 0 → 111 | ✅ |
 
-**需要 arm64 真机**：libc inline hook、`getuid` 的 native 半边、属性伪装的实效。模拟器上库照常加载并导出全部 JNI，只是不接管 libc，日志会明确写「降级模式」。
+native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
+
+**未验证的部分**：frida 的实际 maps 过滤（模拟器上造不出 frida 注入样本）、真实通知转发（只验到"接管成功"）、App Bundle 的 split 落盘（手上没有真实 split APK）。
 
 ## 已知边界
 
-- **native hook 依赖 ABI**：只覆盖 arm64-v8a / armeabi-v7a
+- **native hook 有两个后端**：arm 走 inline hook（能拦 `dlsym` 直接调用），x86/x86_64 走 PLT/GOT（只拦得到经 PLT 的调用，但足以覆盖绝大多数代码）
 - **签名伪装在应答层**：改的是 `PackageManager` 的应答（`getPackageInfo` / `getPackageArchiveInfo` / `getInstalledPackages` / `checkSignatures` / `signingInfo`）。绕过 PM 直接读 APK 算签名的代码覆盖不到
 - **`signingInfo` 依赖版本**：API 34+ 走新的四参构造，旧版本走反射 `SigningDetails`，后者未在旧系统实测
 - **Integrity verdict 不可伪造**：判定由 Google 服务器签发，只能直通或远程真机代签
@@ -93,16 +105,18 @@ adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.listAccounts 1
 
 容器日志：`adb shell run-as com.tony.opengbox cat files/diag/engine.log`
 
+设置 →「容器引擎」页会实时显示框架 Hook、账号注入、通知桥、系统服务覆盖的状态。
+
 ## 开发
 
 ```bash
 cd OpenGBox-app
-./gradlew :core:testDebugUnitTest   # 单元测试
+./gradlew :core:testDebugUnitTest   # 单元测试（235 个）
 ./gradlew :app:assembleDebug        # 构建
 ```
 
 提交规范：Conventional Commits（`feat` / `fix` / `refactor` / `docs` / `build` / `test` / `chore`）。
 
-不分发 Google Play 商店本体，不做静默安装、账号池，不做任何形式的数据上报。
+不分发 Google Play 商店本体，不做内置商店/应用分发，不做静默安装、账号池，不做任何形式的数据上报。
 
 Apache License 2.0，见 [LICENSE](LICENSE)。
