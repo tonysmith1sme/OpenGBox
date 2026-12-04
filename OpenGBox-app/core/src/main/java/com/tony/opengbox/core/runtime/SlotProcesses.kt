@@ -26,7 +26,7 @@ import java.io.File
 object SlotProcesses {
 
     /** 声明的 guest 进程数（必须与 `core/src/main/AndroidManifest.xml` 一致）。 */
-    const val COUNT = 16
+    const val COUNT = 64
 
     /** 按实例号直接映射（保底规则，不需要分配表时用它）。 */
     fun indexForInstance(instanceId: Int): Int {

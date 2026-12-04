@@ -56,6 +56,7 @@
 | [24 native 规则分组与角标快捷方式](24-native规则分组与角标快捷方式.md) | IO 规则按包名分组、实例号分进程、通知角标与厂商广播、桌面快捷方式 | 系统/应用 |
 | [25 进程独占、悬浮窗与无障碍](25-进程独占与悬浮窗无障碍.md) | 16 进程 + 独占分配表、native 进程归属、悬浮球与 SYSTEM_ALERT_WINDOW、无障碍代理 | 系统 |
 | [26 guest 无障碍服务代跑](26-guest无障碍服务代跑.md) | 宿主代跑 guest 的 AccessibilityService、事件过滤、能力边界 | 系统/应用 |
+| [27 容器引擎结构对齐 R1](27-容器引擎结构对齐GBox-R1.md) | GBox SDK 结构取证、1200 组件桩与 64 槽位进程落地、stubId 编码、后续路线 | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |

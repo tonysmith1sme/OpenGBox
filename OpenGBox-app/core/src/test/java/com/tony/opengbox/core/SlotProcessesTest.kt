@@ -16,13 +16,13 @@ import org.junit.Test
 class SlotProcessesTest {
 
     @Test
-    fun `槽位按顺序映射到 1 到 8`() {
+    fun `槽位按顺序映射到 1 到 64`() {
         assertEquals(1, SlotProcesses.indexForSlot(1))
         assertEquals(8, SlotProcesses.indexForSlot(8))
         assertEquals(9, SlotProcesses.indexForSlot(9))
         assertEquals(10, SlotProcesses.indexForSlot(10))
-        assertEquals(16, SlotProcesses.indexForSlot(16))
-        assertEquals(1, SlotProcesses.indexForSlot(17))
+        assertEquals(64, SlotProcesses.indexForSlot(64))
+        assertEquals(1, SlotProcesses.indexForSlot(65))
     }
 
     @Test

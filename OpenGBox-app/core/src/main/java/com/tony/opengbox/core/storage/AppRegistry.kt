@@ -160,7 +160,7 @@ class AppRegistry(private val file: File) {
 
     companion object {
         const val SCHEMA = 1
-        const val MAX_SLOTS = 16
+        const val MAX_SLOTS = 100
 
         /** 同一应用最多几个实例（多开上限）。 */
         const val MAX_INSTANCES = 8

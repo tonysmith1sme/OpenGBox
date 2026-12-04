@@ -86,19 +86,19 @@ class ProcessSlotTableTest {
     }
 
     @Test
-    fun `进程数是 16 且实例号与进程一一对应`() {
-        assertEquals(16, SlotProcesses.COUNT)
+    fun `进程数是 64 且实例号与进程一一对应`() {
+        assertEquals(64, SlotProcesses.COUNT)
         assertEquals(":g1", SlotProcesses.processName(1))
-        assertEquals(":g16", SlotProcesses.processName(16))
+        assertEquals(":g64", SlotProcesses.processName(64))
         assertEquals(
-            "com.tony.opengbox.core.runtime.Slot16Activity",
-            SlotProcesses.activityClassName(16),
+            "com.tony.opengbox.core.runtime.Slot64Activity",
+            SlotProcesses.activityClassName(64),
         )
         assertEquals(
-            "com.tony.opengbox.core.runtime.crossproc.SlotService16",
-            SlotProcesses.serviceClassName(16),
+            "com.tony.opengbox.core.runtime.crossproc.SlotService64",
+            SlotProcesses.serviceClassName(64),
         )
-        // 16 个实例各占一个进程，17 号才回绕
-        assertEquals(1, SlotProcesses.indexForInstance(17))
+        // 64 个实例各占一个进程，65 号才回绕
+        assertEquals(1, SlotProcesses.indexForInstance(65))
     }
 }
