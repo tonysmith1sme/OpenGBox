@@ -264,4 +264,34 @@ class ContainerEngine private constructor(context: Context) {
                 instance ?: ContainerEngine(context).also { instance = it }
             }
     }
+
+    // ---- 诊断快照（R20）：把散在各处的状态拼成一段可复制文本 ----
+
+    fun diagnosticsSnapshot(): String {
+        val tap = serviceTapStatus()
+        val states = runCatching {
+            services.serviceStates().map { "${it.key} ${it.state} conn=${it.connections} started=${it.started}" }
+        }.getOrDefault(emptyList())
+        return com.tony.opengbox.core.engine.utils.EngineDiagnostics.snapshot(
+            com.tony.opengbox.core.engine.utils.EngineDiagnostics.Sections(
+                hookCoverage = com.tony.opengbox.core.engine.systemservice.SystemServiceHooks.summary(),
+                observeTargets = com.tony.opengbox.core.engine.systemservice.SystemServiceHooks.observeTargets(),
+                installedTargets = tap?.installed ?: emptyList(),
+                failedTargets = tap?.failed ?: emptyList(),
+                serviceStates = states,
+                activityThreadHosting =
+                    com.tony.opengbox.core.engine.application.ActivityThreadHook.isInstalled(),
+            ),
+        )
+    }
+
+    fun diagnosticsBrief(): String = com.tony.opengbox.core.engine.utils.EngineDiagnostics.brief(
+        com.tony.opengbox.core.engine.utils.EngineDiagnostics.Sections(
+            hookCoverage = com.tony.opengbox.core.engine.systemservice.SystemServiceHooks.summary(),
+            observeTargets = com.tony.opengbox.core.engine.systemservice.SystemServiceHooks.observeTargets(),
+            installedTargets = serviceTapStatus()?.installed ?: emptyList(),
+            activityThreadHosting =
+                com.tony.opengbox.core.engine.application.ActivityThreadHook.isInstalled(),
+        ),
+    )
 }
