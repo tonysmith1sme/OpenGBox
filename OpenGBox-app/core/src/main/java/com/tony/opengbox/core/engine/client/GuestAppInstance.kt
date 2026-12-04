@@ -156,6 +156,10 @@ object GuestAppRuntime {
 
         val antiStore = AntiDetectStore(host)
         val antiConfig = antiStore.get(app.packageName)
+        val antiProfile =
+            com.tony.opengbox.core.engine.utils.antidetect.AntiDetectTargets
+                .profileOf(app.packageName)
+        log("反检测档位：$antiProfile（厂商伪装=${antiConfig.vendor.name}）")
         if (antiConfig.anyEnabled) {
             val ok = AntiDetectApplier { log(it) }.apply(app.packageName, antiConfig)
             log("反检测开关：${if (ok) "已下发" else "降级（native 未就绪）"}")

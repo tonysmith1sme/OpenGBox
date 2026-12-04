@@ -23,6 +23,8 @@ data class AntiDetectConfig(
     val spoofProcSelf: Boolean = false,
     val playIntegrityEmptySnapshot: Boolean = false,
     val forceEnabled: Boolean = false,
+    /** 厂商属性伪装档位（见 [VendorProps]）。 */
+    val vendor: VendorProfile = VendorProfile.AUTO,
 ) {
     val anyEnabled: Boolean
         get() = hideHookTraces || spoofProcSelf || playIntegrityEmptySnapshot
@@ -43,6 +45,9 @@ class AntiDetectStore(context: Context) {
                 spoofProcSelf = o.optBoolean("spoofProcSelf", false),
                 playIntegrityEmptySnapshot = o.optBoolean("playIntegrityEmptySnapshot", false),
                 forceEnabled = o.optBoolean("forceEnabled", false),
+                vendor = runCatching {
+                    VendorProfile.valueOf(o.optString("vendor", VendorProfile.AUTO.name))
+                }.getOrDefault(VendorProfile.AUTO),
             )
         }.getOrElse { defaultFor(packageName) }
     }
@@ -53,32 +58,93 @@ class AntiDetectStore(context: Context) {
             put("spoofProcSelf", config.spoofProcSelf)
             put("playIntegrityEmptySnapshot", config.playIntegrityEmptySnapshot)
             put("forceEnabled", config.forceEnabled)
+            put("vendor", config.vendor.name)
         }
         sp.edit().putString(packageName, o.toString()).apply()
     }
 
-    private fun defaultFor(packageName: String): AntiDetectConfig {
-        val sensitive = AntiDetectTargets.matches(packageName)
-        return AntiDetectConfig(
-            hideHookTraces = true,
-            spoofProcSelf = sensitive,
-            playIntegrityEmptySnapshot = false,
-            forceEnabled = sensitive,
-        )
-    }
+    private fun defaultFor(packageName: String): AntiDetectConfig =
+        AntiDetectTargets.configFor(AntiDetectTargets.profileOf(packageName))
 }
 
 /** GBox 点名的银行/支付类应用关键字（docs/03 §9.12）。 */
 object AntiDetectTargets {
 
-    val SENSITIVE_KEYWORDS = listOf(
-        "bpi", "pwcc", "dbmobile", "rcbc", "hanpass", "postbank",
-        "bank", "pay", "wallet", "secure", "guard",
+    /** 档位名。 */
+    const val BANK = "bank"
+    const val GAME = "game"
+    const val SOCIAL = "social"
+    const val DEFAULT = "default"
+
+    /**
+     * GBox 在 `client/k.java` 里逐条 `equals` 的包名（工程里唯一明文可见的那批）。
+     *
+     * 精确匹配优先于关键字匹配 —— 这些包的风控最具体，不该靠"名字里含 bank"去猜。
+     */
+    val EXACT: Map<String, String> = mapOf(
+        // 银行 / 汇款
+        "com.indivara.bpi" to BANK,
+        "com.rcbc.mobilebanking" to BANK,
+        "com.db.pwcc.dbmobile" to BANK,
+        "de.postbank.bestsign" to BANK,
+        "com.hanpass.remittance" to BANK,
+        // 社交
+        "com.facebook.katana" to SOCIAL,
+        "com.facebook.orca" to SOCIAL,
+        // 带反作弊的游戏
+        "com.funtomic.matchmasters" to GAME,
     )
 
-    fun matches(packageName: String): Boolean {
+    /** 关键字兜底（名字里带这些就按对应档位处理）。 */
+    private val KEYWORDS: List<Pair<String, String>> = listOf(
+        "bpi" to BANK, "pwcc" to BANK, "dbmobile" to BANK, "rcbc" to BANK,
+        "hanpass" to BANK, "postbank" to BANK,
+        "bank" to BANK, "pay" to BANK, "wallet" to BANK, "remittance" to BANK,
+        "facebook" to SOCIAL, "instagram" to SOCIAL, "whatsapp" to SOCIAL,
+        "game" to GAME, "match" to GAME,
+    )
+
+    /** 兼容旧接口：是否属于敏感包。 */
+    fun matches(packageName: String): Boolean = profileOf(packageName) != DEFAULT
+
+    /** 该包属于哪个档位。 */
+    fun profileOf(packageName: String): String {
+        EXACT[packageName]?.let { return it }
         val lower = packageName.lowercase()
-        return SENSITIVE_KEYWORDS.any { lower.contains(it) }
+        KEYWORDS.firstOrNull { lower.contains(it.first) }?.let { return it.second }
+        return DEFAULT
+    }
+
+    /** 档位 → 开关组合。 */
+    fun configFor(profile: String): AntiDetectConfig = when (profile) {
+        // 银行：全开，包括 Play 商店空快照（它们常查 Integrity）
+        BANK -> AntiDetectConfig(
+            hideHookTraces = true,
+            spoofProcSelf = true,
+            playIntegrityEmptySnapshot = true,
+            forceEnabled = true,
+        )
+
+        GAME -> AntiDetectConfig(
+            hideHookTraces = true,
+            spoofProcSelf = true,
+            playIntegrityEmptySnapshot = false,
+            forceEnabled = true,
+        )
+
+        SOCIAL -> AntiDetectConfig(
+            hideHookTraces = true,
+            spoofProcSelf = true,
+            playIntegrityEmptySnapshot = false,
+            forceEnabled = false,
+        )
+
+        else -> AntiDetectConfig(
+            hideHookTraces = true,
+            spoofProcSelf = false,
+            playIntegrityEmptySnapshot = false,
+            forceEnabled = false,
+        )
     }
 }
 
@@ -89,7 +155,16 @@ object AntiDetectTargets {
  */
 class AntiDetectApplier(private val log: (String) -> Unit = {}) {
 
-    fun apply(packageName: String, config: AntiDetectConfig, props: Map<String, String> = emptyMap()): Boolean {
+    /**
+     * @param vendorProfile 厂商属性档位；[VendorProfile.AUTO] 时跟随宿主厂商
+     * @param props 显式指定的属性覆盖（优先级高于档位预设）
+     */
+    fun apply(
+        packageName: String,
+        config: AntiDetectConfig,
+        vendorProfile: VendorProfile = config.vendor,
+        props: Map<String, String> = emptyMap(),
+    ): Boolean {
         val io = NativeIo.ensureLoaded()
         if (io != NativeIo.Status.LOADED) {
             log("反检测：native 未加载，跳过（$packageName）")
@@ -108,13 +183,32 @@ class AntiDetectApplier(private val log: (String) -> Unit = {}) {
             }
             log("反检测：伪装 /proc/self")
         }
+        // 厂商属性：成套处理，覆盖本厂商的键、屏蔽其它厂商的键
+        val vendor = VendorProps.resolve(
+            profile = vendorProfile,
+            hostManufacturer = android.os.Build.MANUFACTURER ?: "",
+            hostBrand = android.os.Build.BRAND ?: "",
+        )
+        vendor.overrides.forEach { (k, v) ->
+            val done = NativeIo.addNativeProp(k, v)
+            ok = done && ok
+            if (!done) log("厂商属性：覆盖 $k 失败")
+        }
+        vendor.blockedKeys.forEach { k ->
+            val done = NativeIo.addBlockedPropKey(k)
+            ok = done && ok
+        }
+        log(
+            "厂商属性：${vendor.note}（覆盖 ${vendor.overrides.size} 项，" +
+                "屏蔽 ${vendor.blockedKeys.size} 项，档位=${vendor.effective.name}）",
+        )
+
+        // 显式覆盖优先级最高
         props.forEach { (k, v) ->
             ok = NativeIo.addNativeProp(k, v) && ok
         }
-        if (props.isEmpty()) {
-            // 默认屏蔽宿主/容器特征属性（等价 addBlockPropKey）
-            ok = NativeIo.addBlockedPropKey("ro.build.selinux") && ok
-        }
+        // 容器/宿主特征属性始终屏蔽（等价 GBox 的 addBlockPropKey）
+        ok = NativeIo.addBlockedPropKey("ro.build.selinux") && ok
         return ok
     }
 }
