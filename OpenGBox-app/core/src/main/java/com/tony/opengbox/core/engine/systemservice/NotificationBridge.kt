@@ -101,6 +101,10 @@ class NotificationBridge(
     private val handled = listOf(
         "enqueueNotificationWithTag",
         "cancelNotificationWithTag",
+        // Toast 窗口在容器里会被系统拒绝（doesAddToastWindowRequireToken），
+        // 未捕获会打断宿主 UI 线程 → 接管后直接应答，不转发。
+        "enqueueToast",
+        "cancelToast",
     )
 
     fun install(): Result {
@@ -140,6 +144,14 @@ class NotificationBridge(
         val request = NotificationRequest.parse(bytes)
 
         return when (method) {
+            // Toast：容器内不显示，但必须"成功应答"，避免系统在 addWindow 处抛异常杀宿主 UI 线程
+            "enqueueToast", "cancelToast" -> {
+                runCatching {
+                    reply?.writeNoException()
+                }
+                false
+            }
+
             "enqueueNotificationWithTag" -> {
                 if (request == null) {
                     log("notify 解析失败（size=${bytes.size}），丢弃")
