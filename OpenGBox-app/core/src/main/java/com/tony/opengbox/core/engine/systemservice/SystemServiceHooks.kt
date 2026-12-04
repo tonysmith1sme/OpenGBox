@@ -38,18 +38,32 @@ object SystemServiceHooks {
     /** 顺序与 GBox 服务名出现顺序一致，便于逐条对照。 */
     val ENTRIES: List<Entry> = listOf(
         Entry("activity", Status.IMPLEMENTED, "engine.systemservice.AmHook", "AM/ATMS 代理 + 槽位路由"),
-        Entry("package", Status.MISSING, "-", "GBox 用它伪造 PM 应答；我们目前是自建 GuestPackageManager（非服务层）"),
-        Entry("user", Status.MISSING, "-", "多用户/多开查询"),
-        Entry("location", Status.MISSING, "-", "位置代理"),
+        Entry("package", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（转发+计数）；语义应答由 GuestPackageManager 负责"),
+        Entry("user", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（多开/多用户查询计数）"),
+        Entry("location", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入位置伪造）"),
         Entry("notification", Status.IMPLEMENTED, "engine.systemservice.NotificationBridge", "BinderTap + 重发到宿主通知栏"),
-        Entry("telephony", Status.MISSING, "-", "设备/运营商信息伪造"),
+        Entry("telephony", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入设备/运营商伪造）"),
     )
 
     fun implemented(): List<Entry> = ENTRIES.filter { it.status == Status.IMPLEMENTED }
 
     fun missing(): List<Entry> = ENTRIES.filter { it.status == Status.MISSING }
 
-    fun coverage(): Pair<Int, Int> = implemented().size to ENTRIES.size
+    /** 观察层项（已挂载但无语义改写）。 */
+    fun observeOnly(): List<Entry> = ENTRIES.filter { it.status == Status.OBSERVE_ONLY }
+
+    /** 观察层目标服务名（供 [SystemServiceTapInstaller] 使用）。 */
+    fun observeTargets(): List<String> = observeOnly().map { it.service }
+
+    /** (已语义实现, 已挂载合计, 总数) */
+    fun coverageBreakdown(): Triple<Int, Int, Int> =
+        Triple(implemented().size, implemented().size + observeOnly().size, ENTRIES.size)
+
+    /** 兼容旧签名：(已接管 = 语义实现 + 观察层, 总数) */
+    fun coverage(): Pair<Int, Int> {
+        val (impl, hooked, total) = coverageBreakdown()
+        return hooked to total
+    }
 
     fun find(service: String): Entry? = ENTRIES.firstOrNull { it.service == service }
 

@@ -1,0 +1,98 @@
+package com.tony.opengbox.core.engine.systemservice
+
+import android.content.Context
+import android.os.IBinder
+import com.tony.opengbox.core.engine.reflect.HiddenApi
+import com.tony.opengbox.core.engine.servicehook.BinderTap
+
+/**
+ * 系统服务的**观察层**挂载器（R9）。
+ *
+ * 与 GBox 的关系：GBox 在 `p000` 里对 `package`/`user`/`location`/`telephony` 等
+ * 服务做**语义改写**；我们第一步只做**观察**（转发 + 计数 + 预留改写点），原因是：
+ *
+ * 1. 语义改写一旦出错，表现是"应用某个 API 静默失效"，极难定位；
+ * 2. 观察层能先把"服务层拦截"这条通路验证通（描述符透传、parcel 原样转发）；
+ * 3. 有了计数与日志，才知道哪个服务真的值得改写（而不是照抄 97 个）。
+ *
+ * 描述符为 null 时，[BinderTap] 会把真实 binder 的描述符透传给客户端，
+ * 因此客户端用 `asInterface` 校验不会失败。
+ */
+class SystemServiceTapInstaller(
+    private val context: Context,
+    private val log: (String) -> Unit = {},
+) {
+
+    data class Result(
+        val installed: List<String> = emptyList(),
+        val failed: List<String> = emptyList(),
+        val note: String = "",
+    )
+
+    private val counts = HashMap<String, Int>()
+
+    /** 已挂载的服务名（进程级）。 */
+    private val installed = LinkedHashSet<String>()
+
+    /**
+     * 对给定服务挂"观察层"。
+     *
+     * @param services 例如 ["package", "user", "location", "telephony"]
+     */
+    fun install(services: List<String> = SystemServiceHooks.observeTargets()): Result {
+        val ok = ArrayList<String>(services.size)
+        val failed = ArrayList<String>(services.size)
+
+        services.forEach { name ->
+            if (name in installed) {
+                ok += name
+                return@forEach
+            }
+            val result = runCatching { installOne(name) }.getOrDefault(false)
+            if (result) {
+                installed += name
+                ok += name
+            } else {
+                failed += name
+            }
+        }
+
+        val note = "已挂 ${ok.size}/${services.size}（${ok.joinToString(",")}）"
+        if (failed.isNotEmpty()) log("SystemServiceTap 失败：${failed.joinToString(",")}")
+        log(note)
+        return Result(ok, failed, note)
+    }
+
+    fun isInstalled(service: String): Boolean = service in installed
+
+    fun callCount(service: String): Int = synchronized(counts) { counts[service] ?: 0 }
+
+    fun totalCalls(): Int = synchronized(counts) { counts.values.sum() }
+
+    private fun installOne(name: String): Boolean {
+        if (!HiddenApi.status.usable) return false
+        val serviceManager = HiddenApi.forName("android.os.ServiceManager") ?: return false
+
+        @Suppress("UNCHECKED_CAST")
+        val cache = HiddenApi.getStaticObject(serviceManager, "sCache") as? MutableMap<String, Any>
+            ?: return false
+        val real = runCatching {
+            HiddenApi.method(serviceManager, "getService", String::class.java)
+                ?.invoke(null, name) as? IBinder
+        }.getOrNull() ?: return false
+
+        val tap = BinderTap(
+            real = real,
+            descriptor = null, // 透传真实描述符
+            handlers = emptyMap(),
+            label = name,
+            observer = { code ->
+                synchronized(counts) { counts[name] = (counts[name] ?: 0) + 1 }
+                log("$name ← code=$code")
+            },
+        )
+        cache[name] = tap
+        log("观察层已挂载：$name")
+        return true
+    }
+}

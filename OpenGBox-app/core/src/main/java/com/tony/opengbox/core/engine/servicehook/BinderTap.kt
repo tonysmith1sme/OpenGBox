@@ -20,17 +20,21 @@ import android.os.Parcel
  */
 class BinderTap(
     private val real: IBinder?,
-    private val descriptor: String,
-    private val handlers: Map<Int, (Parcel, Parcel?) -> Boolean>,
+    private val descriptor: String? = null,
+    private val handlers: Map<Int, (Parcel, Parcel?) -> Boolean> = emptyMap(),
     private val label: String,
+    /** 每个 transaction 的观察回调（只计数/记录，不改包）。 */
+    private val observer: ((Int) -> Unit)? = null,
     private val log: (String) -> Unit = {},
 ) : Binder() {
 
     private var forwarded = 0
 
-    override fun getInterfaceDescriptor(): String = descriptor
+    /** 没有显式描述符时，直接透传真实 binder 的描述符（避免客户端校验失败）。 */
+    override fun getInterfaceDescriptor(): String? = descriptor ?: real?.interfaceDescriptor
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        runCatching { observer?.invoke(code) }
         val handler = handlers[code]
         if (handler != null) {
             val ok = runCatching { handler(data, reply) }.getOrElse {

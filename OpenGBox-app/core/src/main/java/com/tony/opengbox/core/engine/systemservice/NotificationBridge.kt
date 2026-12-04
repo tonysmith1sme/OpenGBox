@@ -127,7 +127,7 @@ class NotificationBridge(
         val handlers = codes.mapValues { (_, name) ->
             { data: Parcel, reply: Parcel? -> handle(name, data, reply) }
         }
-        val tap = BinderTap(real, DESCRIPTOR, handlers, "notification", log)
+        val tap = BinderTap(real, DESCRIPTOR, handlers, "notification", log = log)
         cache[SERVICE] = tap
         ensureChannel()
         log("通知服务已接管：${codes.values.joinToString(",")}")

@@ -64,6 +64,7 @@
 | [32 容器引擎结构对齐 R6](32-容器引擎结构对齐GBox-R6.md) | 顶层 9 包并入 `engine`、GBox↔我们的**最终包对照表**、六轮汇总 | 系统/架构 |
 | [33 容器引擎结构对齐 R7](33-容器引擎结构对齐GBox-R7.md) | logger/event/trace/annotation 辅助包；GBox 20 个包全部有对应 | 系统/架构 |
 | [34 容器引擎结构对齐 R8](34-容器引擎结构对齐GBox-R8.md) | 日志收敛到 Logger、SystemServiceHooks 登记表（GBox p000 服务名清单） | 系统/架构 |
+| [35 容器引擎结构对齐 R9](35-容器引擎结构对齐GBox-R9.md) | 系统服务观察层（package/user/location/telephony），Hook 覆盖 6/6 | 系统/架构 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |

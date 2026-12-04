@@ -35,13 +35,28 @@ class SystemServiceHooksTest {
     }
 
     @Test
+    fun `观察层目标就是 package user location telephony`() {
+        assertEquals(
+            listOf("package", "user", "location", "telephony"),
+            SystemServiceHooks.observeTargets(),
+        )
+        SystemServiceHooks.observeOnly().forEach {
+            assertTrue("${it.service} 缺少归属", it.owner.contains("SystemServiceTapInstaller"))
+        }
+    }
+
+    @Test
     fun `覆盖率统计与条目一致`() {
         val (done, total) = SystemServiceHooks.coverage()
         assertEquals(SystemServiceHooks.ENTRIES.size, total)
-        assertEquals(SystemServiceHooks.implemented().size, done)
+        // coverage() 的 done = 语义实现 + 观察层（已接管合计）
         assertTrue(done <= total)
-        // R8 时点：activity + notification 已实现
-        assertEquals(2, done)
+        // R9 时点：activity + notification 语义实现；package/user/location/telephony 观察层
+        val (impl, hooked, total2) = SystemServiceHooks.coverageBreakdown()
+        assertEquals(2, impl)
+        assertEquals(6, hooked)
+        assertEquals(total2, total)
+        assertEquals(6, done)
     }
 
     @Test

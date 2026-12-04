@@ -138,6 +138,9 @@ class ContainerEngine private constructor(context: Context) {
     @Volatile
     private var notificationResult: com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = null
 
+    @Volatile
+    private var serviceTapResult: com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result? = null
+
     /**
      * 安装框架 Hook（幂等）。
      *
@@ -197,6 +200,19 @@ class ContainerEngine private constructor(context: Context) {
         }
         android.util.Log.i("OpenGBoxTrace", "notification bridge: $notificationResult")
 
+        // 系统服务观察层（GBox p000 的服务名清单里，尚未语义化的部分先挂观察）
+        serviceTapResult = runCatching {
+            com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller(
+                appContext,
+                log = { com.tony.opengbox.core.engine.logger.Logger.i("tap: $it") },
+            ).install()
+        }.getOrElse {
+            com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result(
+                note = "安装失败：${it.javaClass.simpleName}",
+            )
+        }
+        com.tony.opengbox.core.engine.logger.Logger.i("system taps: ${serviceTapResult?.note}")
+
         return result
     }
 
@@ -204,7 +220,11 @@ class ContainerEngine private constructor(context: Context) {
 
     fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult
 
-    fun notificationHookStatus(): com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = notificationResult
+    fun serviceTapStatus(): com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result? =
+        serviceTapResult
+
+    fun notificationHookStatus(): com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? =
+        notificationResult
 
     /**
      * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。

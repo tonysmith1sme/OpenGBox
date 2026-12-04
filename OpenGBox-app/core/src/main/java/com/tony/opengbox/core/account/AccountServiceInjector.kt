@@ -65,7 +65,7 @@ class AccountServiceInjector(
         val handlers = codes.mapValues { (_, name) ->
             { data: Parcel, reply: Parcel? -> handle(name, data, reply) }
         }
-        val tap = BinderTap(real, DESCRIPTOR, handlers, "account", log)
+        val tap = BinderTap(real, DESCRIPTOR, handlers, "account", log = log)
         cache[ACCOUNT_SERVICE] = tap
         log("account 服务已注入：${codes.values.joinToString(",")}")
         return Result(true, "已接管 ${codes.size} 个账号查询方法", codes.size)
