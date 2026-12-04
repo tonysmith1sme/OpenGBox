@@ -1,0 +1,219 @@
+package com.tony.opengbox.core.runtime.crossproc
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Binder
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Parcel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * 跨进程 Service 的**线协议**（纯逻辑部分）。
+ *
+ * 场景：guest A 跑在 `:g3`，它要 bind 的服务属于 guest B（在 `:g5`）。
+ * 一个进程里的 `Binder` 无法直接交给另一个进程，必须经过一次 Binder transaction 中转：
+ *
+ * ```
+ * :g3 调用方
+ *   └─ 绑定 ContainerBrokerService（主进程）→ 拿到 IBroker 代理
+ *        └─ IBroker.bind(caller, targetPkg, className, intentUri)
+ *             └─ 主进程找到目标槽位 → 绑定 SlotServiceN（:g5 进程）
+ *                  └─ IProcessAgent.bind(...) → 在 :g5 里起 Service，拿到它的 IBinder
+ *             ← 把该 IBinder 写进 reply（跨进程后自动变成代理）
+ *   ← 调用方拿到指向 :g5 的 IBinder，直接 transact 即可
+ * ```
+ *
+ * 每条消息的参数都是 4 个字符串 + 一个 Intent URI，全部用 `Parcel` 的公开 API 写，
+ * 不依赖任何隐藏 AIDL。
+ */
+object CrossProcProtocol {
+
+    const val AGENT_DESCRIPTOR = "opengbox.crossproc.IProcessAgent"
+    const val BROKER_DESCRIPTOR = "opengbox.crossproc.IBroker"
+
+    const val CODE_BIND = 1
+    const val CODE_UNBIND = 2
+    const val CODE_START = 3
+    const val CODE_PING = 4
+
+    /** 一次 bind/start 请求。 */
+    data class Request(
+        val callerPackage: String,
+        val targetPackage: String,
+        val className: String?,
+        val intentUri: String?,
+    )
+
+    fun writeRequest(data: Parcel, descriptor: String, code: Int, request: Request) {
+        data.writeInterfaceToken(descriptor)
+        data.writeString(request.callerPackage)
+        data.writeString(request.targetPackage)
+        data.writeString(request.className)
+        data.writeString(request.intentUri)
+    }
+
+    fun readRequest(data: Parcel): Request {
+        val caller = data.readString().orEmpty()
+        val target = data.readString().orEmpty()
+        val className = data.readString()
+        val intentUri = data.readString()
+        return Request(caller, target, className, intentUri)
+    }
+
+    /** 把 Intent 序列化成可跨进程传输的形式（失败返回 null，由调用方降级）。 */
+    fun encodeIntent(intent: Intent): String? =
+        runCatching { intent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
+
+    fun decodeIntent(uri: String?): Intent? =
+        uri?.let { runCatching { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }.getOrNull() }
+}
+
+/**
+ * Service 路由决策（纯函数，可单测）。
+ *
+ * 决定一次 `bindService` 该走哪条路：完整性拦截 / 本进程 / 跨进程 / 交回系统。
+ */
+object ServiceRoute {
+
+    enum class Kind {
+        /** 目标不在容器内：交回系统。 */
+        SYSTEM,
+
+        /** 目标属于**当前** guest 自己：本进程内起 Service。 */
+        SAME_PROCESS,
+
+        /** 目标属于**另一个**容器应用：走跨进程中转。 */
+        CROSS_PROCESS,
+    }
+
+    fun decide(targetPackage: String?, callerPackage: String?, containerPackages: Set<String>): Kind {
+        val target = targetPackage ?: return Kind.SYSTEM
+        if (target !in containerPackages) return Kind.SYSTEM
+        return if (target == callerPackage) Kind.SAME_PROCESS else Kind.CROSS_PROCESS
+    }
+}
+
+/**
+ * 绑定"自己家"的某个服务组件并等待它的 Binder（用于 SlotService / ContainerBrokerService）。
+ *
+ * 两个进程内的中转都需要这一步：`bindService` 是异步的，这里用有界等待把它变成同步调用，
+ * 调用点都在 Binder 线程上，阻塞是允许的（不超过 [timeoutMs]）。
+ */
+class SelfServiceConnector(
+    private val context: Context,
+) {
+
+    data class Result(val binder: IBinder?, val note: String)
+
+    private val main = Handler(Looper.getMainLooper())
+
+    fun bindAndWait(component: ComponentName, timeoutMs: Long = 5_000): Result {
+        val latch = CountDownLatch(1)
+        var binder: IBinder? = null
+
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                binder = service
+                latch.countDown()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) = Unit
+        }
+
+        val started = runCatching {
+            context.bindService(
+                Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                conn,
+                Context.BIND_AUTO_CREATE,
+            )
+        }.getOrDefault(false)
+
+        if (!started) return Result(null, "bindService 被拒绝：$component")
+
+        val ok = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return if (ok && binder != null) {
+            Result(binder, "ok")
+        } else {
+            runCatching { context.unbindService(conn) }
+            Result(null, "等待 ${component.className} 超时")
+        }
+    }
+
+    /** 供测试/内部使用：在主线程构造一个连接回调。 */
+    fun onMain(block: () -> Unit) {
+        main.post(block)
+    }
+}
+
+/** 通用 Binder 调用小工具：写 token + 参数，读异常与返回值。 */
+object BinderCall {
+
+    fun transactBinder(
+        target: IBinder,
+        descriptor: String,
+        code: Int,
+        writeArgs: (Parcel) -> Unit,
+    ): IBinder? {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            writeArgs(data)
+            if (!target.transact(code, data, reply, 0)) return null
+            reply.readException()
+            if (reply.readInt() == 0) null else reply.readStrongBinder()
+        } catch (t: Throwable) {
+            null
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    fun transactVoid(
+        target: IBinder,
+        descriptor: String,
+        code: Int,
+        writeArgs: (Parcel) -> Unit,
+    ): Boolean {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            writeArgs(data)
+            val ok = target.transact(code, data, reply, 0)
+            reply.readException()
+            ok
+        } catch (t: Throwable) {
+            false
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    fun writeBinderResult(reply: Parcel, binder: IBinder?) {
+        reply.writeNoException()
+        reply.writeInt(if (binder == null) 0 else 1)
+        if (binder != null) reply.writeStrongBinder(binder)
+    }
+
+    /** `dispatch` 里用于无返回值的应答。 */
+    fun writeVoidResult(reply: Parcel?) {
+        reply?.writeNoException()
+        reply?.writeInt(1)
+    }
+}
+
+/** 便于在 Binder 子类里判断调用线程。 */
+fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
+
+/** 空的 Binder 基类（占位，避免每个实现重复写 descriptor 样板）。 */
+abstract class DescriptorBinder(private val descriptorName: String) : Binder() {
+    override fun getInterfaceDescriptor(): String = descriptorName
+}

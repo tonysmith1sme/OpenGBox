@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
@@ -49,6 +49,48 @@
             android:exported="false"
             android:process=":g8"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!--
+          每个槽位进程一个常驻 Service：跨进程 bind 时用它把目标进程"叫起来"，
+          onBind 返回该进程的 ProcessAgent（见 crossproc/ProcessAgent.kt）。
+        -->
+        <service
+            android:name=".runtime.crossproc.SlotService1"
+            android:exported="false"
+            android:process=":g1" />
+        <service
+            android:name=".runtime.crossproc.SlotService2"
+            android:exported="false"
+            android:process=":g2" />
+        <service
+            android:name=".runtime.crossproc.SlotService3"
+            android:exported="false"
+            android:process=":g3" />
+        <service
+            android:name=".runtime.crossproc.SlotService4"
+            android:exported="false"
+            android:process=":g4" />
+        <service
+            android:name=".runtime.crossproc.SlotService5"
+            android:exported="false"
+            android:process=":g5" />
+        <service
+            android:name=".runtime.crossproc.SlotService6"
+            android:exported="false"
+            android:process=":g6" />
+        <service
+            android:name=".runtime.crossproc.SlotService7"
+            android:exported="false"
+            android:process=":g7" />
+        <service
+            android:name=".runtime.crossproc.SlotService8"
+            android:exported="false"
+            android:process=":g8" />
+
+        <!-- 跨进程 Service 的中转站：跑在宿主主进程 -->
+        <service
+            android:name=".runtime.crossproc.ContainerBrokerService"
+            android:exported="false" />
     </application>
 
 </manifest>

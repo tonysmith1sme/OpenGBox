@@ -68,7 +68,7 @@ class GuestServiceHost(
     @Synchronized
     fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String): Boolean {
         val resolved = resolve(intent, callerPackage) ?: return false
-        val r = ensureRunning(resolved) ?: return false
+        val r = ensureRunning(resolved, intent) ?: return false
         r.connections++
         conn?.let { connectionOf[it] = key(r.component) }
         val binder = r.binder
@@ -96,7 +96,7 @@ class GuestServiceHost(
     @Synchronized
     fun start(intent: Intent, callerPackage: String): ComponentName? {
         val resolved = resolve(intent, callerPackage) ?: return null
-        val r = ensureRunning(resolved) ?: return null
+        val r = ensureRunning(resolved, intent) ?: return null
         r.started = true
         val startId = nextStartId++
         runCatching {
@@ -121,6 +121,50 @@ class GuestServiceHost(
         connectionOf.clear()
     }
 
+    // ---------------------------------------------------------------- 跨进程入口
+
+    /**
+     * 给跨进程中转用的同步版本：直接返回 Service 的 Binder（不经过 ServiceConnection）。
+     *
+     * 调用方是 `ProcessAgent`（另一个进程的 Binder 线程），所以这里不回调任何 guest 代码。
+     */
+    @Synchronized
+    fun bindAndGet(intent: Intent, callerPackage: String): IBinder? {
+        val resolved = resolve(intent, callerPackage) ?: run {
+            log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
+            return null
+        }
+        val r = ensureRunning(resolved, intent) ?: return null
+        r.connections++
+        log("crossproc: 已提供给 ${intent.`package` ?: callerPackage} → ${r.component.flattenToShortString()}")
+        return r.binder
+    }
+
+    /** 跨进程解绑：按组件名减引用。 */
+    @Synchronized
+    fun unbindComponent(packageName: String, className: String?): Boolean {
+        val component = className?.let { ComponentName(packageName, it) }
+            ?: running.keys.firstOrNull { it.startsWith("$packageName/") }
+                ?.let { key -> key.split('/').let { ComponentName(it[0], it[1]) } }
+            ?: return false
+        val r = running[key(component)] ?: return false
+        r.connections = (r.connections - 1).coerceAtLeast(0)
+        if (r.connections == 0 && !r.started) stopInstance(r)
+        return true
+    }
+
+    /** 跨进程 startService：只起不回调。 */
+    @Synchronized
+    fun startAndForget(intent: Intent, callerPackage: String): Boolean {
+        val resolved = resolve(intent, callerPackage) ?: return false
+        val r = ensureRunning(resolved, intent) ?: return false
+        r.started = true
+        val startId = nextStartId++
+        runCatching { r.service.onStartCommand(intent, 0, startId) }
+            .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        return true
+    }
+
     // ---------------------------------------------------------------- 内部
 
     private fun key(cn: ComponentName): String = "${cn.packageName}/${cn.className}"
@@ -134,7 +178,7 @@ class GuestServiceHost(
         log("service 停止：${r.component.flattenToShortString()}")
     }
 
-    private fun ensureRunning(component: ComponentName): Running? {
+    private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
         running[key(component)]?.let { return it }
         val app = engine.registry.find(component.packageName) ?: run {
             log("service 目标不在容器库：${component.packageName}")
@@ -158,7 +202,7 @@ class GuestServiceHost(
 
             attach(service, instance, info)
             service.onCreate()
-            val binder = runCatching { service.onBind(Intent()) }.getOrNull()
+            val binder = runCatching { service.onBind(intent) }.getOrNull()
             Running(instance, service, component, binder = binder).also { r ->
                 running[key(component)] = r
                 log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")

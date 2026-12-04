@@ -138,6 +138,9 @@ object GuestAppRuntime {
             integrityInterceptor = integrity,
             packageManagerOverride = packageManager,
             traceSink = traceSink,
+            containerPackages = {
+                runCatching { engine.registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet())
+            },
             onLog = log,
         )
 

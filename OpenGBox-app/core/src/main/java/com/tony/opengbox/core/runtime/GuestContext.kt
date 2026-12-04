@@ -13,6 +13,7 @@ import android.os.Build
 import android.view.LayoutInflater
 import androidx.annotation.RequiresApi
 import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
+import com.tony.opengbox.core.runtime.crossproc.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -38,6 +39,8 @@ class GuestContext(
     private val integrityInterceptor: IntegrityBindInterceptor? = null,
     private val packageManagerOverride: PackageManager? = null,
     private val traceSink: com.tony.opengbox.core.integrity.TraceSink? = null,
+    /** 容器库里的包名集合（用于判断一次 bind 是本进程还是跨进程）。 */
+    private val containerPackages: () -> Set<String> = { emptySet() },
     private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
@@ -80,8 +83,21 @@ class GuestContext(
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
-        // 目标在容器内（microG/推送等）→ 由容器自己的 Service 宿主接管
-        if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+        when (routeOf(service)) {
+            ServiceRoute.Kind.SAME_PROCESS ->
+                if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+
+            ServiceRoute.Kind.CROSS_PROCESS -> {
+                val target = service.component?.packageName ?: service.`package`
+                if (target != null) {
+                    onLog("bindService 跨进程：$target/${service.component?.className}")
+                    crossProc().bind(service, conn, guestPackage, target)
+                    return true
+                }
+            }
+
+            ServiceRoute.Kind.SYSTEM -> Unit
+        }
         return super.bindService(service, trace(conn, service), flags)
     }
 
@@ -93,13 +109,42 @@ class GuestContext(
         conn: ServiceConnection,
     ): Boolean {
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
-        if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+        when (routeOf(service)) {
+            ServiceRoute.Kind.SAME_PROCESS ->
+                if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+
+            ServiceRoute.Kind.CROSS_PROCESS -> {
+                val target = service.component?.packageName ?: service.`package`
+                if (target != null) {
+                    crossProc().bind(service, conn, guestPackage, target)
+                    return true
+                }
+            }
+
+            ServiceRoute.Kind.SYSTEM -> Unit
+        }
         return super.bindService(service, flags, executor, trace(conn, service))
     }
+
+    private fun routeOf(service: Intent): ServiceRoute.Kind {
+        val target = service.component?.packageName ?: service.`package`
+        return ServiceRoute.decide(target, guestPackage, containerPackages())
+    }
+
+    private fun crossProc(): com.tony.opengbox.core.runtime.crossproc.CrossProcClient =
+        com.tony.opengbox.core.runtime.crossproc.CrossProcClient.of(baseContext) { onLog(it) }
 
     // ---- M3.6：容器内 Service 启动/停止 ----
 
     override fun startService(service: Intent): ComponentName? {
+        val target = service.component?.packageName ?: service.`package`
+        if (ServiceRoute.decide(target, guestPackage, containerPackages()) == ServiceRoute.Kind.CROSS_PROCESS) {
+            target?.let {
+                onLog("startService 跨进程：$it/${service.component?.className}")
+                crossProc().start(service, guestPackage, it)
+                return ComponentName(it, service.component?.className ?: "")
+            }
+        }
         serviceHost?.start(service, guestPackage)?.let {
             onLog("startService → 容器内：${it.flattenToShortString()}")
             return it
