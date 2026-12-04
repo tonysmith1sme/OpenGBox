@@ -268,6 +268,10 @@ class GuestActivityHost(private val host: Activity) {
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
             guest = activity
+            LoggerCompat.i(
+                "guest 状态: finishing=" + activity.isFinishing + " destroyed=" + activity.isDestroyed +
+                    " hasWindow=" + (activity.window != null),
+            )
             val contentView = guest?.window?.decorView?.findViewById<android.view.ViewGroup>(android.R.id.content)
             val contentChildren = contentView?.childCount ?: 0
             val contentNames = contentView?.let { g ->
