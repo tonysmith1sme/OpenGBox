@@ -53,10 +53,14 @@ class ContainerRuntime(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
             putExtra(ProxyActivity.EXTRA_APK, app.apkPath)
             putExtra(ProxyActivity.EXTRA_SLOT, app.slot)
+            putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
         }
         return runCatching {
             context.startActivity(intent)
-            LaunchResult.Proxied("${component} @ ${SlotProcesses.processName(SlotProcesses.indexFor(app.slot))}")
+            LaunchResult.Proxied(
+                "${component} @ ${SlotProcesses.processName(SlotProcesses.indexFor(app.slot))}" +
+                    if (app.instanceId > 1) " #${app.instanceId}" else "",
+            )
         }.getOrElse { LaunchResult.Failed(it.message ?: "无法启动容器代理") }
     }
 

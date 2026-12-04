@@ -42,6 +42,7 @@ fun AppDetailSheet(
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onUninstall: () -> Unit,
+    onClone: () -> Unit = {},
     onScanIntegrity: () -> Unit = {},
     antiDetect: com.tony.opengbox.core.antidetect.AntiDetectConfig =
         com.tony.opengbox.core.antidetect.AntiDetectConfig(),
@@ -92,7 +93,10 @@ fun AppDetailSheet(
                     Spacer(Modifier.size(8.dp))
                     Text("打开")
                 }
-                OutlinedButton(onClick = onUninstall, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onClone, modifier = Modifier.weight(1f)) {
+                Text("多开")
+            }
+            OutlinedButton(onClick = onUninstall, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("移除")

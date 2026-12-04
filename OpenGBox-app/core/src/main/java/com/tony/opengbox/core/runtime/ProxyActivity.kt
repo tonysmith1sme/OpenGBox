@@ -39,7 +39,11 @@ open class ProxyActivity : Activity() {
         setContentView(root)
 
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
-        val app = runCatching { ContainerEngine.get(this).registry.find(pkg) }.getOrNull()
+        val instanceId = intent.getIntExtra(EXTRA_INSTANCE, 1)
+        val app = runCatching {
+            val registry = ContainerEngine.get(this).registry
+            registry.find(pkg, instanceId) ?: registry.find(pkg)
+        }.getOrNull()
 
         if (app == null) {
             showDiagnostics(
@@ -157,5 +161,8 @@ open class ProxyActivity : Activity() {
 
         /** 该页承载的槽位（决定落在哪个 `:gN` 进程）。 */
         const val EXTRA_SLOT = "opengbox.extra.slot"
+
+        /** 多开实例号（1 = 原实例）。 */
+        const val EXTRA_INSTANCE = "opengbox.extra.instance"
     }
 }

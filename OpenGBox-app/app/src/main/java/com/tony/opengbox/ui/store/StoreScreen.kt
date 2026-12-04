@@ -119,6 +119,14 @@ fun StoreScreen(onBack: () -> Unit) {
                                     .padding(start = 8.dp)
                                     .weight(1f),
                             )
+                            if (item.hasUpdate) {
+                                Text(
+                                    text = "可更新",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
                             Text(
                                 text = item.app.versionName,
                                 style = MaterialTheme.typography.labelMedium,
@@ -171,7 +179,13 @@ fun StoreScreen(onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .padding(top = 12.dp),
                             ) {
-                                Text(if (item.installedVersion == null) "下载并装进容器" else "重新下载安装")
+                                Text(
+                                    when {
+                                        item.installedVersion == null -> "下载并装进容器"
+                                        item.hasUpdate -> "更新到 ${item.app.versionName}"
+                                        else -> "重新下载安装"
+                                    },
+                                )
                             }
                         }
                     }

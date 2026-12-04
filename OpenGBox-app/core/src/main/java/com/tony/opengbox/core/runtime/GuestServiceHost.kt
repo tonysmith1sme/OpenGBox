@@ -66,8 +66,8 @@ class GuestServiceHost(
      * 的读写一律加锁；真正的 `onServiceConnected` 仍回主线程。
      */
     @Synchronized
-    fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String): Boolean {
-        val resolved = resolve(intent, callerPackage) ?: return false
+    fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String, callerInstanceId: Int = 1): Boolean {
+        val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.connections++
         conn?.let { connectionOf[it] = key(r.component) }
@@ -94,8 +94,8 @@ class GuestServiceHost(
     // ---------------------------------------------------------------- start/stop
 
     @Synchronized
-    fun start(intent: Intent, callerPackage: String): ComponentName? {
-        val resolved = resolve(intent, callerPackage) ?: return null
+    fun start(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
+        val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
         r.started = true
         val startId = nextStartId++
@@ -130,7 +130,7 @@ class GuestServiceHost(
      */
     @Synchronized
     fun bindAndGet(intent: Intent, callerPackage: String): IBinder? {
-        val resolved = resolve(intent, callerPackage) ?: run {
+        val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: run {
             log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
             return null
         }
@@ -156,7 +156,7 @@ class GuestServiceHost(
     /** 跨进程 startService：只起不回调。 */
     @Synchronized
     fun startAndForget(intent: Intent, callerPackage: String): Boolean {
-        val resolved = resolve(intent, callerPackage) ?: return false
+        val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.started = true
         val startId = nextStartId++
@@ -223,12 +223,17 @@ class GuestServiceHost(
      * TODO：安装期把「action → service」索引写进登记表（GBox 是在安装期预注册组件的），
      * 这样就能彻底摆脱启发式。
      */
-    private fun resolve(intent: Intent, callerPackage: String?): ComponentName? {
+    private fun resolve(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
         intent.component?.let { cn ->
             if (engine.registry.find(cn.packageName) != null) return cn
         }
         val pkg = intent.`package` ?: callerPackage ?: return null
-        val app = engine.registry.find(pkg) ?: return null
+        // 同包名时落到**调用方所在的实例**（多开互不串台）
+        val app = if (pkg == callerPackage) {
+            engine.registry.find(pkg, callerInstanceId) ?: engine.registry.find(pkg)
+        } else {
+            engine.registry.find(pkg)
+        } ?: return null
         val services = archiveServices(app) ?: return null
         if (services.isEmpty()) return null
 

@@ -100,6 +100,14 @@ class StoreManager(
         outcome
     }
 
+    /**
+     * 检查更新：拿目录里的版本与容器登记表比较（多开以 1 号实例为准）。
+     */
+    suspend fun checkUpdates(catalog: List<StoreApp>): kotlin.Result<List<UpdateItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching { UpdateChecker.plan(catalog, registry.list()) }
+        }
+
     companion object {
         const val BUILTIN_ASSET = "store/catalog.json"
 

@@ -19,20 +19,48 @@ class AppRegistry(private val file: File) {
         readSnapshot().apps
     }
 
+    /** 默认实例（instanceId = 1；没有 1 号时返回该包第一个实例）。 */
     fun find(packageName: String): InstalledApp? = synchronized(lock) {
-        readSnapshot().apps.firstOrNull { it.packageName == packageName }
+        val apps = readSnapshot().apps
+        apps.firstOrNull { it.packageName == packageName && it.instanceId == 1 }
+            ?: apps.firstOrNull { it.packageName == packageName }
+    }
+
+    /** 指定实例（多开）。 */
+    fun find(packageName: String, instanceId: Int): InstalledApp? = synchronized(lock) {
+        readSnapshot().apps.firstOrNull {
+            it.packageName == packageName && it.instanceId == instanceId
+        }
+    }
+
+    fun instancesOf(packageName: String): List<InstalledApp> = synchronized(lock) {
+        readSnapshot().apps.filter { it.packageName == packageName }.sortedBy { it.instanceId }
     }
 
     fun upsert(app: InstalledApp) = synchronized(lock) {
         val apps = readSnapshot().apps.toMutableList()
-        val idx = apps.indexOfFirst { it.packageName == app.packageName }
+        val idx = apps.indexOfFirst {
+            it.packageName == app.packageName && it.instanceId == app.instanceId
+        }
         if (idx >= 0) apps[idx] = app else apps.add(app)
         writeSnapshot(Snapshot(apps))
     }
 
-    fun remove(packageName: String) = synchronized(lock) {
-        val apps = readSnapshot().apps.filterNot { it.packageName == packageName }
+    /** 删除指定实例（默认实例 1）。 */
+    fun remove(packageName: String, instanceId: Int = 1) = synchronized(lock) {
+        val apps = readSnapshot().apps.filterNot {
+            it.packageName == packageName && it.instanceId == instanceId
+        }
         writeSnapshot(Snapshot(apps))
+    }
+
+    /** 下一个可用的实例号（多开时用）。 */
+    fun allocateInstanceId(packageName: String): Int = synchronized(lock) {
+        val used = readSnapshot().apps
+            .filter { it.packageName == packageName }
+            .map { it.instanceId }
+            .toSet()
+        (1..MAX_INSTANCES).firstOrNull { it !in used } ?: error("该应用的多开实例已满（上限 $MAX_INSTANCES）")
     }
 
     fun nextVirtualUid(): Int = synchronized(lock) {
@@ -100,6 +128,7 @@ class AppRegistry(private val file: File) {
         put("sizeBytes", app.sizeBytes)
         put("signatures", JSONArray().apply { app.signatures.forEach { put(it) } })
         put("splits", JSONArray().apply { app.splits.forEach { put(it) } })
+        put("instanceId", app.instanceId)
     }
 
     private fun fromJson(o: JSONObject): InstalledApp = InstalledApp(
@@ -124,6 +153,7 @@ class AppRegistry(private val file: File) {
         splits = o.optJSONArray("splits")?.let { arr ->
             (0 until arr.length()).map { arr.optString(it) }
         } ?: emptyList(),
+        instanceId = o.optInt("instanceId", 1),
     )
 
     private data class Snapshot(val apps: List<InstalledApp>)
@@ -131,6 +161,9 @@ class AppRegistry(private val file: File) {
     companion object {
         const val SCHEMA = 1
         const val MAX_SLOTS = 16
+
+        /** 同一应用最多几个实例（多开上限）。 */
+        const val MAX_INSTANCES = 8
         const val BASE_VIRTUAL_UID = 10_000
         private const val KEY_SCHEMA = "schema"
         private const val KEY_APPS = "apps"

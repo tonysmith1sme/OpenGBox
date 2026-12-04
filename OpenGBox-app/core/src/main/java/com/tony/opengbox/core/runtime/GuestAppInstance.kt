@@ -57,20 +57,21 @@ class GuestAppInstance(
 /** 实例缓存 + 构建入口。 */
 object GuestAppRuntime {
 
+    // 键是 instanceKey（多开时同一包名的不同实例必须各自一份）
     private val instances = HashMap<String, GuestAppInstance>()
 
     @Synchronized
     fun get(app: InstalledApp, hostContext: Context, log: (String) -> Unit = {}): GuestAppInstance {
-        instances[app.packageName]?.let { return it }
-        return build(app, hostContext, log).also { instances[app.packageName] = it }
+        instances[app.instanceKey]?.let { return it }
+        return build(app, hostContext, log).also { instances[app.instanceKey] = it }
     }
 
     @Synchronized
-    fun peek(packageName: String): GuestAppInstance? = instances[packageName]
+    fun peek(instanceKey: String): GuestAppInstance? = instances[instanceKey]
 
     @Synchronized
-    fun evict(packageName: String) {
-        instances.remove(packageName)
+    fun evict(instanceKey: String) {
+        instances.remove(instanceKey)
     }
 
     private fun build(app: InstalledApp, host: Context, log: (String) -> Unit): GuestAppInstance {
@@ -79,7 +80,7 @@ object GuestAppRuntime {
         require(apk.isFile) { "APK 不存在：${app.apkPath}" }
 
         // 1) 存储隔离（native 库、odex 都要落在容器私有目录里）
-        val storage = GuestStorage(engine.paths.root, app.packageName).ensure()
+        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId).ensure()
 
         // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
         // split APK 与 base 一起参与 native 库解包、类加载与资源合并
@@ -142,6 +143,7 @@ object GuestAppRuntime {
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
             guestPackage = app.packageName,
+            instanceId = app.instanceId,
             guestClassLoader = loader,
             guestResources = resources,
             storage = storage,

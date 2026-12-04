@@ -147,6 +147,7 @@ class ContainerEngine private constructor(context: Context) {
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
             slotOf = { pkg -> runCatching { registry.find(pkg)?.slot }.getOrNull() },
+            instanceOf = { pkg -> runCatching { registry.find(pkg)?.instanceId ?: 1 }.getOrDefault(1) },
             log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
         )
         val result = hook.install()

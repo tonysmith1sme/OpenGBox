@@ -33,6 +33,8 @@ import java.util.concurrent.Executor
 class GuestContext(
     hostContext: Context,
     private val guestPackage: String,
+    /** 多开实例号（1 = 原实例）。决定同包名服务落到哪个实例、以及数据目录。 */
+    private val instanceId: Int = 1,
     private val guestClassLoader: ClassLoader,
     private val guestResources: Resources,
     private val storage: GuestStorage? = null,
@@ -85,7 +87,7 @@ class GuestContext(
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
-                if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+                if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
 
             ServiceRoute.Kind.CROSS_PROCESS -> {
                 val target = service.component?.packageName ?: service.`package`
@@ -111,7 +113,7 @@ class GuestContext(
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
-                if (serviceHost?.bind(service, conn, guestPackage) == true) return true
+                if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
 
             ServiceRoute.Kind.CROSS_PROCESS -> {
                 val target = service.component?.packageName ?: service.`package`
@@ -145,7 +147,7 @@ class GuestContext(
                 return ComponentName(it, service.component?.className ?: "")
             }
         }
-        serviceHost?.start(service, guestPackage)?.let {
+        serviceHost?.start(service, guestPackage, instanceId)?.let {
             onLog("startService → 容器内：${it.flattenToShortString()}")
             return it
         }

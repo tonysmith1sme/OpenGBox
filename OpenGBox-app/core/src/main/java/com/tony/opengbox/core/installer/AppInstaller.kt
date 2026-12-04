@@ -81,15 +81,15 @@ class AppInstaller(
         }
     }
 
-    private fun commit(info: ApkInfo, apk: File, userId: Int): InstallOutcome {
+    private fun commit(info: ApkInfo, apk: File, userId: Int, instanceId: Int = 1): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
         }
 
-        val existing = registry.find(info.packageName)
-        val pkgDir = paths.appDir(userId, info.packageName)
-        val target = paths.apkFile(userId, info.packageName)
-        val iconFile = paths.iconFile(userId, info.packageName)
+        val existing = registry.find(info.packageName, instanceId)
+        val pkgDir = paths.appDir(userId, info.packageName, instanceId)
+        val target = paths.apkFile(userId, info.packageName, instanceId)
+        val iconFile = paths.iconFile(userId, info.packageName, instanceId)
 
         return runCatching {
             pkgDir.mkdirs()
@@ -117,6 +117,7 @@ class AppInstaller(
                 launchComponent = info.launchComponent,
                 signatures = info.signatures,
                 sizeBytes = info.sizeBytes,
+                instanceId = instanceId,
             )
             registry.upsert(app)
             InstallOutcome.Success(app, reinstalled = existing != null)
@@ -125,15 +126,69 @@ class AppInstaller(
         }
     }
 
-    suspend fun uninstall(packageName: String, userId: Int = ContainerPaths.DEFAULT_USER_ID): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = registry.find(packageName) ?: return@withContext false
-            registry.remove(packageName)
-            paths.appDir(userId, packageName).deleteRecursively()
-            paths.dataDir(userId, packageName).deleteRecursively()
-            app.apkPath.let { runCatching { File(it).delete() } }
-            true
-        }
+    suspend fun uninstall(
+        packageName: String,
+        instanceId: Int = 1,
+        userId: Int = ContainerPaths.DEFAULT_USER_ID,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val app = registry.find(packageName, instanceId) ?: return@withContext false
+        registry.remove(packageName, instanceId)
+        paths.appDir(userId, packageName, instanceId).deleteRecursively()
+        paths.dataDir(userId, packageName, instanceId).deleteRecursively()
+        app.apkPath.let { runCatching { File(it).delete() } }
+        true
+    }
+
+    /**
+     * 多开：为已有应用创建一个独立实例（独立的 APK 目录、数据目录、槽位与虚拟 uid）。
+     *
+     * 不复制应用数据（副本是"新装一份"），只复用同一份 APK 内容。
+     */
+    suspend fun createInstance(
+        source: InstalledApp,
+        userId: Int = ContainerPaths.DEFAULT_USER_ID,
+    ): InstallOutcome = withContext(Dispatchers.IO) {
+        runCatching {
+            val instanceId = registry.allocateInstanceId(source.packageName)
+            val srcApk = File(source.apkPath)
+            if (!srcApk.isFile) return@runCatching InstallOutcome.Failure("源实例的 APK 不存在")
+
+            val pkgDir = paths.appDir(userId, source.packageName, instanceId).apply { mkdirs() }
+            val target = paths.apkFile(userId, source.packageName, instanceId)
+            srcApk.copyTo(target, overwrite = true)
+
+            // split 一起复制
+            val splitPaths = ArrayList<String>(source.splits.size)
+            source.splits.map(::File).filter { it.isFile }.forEachIndexed { index, file ->
+                val splitTarget = File(pkgDir, "split-$index.apk")
+                file.copyTo(splitTarget, overwrite = true)
+                splitPaths += splitTarget.absolutePath
+            }
+
+            // 图标一起复制（没有就留空）
+            val iconPath = source.iconPath?.let { path ->
+                val src = File(path)
+                if (!src.isFile) null else {
+                    val dst = paths.iconFile(userId, source.packageName, instanceId)
+                    src.copyTo(dst, overwrite = true)
+                    dst.absolutePath
+                }
+            }
+
+            val clone = source.copy(
+                userId = userId,
+                virtualUid = registry.nextVirtualUid(),
+                slot = registry.allocateSlot(),
+                installedAt = System.currentTimeMillis(),
+                apkPath = target.absolutePath,
+                iconPath = iconPath,
+                splits = splitPaths,
+                instanceId = instanceId,
+            )
+            registry.upsert(clone)
+            InstallOutcome.Success(clone, reinstalled = false)
+        }.getOrElse { InstallOutcome.Failure(it.message ?: "创建多开失败") }
+    }
 
     private fun saveIcon(bitmap: Bitmap, dst: File): String? = runCatching {
         dst.parentFile?.mkdirs()

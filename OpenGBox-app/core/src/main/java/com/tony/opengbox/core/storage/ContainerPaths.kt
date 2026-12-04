@@ -4,15 +4,20 @@ import android.content.Context
 import java.io.File
 
 /**
- * 容器目录布局（与 docs/附录B 约定一致）。
+ * 容器目录布局（与 docs/附录B 约定一致），**多开实例各自一份**。
  *
  * ```
  * files/container/
  * ├── users/0/apps.json
- * ├── users/0/apps/<pkg>/{base.apk,icon.png}
- * ├── users/0/data/<pkg>/
+ * ├── users/0/apps/<pkg>/{base.apk,icon.png,split-N.apk}          ← 实例 1
+ * ├── users/0/apps/<pkg>#2/{…}                                    ← 实例 2
+ * ├── users/0/data/<pkg>/{files,cache,databases,external}         ← 实例 1
+ * ├── users/0/data/<pkg>#2/{…}                                    ← 实例 2
  * └── users/0/profile.json
  * ```
+ *
+ * 多开的关键就是"包名相同、目录不同"：guest 始终看到 `/data/data/<pkg>`，
+ * 具体落到哪一份由每个实例自己的 native IO 规则决定（规则是按进程下发的）。
  */
 class ContainerPaths(context: Context) {
 
@@ -22,22 +27,33 @@ class ContainerPaths(context: Context) {
 
     fun appsDir(userId: Int): File = File(userDir(userId), "apps")
 
-    fun appDir(userId: Int, packageName: String): File =
-        File(appsDir(userId), sanitize(packageName))
+    fun appDir(userId: Int, packageName: String, instanceId: Int = 1): File =
+        File(appsDir(userId), instanceDirName(packageName, instanceId))
 
-    fun apkFile(userId: Int, packageName: String): File =
-        File(appDir(userId, packageName), "base.apk")
+    fun apkFile(userId: Int, packageName: String, instanceId: Int = 1): File =
+        File(appDir(userId, packageName, instanceId), "base.apk")
 
-    fun iconFile(userId: Int, packageName: String): File =
-        File(appDir(userId, packageName), "icon.png")
+    fun iconFile(userId: Int, packageName: String, instanceId: Int = 1): File =
+        File(appDir(userId, packageName, instanceId), "icon.png")
 
-    fun dataDir(userId: Int, packageName: String): File =
-        File(userDir(userId), "data/${sanitize(packageName)}")
+    fun dataDir(userId: Int, packageName: String, instanceId: Int = 1): File =
+        File(userDir(userId), "data/${instanceDirName(packageName, instanceId)}")
 
     fun registryFile(userId: Int): File = File(userDir(userId), "apps.json")
 
     /** 临时目录：安装时先落在 cache，校验通过后再 mv 到 apps/。 */
     fun stagingDir(context: Context): File = File(context.cacheDir, "staging").apply { mkdirs() }
+
+    /**
+     * 实例目录名：`<pkg>` 或 `<pkg>#N`。
+     *
+     * 包名只允许 `[A-Za-z0-9._]`（避免路径穿越），实例号单独拼接，
+     * 因此 `#` 不会出现在用户可控的包名里，目录名天然唯一。
+     */
+    fun instanceDirName(packageName: String, instanceId: Int = 1): String {
+        val safe = sanitize(packageName)
+        return if (instanceId <= 1) safe else "$safe#$instanceId"
+    }
 
     /**
      * 包名只允许 `[A-Za-z0-9._]`，避免路径穿越（`../`）把文件写到容器根之外。

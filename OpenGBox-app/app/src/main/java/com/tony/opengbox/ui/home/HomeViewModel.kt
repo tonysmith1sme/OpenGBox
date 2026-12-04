@@ -154,10 +154,30 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun uninstall(app: InstalledApp, onDone: () -> Unit) {
         viewModelScope.launch {
-            engine.installer.uninstall(app.packageName)
+            engine.installer.uninstall(app.packageName, app.instanceId)
             refresh()
             _state.value = _state.value.copy(message = "已移除 ${app.label}")
             onDone()
+        }
+    }
+
+    /** 多开：为已有应用创建独立实例（独立数据目录/槽位/uid）。 */
+    fun cloneInstance(app: InstalledApp) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(installing = true, message = null)
+            when (val r = engine.installer.createInstance(app)) {
+                is InstallOutcome.Success -> {
+                    refresh()
+                    _state.value = _state.value.copy(
+                        installing = false,
+                        message = "已创建多开：${r.app.displayLabel}",
+                    )
+                }
+
+                is InstallOutcome.Failure -> {
+                    _state.value = _state.value.copy(installing = false, message = "多开失败：${r.reason}")
+                }
+            }
         }
     }
 

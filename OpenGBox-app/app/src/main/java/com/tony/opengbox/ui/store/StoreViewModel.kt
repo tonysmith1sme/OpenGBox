@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 data class StoreItemUi(
     val app: StoreApp,
     val installedVersion: String? = null,
+    val hasUpdate: Boolean = false,
     val installing: Boolean = false,
     val progress: Int = 0,
     val stage: String = "",
@@ -48,8 +49,17 @@ class StoreViewModel(app: Application) : AndroidViewModel(app) {
                 val installed = withContext(Dispatchers.IO) {
                     catalog.apps.associate { it.packageName to engine.registry.find(it.packageName)?.versionName }
                 }
+                // 更新检查：目录版本 vs 容器登记版本（多开以 1 号实例为准）
+                val updates = engine.store.checkUpdates(catalog.apps).getOrNull().orEmpty()
+                    .associateBy { it.app.packageName }
                 _state.value = _state.value.copy(
-                    items = catalog.apps.map { StoreItemUi(it, installed[it.packageName]) },
+                    items = catalog.apps.map { app ->
+                        StoreItemUi(
+                            app = app,
+                            installedVersion = installed[app.packageName],
+                            hasUpdate = updates[app.packageName]?.hasUpdate == true,
+                        )
+                    },
                     loading = false,
                     source = catalog.releaseTag.ifBlank { engine.store.catalogSource() },
                     message = if (catalog.apps.isEmpty()) "目录为空：请在下方填写目录地址，或把 catalog.json 放进 assets/store/" else null,

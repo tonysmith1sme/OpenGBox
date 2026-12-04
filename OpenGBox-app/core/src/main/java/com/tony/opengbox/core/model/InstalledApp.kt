@@ -25,7 +25,17 @@ data class InstalledApp(
     val sizeBytes: Long,
     /** 配置 split（Play 分发的应用常见）；按安装顺序保存绝对路径。 */
     val splits: List<String> = emptyList(),
+    /** 多开实例号：1 = 原实例，2..N = 副本（同一包名可以有多个实例）。 */
+    val instanceId: Int = 1,
 ) {
+    /** 实例级唯一键（包名相同、实例不同要区分）。 */
+    val instanceKey: String
+        get() = if (instanceId <= 1) packageName else "$packageName#$instanceId"
+
+    /** 界面上显示的名字（多开时带序号）。 */
+    val displayLabel: String
+        get() = if (instanceId <= 1) label else "$label (${instanceId})"
+
     /** 供 UI 直接显示的一行副标题。 */
     val subtitle: String
         get() = buildString {

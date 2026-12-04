@@ -210,7 +210,7 @@ private fun AppGrid(
                 )
             }
         }
-        items(apps, key = { it.packageName }) { app ->
+        items(apps, key = { it.instanceKey }) { app ->
             AppTile(app = app, onClick = { onAppClick(app) })
         }
     }
@@ -239,7 +239,7 @@ private fun AppTile(app: InstalledApp, onClick: () -> Unit) {
             )
         }
         Text(
-            text = app.label,
+            text = app.displayLabel,
             style = MaterialTheme.typography.bodySmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

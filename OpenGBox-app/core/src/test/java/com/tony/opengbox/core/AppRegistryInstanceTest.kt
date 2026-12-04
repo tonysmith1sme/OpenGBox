@@ -1,0 +1,105 @@
+package com.tony.opengbox.core
+
+import com.tony.opengbox.core.model.InstalledApp
+import com.tony.opengbox.core.storage.AppRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 登记表的多实例语义（多开）与原子写。
+ *
+ * 用真实文件 + 真 org.json 跑（不是 mock），因为这里要验证的正是
+ * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
+ */
+class AppRegistryInstanceTest {
+
+    private fun tempRegistry(): AppRegistry =
+        AppRegistry(File.createTempFile("apps", ".json").also { it.delete() })
+
+    private fun app(pkg: String, instanceId: Int, slot: Int, versionCode: Long = 1) = InstalledApp(
+        packageName = pkg,
+        label = pkg,
+        versionName = "1.0",
+        versionCode = versionCode,
+        userId = 0,
+        virtualUid = 10000 + instanceId,
+        slot = slot,
+        abi = "arm64-v8a",
+        minSdk = 26,
+        targetSdk = 28,
+        installedAt = 0,
+        apkPath = "/tmp/$pkg-$instanceId.apk",
+        iconPath = null,
+        launchComponent = null,
+        signatures = listOf("abc"),
+        sizeBytes = 100,
+        instanceId = instanceId,
+    )
+
+    @Test
+    fun `同一包名的多个实例可以共存`() {
+        val registry = tempRegistry()
+        registry.upsert(app("com.a", 1, slot = 1))
+        registry.upsert(app("com.a", 2, slot = 2))
+
+        assertEquals(2, registry.instancesOf("com.a").size)
+        assertEquals(2, registry.find("com.a", 2)?.instanceId)
+        // find(pkg) 默认取 1 号实例
+        assertEquals(1, registry.find("com.a")?.instanceId)
+    }
+
+    @Test
+    fun `实例号写入后能读回`() {
+        val registry = tempRegistry()
+        registry.upsert(app("com.a", 3, slot = 5, versionCode = 42))
+
+        val reloaded = AppRegistry(File(registry.javaClass.getDeclaredField("file").let { f ->
+            f.isAccessible = true
+            (f.get(registry) as File).absolutePath
+        }))
+        assertEquals(3, reloaded.find("com.a", 3)?.instanceId)
+        assertEquals(42L, reloaded.find("com.a", 3)?.versionCode)
+    }
+
+    @Test
+    fun `删除只影响指定实例`() {
+        val registry = tempRegistry()
+        registry.upsert(app("com.a", 1, slot = 1))
+        registry.upsert(app("com.a", 2, slot = 2))
+
+        registry.remove("com.a", 2)
+        assertEquals(1, registry.instancesOf("com.a").size)
+        assertNull(registry.find("com.a", 2))
+        assertEquals(1, registry.find("com.a", 1)?.instanceId)
+    }
+
+    @Test
+    fun `分配实例号跳过已用`() {
+        val registry = tempRegistry()
+        registry.upsert(app("com.a", 1, slot = 1))
+        registry.upsert(app("com.a", 3, slot = 3))
+        assertEquals(2, registry.allocateInstanceId("com.a"))
+    }
+
+    @Test
+    fun `多开上限内可用`() {
+        val registry = tempRegistry()
+        (1..AppRegistry.MAX_INSTANCES).forEach { registry.upsert(app("com.a", it, slot = it)) }
+        assertTrue(
+            runCatching { registry.allocateInstanceId("com.a") }.isFailure,
+        )
+    }
+
+    @Test
+    fun `instanceKey 与显示名`() {
+        val first = app("com.a", 1, slot = 1)
+        val second = app("com.a", 2, slot = 2)
+        assertEquals("com.a", first.instanceKey)
+        assertEquals("com.a#2", second.instanceKey)
+        assertEquals("com.a", first.displayLabel)
+        assertEquals("com.a (2)", second.displayLabel)
+    }
+}
