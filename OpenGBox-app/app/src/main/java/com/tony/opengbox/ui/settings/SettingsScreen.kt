@@ -33,6 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +92,23 @@ fun SettingsScreen(
     var hookStatus by remember { mutableStateOf(engine.frameworkHookStatus()) }
     var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
     var notificationHook by remember { mutableStateOf(engine.notificationHookStatus()) }
+
+    // 框架 Hook 的安装结果是**本进程内存态**：冷启动后必然为空。
+    // 之前只在「点一下」或打开容器页时才安装，导致每次进设置都先显示"未安装"，
+    // 看着像是引擎缺失。进入设置时自动装一次，状态才是真实的。
+    var hookInstalling by remember { mutableStateOf(hookStatus == null) }
+    LaunchedEffect(Unit) {
+        if (engine.frameworkHookStatus() == null) {
+            hookInstalling = true
+            withContext(Dispatchers.IO) {
+                runCatching { engine.installFrameworkHooks() }
+            }
+            hookStatus = engine.frameworkHookStatus()
+            accountHook = engine.accountHookStatus()
+            notificationHook = engine.notificationHookStatus()
+            hookInstalling = false
+        }
+    }
     val pushStatus = remember { engine.pushStatus() }
     var overlayGranted by remember {
         mutableStateOf(com.tony.opengbox.core.engine.extension.overlay.OverlaySupport.status(context).granted)
@@ -101,7 +121,8 @@ fun SettingsScreen(
     }
 
     val hookLine = when {
-        hookStatus == null -> "未安装（点进去安装）"
+        hookInstalling -> "正在接管…"
+        hookStatus == null -> "未接管（点此重试）"
         hookStatus!!.installed -> "${hookStatus!!.target} 已接管"
         else -> "不可用：${hookStatus!!.note}"
     }
