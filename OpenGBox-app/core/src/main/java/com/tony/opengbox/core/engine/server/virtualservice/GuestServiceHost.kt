@@ -56,10 +56,17 @@ class GuestServiceHost(
 
     private val main = Handler(Looper.getMainLooper())
     private val running = HashMap<String, Running>()
+
+    /** 服务状态登记（GBox `server/customservice` 的一层）：与 running 同步，供诊断/跨进程复用。 */
+    private val registry = com.tony.opengbox.core.engine.server.customservice.GuestServiceRegistry()
     private val connectionOf = HashMap<ServiceConnection, String>()
     private var nextStartId = 1
 
     fun isRunning(component: ComponentName): Boolean = running.containsKey(key(component))
+
+    /** 诊断/验收：当前进程内的服务状态快照。 */
+    fun serviceStates(): List<com.tony.opengbox.core.engine.server.customservice.GuestServiceRegistry.Entry> =
+        registry.all()
 
     // ---------------------------------------------------------------- bind
 
@@ -74,6 +81,7 @@ class GuestServiceHost(
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.connections++
+        registry.onBind(r.instance.app.instanceKey, r.component.className)
         conn?.let { connectionOf[it] = key(r.component) }
         val binder = r.binder
         log("service bind: ${r.component.flattenToShortString()} binder=${binder != null}")
@@ -102,6 +110,7 @@ class GuestServiceHost(
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
         r.started = true
+        registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
         runCatching {
             r.service.onStartCommand(intent, 0, startId)
@@ -153,6 +162,7 @@ class GuestServiceHost(
             ?: return false
         val r = running[key(component)] ?: return false
         r.connections = (r.connections - 1).coerceAtLeast(0)
+        registry.onUnbind(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0 && !r.started) stopInstance(r)
         return true
     }
@@ -163,6 +173,7 @@ class GuestServiceHost(
         val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.started = true
+        registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
         runCatching { r.service.onStartCommand(intent, 0, startId) }
             .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
@@ -175,6 +186,7 @@ class GuestServiceHost(
 
     private fun stopInstance(r: Running) {
         running.remove(key(r.component))
+        runCatching { registry.onStop(r.instance.app.instanceKey, r.component.className) }
         runCatching { r.service.onUnbind(Intent()) }
         runCatching {
             r.service.onDestroy()
