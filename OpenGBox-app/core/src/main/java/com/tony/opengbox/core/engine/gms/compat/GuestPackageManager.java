@@ -5,7 +5,9 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
 import android.content.pm.VersionedPackage;
+import com.tony.opengbox.core.engine.gms.spoof.SpoofSignatures;
 
 /**
  * PackageManager response layer inside the container (M5).
@@ -36,9 +38,40 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     public GuestPackageManager(PackageManager base, GmsPackageState state, int fakeUid) {
+        this(base, state, fakeUid, true);
+    }
+
+    /** @param spoofSignatures 是否把伪装表里的包签名换成正版证书（见 SpoofSignatures） */
+    public GuestPackageManager(PackageManager base, GmsPackageState state, int fakeUid,
+                               boolean spoofSignatures) {
         this.base = base;
         this.state = state;
         this.fakeUid = fakeUid;
+        this.spoofSignatures = spoofSignatures;
+    }
+
+    private final boolean spoofSignatures;
+    private boolean spoofLogged = false;
+
+    /**
+     * 把 {@link PackageInfo#signatures} 换成正版证书。
+     *
+     * 签名校验只比对证书字节，不验证「这个 APK 是否真被该证书签过」，
+     * 所以替换 DER 就足以让 `getPackageInfo(GET_SIGNATURES)` 的调用方认为
+     * 这是 Google（或 microG）签名的包。
+     */
+    private PackageInfo withSpoofedSignatures(PackageInfo info) {
+        if (!spoofSignatures || info == null) return info;
+        Signature spoofed = SpoofSignatures.INSTANCE.signatureFor(info.packageName);
+        if (spoofed == null) return info;
+        info.signatures = new Signature[]{spoofed};
+        if (!spoofLogged) {
+            spoofLogged = true;
+            android.util.Log.i("OpenGBoxSpoof",
+                    "签名伪装生效：" + info.packageName + " → "
+                            + SpoofSignatures.INSTANCE.spoofedPackages().size() + " 个包在伪装表内");
+        }
+        return info;
     }
 
     /** 把结果里的 uid 换成伪值（-1 时原样返回）。 */
@@ -95,12 +128,31 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public int checkSignatures(int p0, int p1) {
-        return base.checkSignatures(p0, p1);
+        // 同一个伪 uid 一定「同签名」；否则交给宿主判断
+        if (spoofSignatures && p0 == p1) return PackageManager.SIGNATURE_MATCH;
+        return runCatchingInt(p0, p1);
     }
 
     @Override
     public int checkSignatures(java.lang.String p0, java.lang.String p1) {
-        return base.checkSignatures(p0, p1);
+        // 两个包都伪装成同一张证书（例如 GMS 与 Play Store）→ 视为同签名
+        if (spoofSignatures && SpoofSignatures.INSTANCE.sameIdentity(p0, p1)) {
+            return PackageManager.SIGNATURE_MATCH;
+        }
+        try {
+            return base.checkSignatures(p0, p1);
+        } catch (Throwable t) {
+            // guest 包在宿主里并不存在，问宿主要签名只会抛异常
+            return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+        }
+    }
+
+    private int runCatchingInt(int p0, int p1) {
+        try {
+            return base.checkSignatures(p0, p1);
+        } catch (Throwable t) {
+            return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+        }
     }
 
     @Override
@@ -306,12 +358,26 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return GmsResolver.getPackageInfo(base, state, p0, p1);
+        return withSpoofedSignatures(GmsResolver.getPackageInfo(base, state, p0, p1));
+    }
+
+    /**
+     * 从 APK 归档读包信息。
+     *
+     * 这个方法是 public 非 abstract，原来的委托块里没有它；但 microG 自检的
+     * `firstSignatureDigest(context, pkg, archive = true)` 走的正是它 ——
+     * 不覆盖的话，从「已安装包」读到的是伪签名、从「APK 文件」读到的是真签名，
+     * 两处不一致会直接被判定为篡改。
+     */
+    @Override
+    public PackageInfo getPackageArchiveInfo(String archiveFilePath, int flags) {
+        PackageInfo info = base.getPackageArchiveInfo(archiveFilePath, flags);
+        return withSpoofedSignatures(info);
     }
 
     @Override
     public android.content.pm.PackageInfo getPackageInfo(java.lang.String p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
-        return withFakeUid(GmsResolver.getPackageInfo(base, state, p0, p1));
+        return withSpoofedSignatures(withFakeUid(GmsResolver.getPackageInfo(base, state, p0, p1)));
     }
 
     @Override
