@@ -12,7 +12,7 @@ import com.tony.opengbox.core.runtime.ContainerRuntime
 import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.core.storage.ContainerPaths
-
+import com.tony.opengbox.core.engine.servicehook.*
 /**
  * 容器引擎门面：UI 层只跟它打交道。
  *
@@ -140,7 +140,7 @@ class ContainerEngine private constructor(context: Context) {
      *
      * 1. **AM/ATMS 代理**：guest `Activity.startActivity()` 能被接管的**唯一**挂点
      *    （那条路径走 `Instrumentation.execStartActivity`，隐藏 API，不可覆写）；
-     * 2. **账号服务注入**：把 `account` 服务换成 [com.tony.opengbox.core.hook.BinderTap]，
+     * 2. **账号服务注入**：把 `account` 服务换成 [com.tony.opengbox.core.engine.servicehook.BinderTap]，
      *    让 guest 的 `AccountManager.getAccountsByType("com.google")` 能看到账号。
      */
     @Synchronized

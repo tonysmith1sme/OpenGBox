@@ -3,10 +3,11 @@ package com.tony.opengbox.core.account
 import android.accounts.Account
 import android.os.IBinder
 import android.os.Parcel
-import com.tony.opengbox.core.hook.BinderTap
-import com.tony.opengbox.core.hook.HiddenApi
+import com.tony.opengbox.core.engine.servicehook.BinderTap
+import com.tony.opengbox.core.engine.reflect.HiddenApi
 import com.tony.opengbox.core.integrity.parcel.AidlParcel
-
+import com.tony.opengbox.core.engine.reflect.*
+import com.tony.opengbox.core.engine.servicehook.*
 /**
  * 账号服务注入（计划里的 T5.1）。
  *

@@ -1,12 +1,12 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.hook.GuestIntentRouter
-import com.tony.opengbox.core.hook.IntentRoute
-import com.tony.opengbox.core.hook.IntentSpec
+import com.tony.opengbox.core.engine.systemservice.GuestIntentRouter
+import com.tony.opengbox.core.engine.systemservice.IntentRoute
+import com.tony.opengbox.core.engine.systemservice.IntentSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
+import com.tony.opengbox.core.engine.systemservice.*
 /** 意图路由决策单测（多 Activity 的核心判断，纯逻辑）。 */
 class GuestIntentRouterTest {
 

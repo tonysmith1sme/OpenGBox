@@ -9,10 +9,11 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
-import com.tony.opengbox.core.hook.BinderTap
-import com.tony.opengbox.core.hook.HiddenApi
+import com.tony.opengbox.core.engine.servicehook.BinderTap
+import com.tony.opengbox.core.engine.reflect.HiddenApi
 import com.tony.opengbox.core.integrity.parcel.AidlParcel
-
+import com.tony.opengbox.core.engine.reflect.*
+import com.tony.opengbox.core.engine.servicehook.*
 /**
  * `enqueueNotificationWithTag` 的入参解析（纯逻辑，可 JVM 单测）。
  *

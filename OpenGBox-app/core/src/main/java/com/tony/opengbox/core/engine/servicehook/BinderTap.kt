@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.hook
+package com.tony.opengbox.core.engine.servicehook
 
 import android.os.Binder
 import android.os.IBinder

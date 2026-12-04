@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.hook
+package com.tony.opengbox.core.engine.systemservice
 
 /**
  * 意图路由（纯逻辑，可 JVM 单测）。
