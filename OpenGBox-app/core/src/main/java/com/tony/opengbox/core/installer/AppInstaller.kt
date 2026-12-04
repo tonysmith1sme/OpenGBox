@@ -48,11 +48,47 @@ class AppInstaller(
             }
         }
 
+    /**
+     * 安装一个文件。
+     *
+     * 输入可能是单个 APK，也可能是容器（`.apks` / `.xapk` / `.apkm` / `.apkx`，
+     * 甚至被改名的 ZIP）。容器先交给 [BundleExtractor] 解出 base + split，
+     * 再按普通安装提交 —— split 必须一起进容器，否则 App Bundle 应用缺资源会闪退。
+     */
     suspend fun installFile(apk: File, userId: Int = ContainerPaths.DEFAULT_USER_ID): InstallOutcome =
         withContext(Dispatchers.IO) {
-            when (val r = inspector.inspect(apk)) {
-                is InspectResult.Error -> InstallOutcome.Failure(r.reason)
-                is InspectResult.Ok -> commit(r.info, apk, userId)
+            val workDir = File(paths.stagingDir(context), "bundle-${System.currentTimeMillis()}")
+            // extractIfContainer 本身返回 Result，不要再套一层 runCatching（会得到 Result<Result<…>>）
+            val bundle = BundleExtractor(context).extractIfContainer(apk, workDir)
+                .getOrElse { t ->
+                    workDir.deleteRecursively()
+                    return@withContext InstallOutcome.Failure(
+                        "解包失败：${t.message ?: t.javaClass.simpleName}",
+                    )
+                }
+
+            try {
+                if (bundle != null) {
+                    val label = bundle.kind.label
+                    when (val r = inspector.inspect(bundle.base)) {
+                        is InspectResult.Error -> InstallOutcome.Failure("[$label] ${r.reason}")
+                        is InspectResult.Ok -> commit(
+                            info = r.info,
+                            apk = bundle.base,
+                            splits = bundle.splits,
+                            obb = bundle.obb,
+                            userId = userId,
+                            sourceLabel = label,
+                        )
+                    }
+                } else {
+                    when (val r = inspector.inspect(apk)) {
+                        is InspectResult.Error -> InstallOutcome.Failure(r.reason)
+                        is InspectResult.Ok -> commit(r.info, apk, userId = userId)
+                    }
+                }
+            } finally {
+                if (bundle != null) bundle.cleanup() else workDir.deleteRecursively()
             }
         }
 
@@ -81,7 +117,15 @@ class AppInstaller(
         }
     }
 
-    private fun commit(info: ApkInfo, apk: File, userId: Int, instanceId: Int = 1): InstallOutcome {
+    private fun commit(
+        info: ApkInfo,
+        apk: File,
+        splits: List<File> = emptyList(),
+        obb: List<File> = emptyList(),
+        userId: Int,
+        instanceId: Int = 1,
+        sourceLabel: String? = null,
+    ): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
         }
@@ -96,6 +140,30 @@ class AppInstaller(
             if (target.exists()) target.delete()
             if (!apk.renameTo(target)) {
                 apk.copyTo(target, overwrite = true)
+            }
+
+            // split APK 落到包目录；重装时先清掉上一份，避免残留旧配置
+            pkgDir.listFiles { f ->
+                f.isFile && f.name.startsWith("split-") && f.name.endsWith(".apk")
+            }?.forEach { runCatching { it.delete() } }
+
+            val splitPaths = ArrayList<String>(splits.size)
+            splits.filter { it.isFile }.forEachIndexed { index, file ->
+                val splitTarget = File(pkgDir, "split-$index.apk")
+                runCatching { file.copyTo(splitTarget, overwrite = true) }
+                    .onSuccess { splitPaths += splitTarget.absolutePath }
+            }
+
+            // OBB 不走包目录：guest 读 Android/obb/<pkg>/ 时被路径规则映射到
+            // dataDir/external/obb，所以直接放那里
+            if (obb.isNotEmpty()) {
+                val obbDir = File(paths.dataDir(userId, info.packageName, instanceId), "external/obb")
+                if (obbDir.mkdirs() || obbDir.isDirectory) {
+                    obbDir.listFiles { f -> f.name.endsWith(".obb") }?.forEach { runCatching { it.delete() } }
+                    obb.filter { it.isFile }.forEach { file ->
+                        runCatching { file.copyTo(File(obbDir, file.name), overwrite = true) }
+                    }
+                }
             }
 
             val iconPath = info.icon?.let { bmp -> saveIcon(bmp, iconFile) }
@@ -117,6 +185,7 @@ class AppInstaller(
                 launchComponent = info.launchComponent,
                 signatures = info.signatures,
                 sizeBytes = info.sizeBytes,
+                splits = splitPaths,
                 instanceId = instanceId,
             )
             registry.upsert(app)

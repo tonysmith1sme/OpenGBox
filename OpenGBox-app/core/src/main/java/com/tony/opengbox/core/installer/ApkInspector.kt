@@ -35,13 +35,37 @@ sealed interface InspectResult {
 /**
  * 用系统 PackageManager 解析**未安装**的 APK（`getPackageArchiveInfo`），不需要安装进系统。
  * 这是"容器库"能独立于系统安装状态工作的基础。
+ *
+ * 也接受**APK 容器**（`.apks` / `.xapk` / `.apkm` / `.apkx`，或改名成 `.apk` 的 ZIP）：
+ * 先交给 [BundleExtractor] 解出 base APK 再解析。这样任何调用点（安装、预览、校验）
+ * 都不用各自处理"文件可能是压缩包"这件事。
  */
 class ApkInspector(private val context: Context) {
 
     @Suppress("DEPRECATION")
-    fun inspect(apk: File): InspectResult {
-        if (!apk.isFile || apk.length() <= 0L) return InspectResult.Error("APK 文件不存在或为空")
+    fun inspect(file: File): InspectResult {
+        if (!file.isFile || file.length() <= 0L) return InspectResult.Error("安装包文件不存在或为空")
 
+        // 容器 → 解出 base APK 再解析；普通 APK 这里拿到 null，直接往下走
+        val workDir = File(context.cacheDir, "inspect-${System.currentTimeMillis()}")
+        val bundle = BundleExtractor(context).extractIfContainer(file, workDir).getOrNull()
+        if (bundle == null) {
+            workDir.deleteRecursively()
+            return inspectApk(file)
+        }
+
+        return try {
+            when (val r = inspectApk(bundle.base)) {
+                is InspectResult.Ok -> InspectResult.Ok(r.info)
+                is InspectResult.Error -> InspectResult.Error("[${bundle.kind.label}] ${r.reason}")
+            }
+        } finally {
+            bundle.cleanup()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun inspectApk(apk: File): InspectResult {
         val pm = context.packageManager
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SIGNATURES
         val pi = runCatching { pm.getPackageArchiveInfo(apk.absolutePath, flags) }
