@@ -27,6 +27,7 @@
 - 第十八部分 内置 microG 与离线部署
 - 第十九部分 Service、通知与推送的容器化
 - 第二十部分 多进程与容器内并发
+- 第二十一部分 跨进程 Service
 - 附录 A 组件与关键类清单
 - 附录 B 配置与数据格式
 
@@ -85,6 +86,7 @@
 | [18 内置 microG 与离线部署](18-内置microG与离线部署.md) | 把 microG 打进 APK、`-hw` 变体选择、sha256 锁定、运行期解包装容器、guest native 库、体积与磁盘占用 | 应用/发布 |
 | [19 Service、通知与推送容器化](19-Service通知与推送容器化.md) | Service 生命周期宿主、通知接管与重发、推送网关与华为通道判定、与 GBox 功能差距 | 系统/应用 |
 | [20 多进程与容器内并发](20-多进程与容器内并发.md) | 槽位→独立进程（`:g1..:g8`）、与 `:vlapp01..64` 的对照、线程模型与加锁点、真机验收 | 系统/架构 |
+| [21 跨进程 Service](21-跨进程Service.md) | 主进程中转 + 进程代理、线协议、路由决策、与 GBox `servicehook` 的对照 | 系统 |
 | [附录 A 组件与关键类清单](appendix/A-组件与关键类清单.md) | 1378 个组件归类、导出组件攻击面、关键类角色 | 系统工程师 |
 | [附录 B 配置与数据格式](appendix/B-配置与数据格式.md) | 预置清单、安装登记、设备模板、GMS 策略、权限策略、日志 | 应用工程师 |
 | [附录 C 组件清单 CSV](appendix/A-组件清单.csv) | 1378 条组件（type/name/process/exported/authorities/permission） | 检索用 |
@@ -4607,6 +4609,173 @@ adb shell ps -A | Select-String "com.tony.opengbox"
 - **并发**：把线程模型显式写下来（主线程 / IO / Binder / native 回调），并把共享的可变状态都加上锁；
 - 与 GBox 的差距从"没有进程隔离"变成"进程数量级差 + 缺跨进程 Service"，
   这两项都可以在需要时按同一套骨架扩容（加类 + 加 manifest + 提高 `COUNT`）。
+
+---
+
+
+# 第二十一部分 跨进程 Service
+
+> 时间：2026-12-04
+> 目标：补上多进程之后留下的最后一个组件缺口 —— guest A（`:g3`）bind 属于 guest B（`:g5`）的服务。
+> 这是 GBox `com.vlite.sdk.servicehook` 那套"Binder 包装/转发"的等价实现。
+
+---
+
+### 1 问题
+
+多进程上线后，每个 guest 跑在自己的 `:gN` 里。于是出现一个新问题：
+
+```
+:g3 里的应用 A ── bindService(com.google.android.gms 的 service) ──▶ ?
+```
+
+- 目标是**另一个容器应用**（microG，槽位在 `:g5`）；
+- 本进程里 new 一个 microG Service 是错的：那份状态与 `:g5` 里的是两套，数据永远不同步；
+- 交给系统也不行：`com.google.android.gms` 不在系统 PackageManager 里。
+
+所以必须"让目标进程把 Service 起起来，再把它的 Binder 交回来"。
+
+---
+
+### 2 为什么不能直接把 Binder 传过去
+
+`Binder` 对象只在**创建它的进程**里有效。跨进程传递必须经过一次 Binder transaction：
+写进 `reply` 的 IBinder 由 Binder 驱动在接收端生成代理。因此需要一个**中转方**：
+
+```
+:g3  (调用方)
+ └─ bind ContainerBrokerService ────────────▶ 主进程：拿到 IBroker 代理
+      └─ IBroker.bind(caller, target, class, intentUri)
+           ├─ 按 target 的槽位算出 :g5
+           ├─ bindService(SlotService5) ────▶ :g5 启动（进程被叫起来）
+           │    └─ onBind 返回 ProcessAgent
+           └─ IProcessAgent.bind(...) ───────▶ :g5 内 new 出 guest 的 Service
+                ◀── 该 Service 的 IBinder
+           ◀── 原样写回 reply（跨进程后成为指向 :g5 的代理）
+ ◀── onServiceConnected(component, binder)
+```
+
+主进程是唯一"认识所有槽位"的地方，所以由它中转。这和 GBox 的 `servicehook` 分层一致：
+容器内核有一层 Binder 中转，业务进程只看到普通的 Binder 代理。
+
+---
+
+### 3 实现
+
+#### 3.1 路由决策（纯函数，可单测）
+
+```kotlin
+ServiceRoute.decide(targetPackage, callerPackage, containerPackages)
+  ├─ target 不在容器内            → SYSTEM        （交回系统）
+  ├─ target == callerPackage      → SAME_PROCESS  （本进程起）
+  └─ 其它容器内包                 → CROSS_PROCESS （走中转）
+```
+
+#### 3.2 线协议（`CrossProcProtocol`）
+
+不依赖隐藏 AIDL，自己定两个描述符：
+
+| 描述符 | code | 参数 | 应答 |
+|---|---|---|---|
+| `opengbox.crossproc.IBroker` | 1 BIND | caller, target, class, intentUri | `int flag + binder` |
+| 同上 | 2 UNBIND | 同上（intentUri 空） | void |
+| 同上 | 3 START | 同上 | `int ok` |
+| `opengbox.crossproc.IProcessAgent` | 1/2/3 | 同上 | 同上 |
+| 两者 | 4 PING | — | `int 1` |
+
+Intent 用 `Intent.toUri(URI_INTENT_SCHEME)` 序列化，丢了就用组件名重建。
+
+#### 3.3 进程侧（目标进程 `:g5`）
+
+`SlotService5` 是 manifest 里声明了 `android:process=":g5"` 的常驻 Service，
+`onBind` 返回 `ProcessAgent`。后者的 `CODE_BIND` 会调用
+`GuestServiceHost.bindAndGet(intent, caller)`：解析组件 → 实例化 → `Service.attach` →
+`onCreate` → `onBind` → 返回 IBinder，并把连接计数 +1（对应 `unbindComponent` 减一）。
+
+#### 3.4 主进程侧（中转）
+
+`ContainerBrokerService.onBind` 返回 `CrossProcessBroker`：
+
+1. `slotOf(target)` 查登记表 → `SlotProcesses.indexFor(slot)`；
+2. `agentFor(index)`：缓存里没有就 `bindService(SlotServiceN)`（**这就是把进程叫起来的动作**），
+   用 `SelfServiceConnector` 有界等待（5 秒）拿到 Agent；
+3. 把请求转发给 Agent，回传 binder。
+
+#### 3.5 调用方侧（`:g3`）
+
+`CrossProcClient.bind()` **立即返回 true**（符合 `bindService` 语义），后台线程里：
+
+```
+连接 Broker（首次）→ transact(BIND) → 主线程回调 conn.onServiceConnected(component, binder)
+```
+
+`unbind` / `startService` 同理；`GuestContext` 只在路由判定为 CROSS_PROCESS 时才走这条路径。
+
+---
+
+### 4 真机验收清单
+
+| # | 动作 | 期望日志 / 现象 |
+|---|---|---|
+| 1 | 启动 A（`:g3`），A 去 bind microG 的服务 | `crossproc: bind com.google.android.gms/…` |
+| 2 | 同上 | 主进程 `broker: 已连接 :g5（SlotService5）` + `:g5` 进程被创建 |
+| 3 | 同上 | `crossproc: 已提供给 com.example.a → com.google.android.gms/…`（`:g5` 侧日志） |
+| 4 | A 的内页拿到 binder 后调用 | 调用真正落到 `:g5`：`adb shell ps` 里 `:g5` 的 pid 与 A 不同，且方法生效 |
+| 5 | A 解绑 | `broker code=2`；`:g5` 侧 `service 停止：…`（无其它连接时） |
+| 6 | microG 已在 `:g5` 起过，A 再次 bind | 直接复用（不再重复 `bindService(SlotService)`） |
+
+```powershell
+adb logcat -s OpenGBoxTrace | Select-String "crossproc|broker|agent|slot service"
+adb shell ps -A | Select-String "com.tony.opengbox"
+```
+
+---
+
+### 5 已知限制
+
+1. **跨进程回调（callback binder）未代理**：如果目标 Service 的 AIDL 里带回调对象，
+   回调会直接在调用方进程执行——对多数 SDK 没问题，但"回调里访问目标进程状态"的场景会错。
+2. **`startService` 的 `onStartCommand` 返回值不跨进程**（只回 bool）。
+3. **进程常驻**：`SlotService` 是 `START_STICKY`，被拉起后会常驻到系统回收；
+   当前没有"空闲超时回收"策略。
+4. **每次跨进程 bind 有一次进程唤醒成本**（首次 100~500 ms，取决于 APK 大小与 native 解包）。
+5. **Binder 代理的死亡通知未透传**：目标进程被杀时，调用方拿到的是 `DeadObjectException`，
+   不会触发 `onServiceDisconnected`。
+6. **仅 Context.bindService 路径**：`Activity.bindService` 仍走 AMS（与第二十部分一致）。
+
+---
+
+### 6 代码地图
+
+| 文件 | 职责 |
+|---|---|
+| `runtime/crossproc/CrossProcProtocol.kt` | 线协议、`ServiceRoute`、`SelfServiceConnector`、`BinderCall` |
+| `runtime/crossproc/ProcessAgent.kt` | 目标进程内的代理（起 Service、回传 binder） |
+| `runtime/crossproc/SlotServices.kt` | 8 个槽位常驻 Service |
+| `runtime/crossproc/ContainerBrokerService.kt` | 主进程中转站 |
+| `runtime/crossproc/CrossProcClient.kt` | 调用方异步客户端 |
+| `runtime/GuestContext.kt` | 按 `ServiceRoute` 分流 |
+| `runtime/GuestServiceHost.kt` | `bindAndGet` / `unbindComponent` / `startAndForget` |
+| `core/src/main/AndroidManifest.xml` | 8 个 `:gN` Service + 主进程 Broker Service |
+
+---
+
+### 7 与 GBox 的对照
+
+| 维度 | GBox | 现在 |
+|---|---|---|
+| 中转层 | `servicehook`（Binder 包装/解包、MediaSession 代理等） | `ContainerBrokerService` + `ProcessAgent` |
+| 进程唤醒 | 组件桩（1,200 个） | 8 个 `SlotServiceN` |
+| 回调代理 | 有（`servicehook/utils`） | 未做（见 §5.1） |
+| 死亡通知 | 有 | 未透传（见 §5.5） |
+
+---
+
+### 8 小结
+
+- 现在 `:g3` 能把 `:g5` 里的 Service 起起来并拿到**真正跨进程**的 Binder；
+- 三个参与方（调用方 / 中转 / 目标）都只用公开的 `Parcel`/`IBinder` API，没有隐藏 AIDL 依赖；
+- 剩下的缺口是两个"细活"：回调 binder 的代理、死亡通知的透传 —— 都不影响主链路可用。
 
 ---
 
