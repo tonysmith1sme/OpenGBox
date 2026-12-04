@@ -419,12 +419,24 @@ class GuestActivityHost(private val host: Activity) {
         return Intent().setComponent(cn)
     }
 
-    private fun buildResources(apk: File): Resources {
+    /**
+     * 构建 guest 的 Resources：**base.apk 与所有 split 都要加进去**。
+     *
+     * 之前只加了 base.apk，多 split 应用（如 microG Services）在容器里会
+     * 抛 Resources$NotFoundException —— split 里的资源根本没进 AssetManager。
+     */
+    private fun buildResources(apk: File, splits: List<String> = emptyList()): Resources {
         val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
-        AssetManager::class.java
-            .getMethod("addAssetPath", String::class.java)
-            .invoke(am, apk.absolutePath)
-        return Resources(am, host.resources.displayMetrics, host.resources.configuration)
+        val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+        var paths = 0
+        (listOf(apk.absolutePath) + splits).forEach { path ->
+            runCatching { addAssetPath.invoke(am, path) }
+                .onSuccess { paths += 1 }
+                .onFailure { steps += "资源跳过 " + path + "：" + it.javaClass.simpleName }
+        }
+        val resources = Resources(am, host.resources.displayMetrics, host.resources.configuration)
+        steps += "资源加载：$paths 个 APK"
+        return resources
     }
 
     @Suppress("DEPRECATION")
