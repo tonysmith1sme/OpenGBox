@@ -8,27 +8,62 @@ import com.tony.opengbox.core.engine.logger.Logger
 /**
  * 宿主 Application。
  *
- * 关键：ActivityThread 托管（`InstrumentationProxy`）必须在本进程**任何 Activity 创建之前**装好，
- * 否则 `Instrumentation.newActivity` 已经被调用过了，替换不了类。
- * 之前的安装点在 boot provider（provider 只在主进程跑）与设置页手动触发，
- * 槽位进程（`:gN`）永远装不上 —— 这是 Play Store 黑屏的根因之一。
- *
- * Application.onCreate 每个进程都会执行一次，是最合适的时机（GBox 也是这么做的）。
+ * 职责：
+ * 1. **ActivityThread 托管**必须在任何 Activity 创建前安装（每进程一次）——
+ *    之前的安装点在 boot provider（只在主进程跑）与设置页手动触发，槽位进程装不上。
+ * 2. **容器级容错**：guest 的 Toast 窗口会被系统拒绝
+ *    （`WindowManagerService.doesAddToastWindowRequireToken`），未捕获直接杀进程。
+ *    这类"容器环境固有落差"不应让整个容器崩溃，这里识别并记录后继续。
  */
 class OpenGBoxApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // 文件日志 + 观察层（幂等）
+        installCrashTolerance()
         runCatching { ContainerEngine.get(this) }
 
         val hosting = runCatching { ContainerEngine.get(this).settings.activityThreadHosting }
-            .getOrDefault(true)
+            .getOrDefault(false)
         if (!hosting) {
             Logger.i("activityThreadHosting: 已关闭（AppSettings）")
             return
         }
         val result = runCatching { ActivityThreadHook.install(this) }.getOrNull()
         Logger.i("activityThreadHosting(pid=${android.os.Process.myPid()}): ${result?.note ?: "安装异常"}")
+    }
+
+    /**
+     * 识别"跨进程窗口/身份"类未捕获异常并吞掉。
+     *
+     * 真机/模拟器实测：microG Vending 启动时弹 Toast，系统在
+     * `doesAddToastWindowRequireToken` 处拒绝（guest 用的 token 不属于自己），
+     * 异常冒到主线程 → 进程直接死。容器里这类失败是预期的，
+     * 记录后不杀进程，用户至少还能看到界面。
+     */
+    private fun installCrashTolerance() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            if (isContainerTolerable(error)) {
+                Logger.w(
+                    "已容忍容器异常（不杀进程）: " + error.javaClass.simpleName + ": " + error.message +
+                        " thread=" + thread.name,
+                )
+            } else {
+                previous?.uncaughtException(thread, error)
+            }
+        }
+    }
+
+    private fun isContainerTolerable(error: Throwable): Boolean {
+        val chain = generateSequence(error as Throwable?) { it.cause }.toList()
+        return chain.any { e ->
+            val name = e.javaClass.name
+            val msg = (e.message ?: "").lowercase()
+            val frames = e.stackTrace.take(24).joinToString(" ") { it.className + "#" + it.methodName }
+            name.contains("BadTokenException") ||
+                msg.contains("doesaddtoastwindowrequiretoken") ||
+                msg.contains("not allowed to add toast window") ||
+                frames.contains("doesAddToastWindowRequireToken")
+        }
     }
 }

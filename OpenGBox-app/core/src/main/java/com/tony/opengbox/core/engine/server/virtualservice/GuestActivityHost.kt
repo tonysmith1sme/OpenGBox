@@ -198,6 +198,16 @@ class GuestActivityHost(private val host: Activity) {
             if (createError != null) {
                 val root = generateSequence(createError as Throwable?) { it.cause }.last()
                 if (isIdentityFailure(root)) {
+                    // 完整栈落盘：日志行会被截断/转义，文件最可靠
+                    runCatching {
+                        val dir = java.io.File(host.filesDir, "diag").apply { mkdirs() }
+                        val f = java.io.File(dir, "identity.log")
+                        f.appendText(
+                            System.currentTimeMillis().toString() + " " + root.javaClass.name +
+                                ": " + root.message + "\n" +
+                                root.stackTraceToString() + "\n\n",
+                        )
+                    }
                     steps += "非致命：onCreate 期间身份校验失败（${root.javaClass.simpleName}: ${root.message?.take(120)}），继续"
                 } else {
                     throw createError
