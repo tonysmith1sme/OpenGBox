@@ -211,11 +211,41 @@ class GuestActivityHost(private val host: Activity) {
             val decor = activity.window?.decorView
                 ?: return fail("guest 没有创建 Window（可能不支持无 ActivityThread 的 attach）")
             (decor.parent as? ViewGroup)?.removeView(decor)
-            container.addView(
-                decor,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+
+            // 首选：让 guest Window 使用宿主的 WindowManager，由系统为它创建真实
+            // ViewRootImpl（否则 View 树不会被遍历绘制 —— 真机表现就是全黑）。
+            var addedByWindowManager = false
+            runCatching {
+                val hostToken = host.window?.decorView?.windowToken
+                val wm = host.windowManager
+                val setWindowManager = android.view.Window::class.java.getDeclaredMethod(
+                    "setWindowManager",
+                    android.view.WindowManager::class.java,
+                    android.os.IBinder::class.java,
+                    String::class.java,
+                )
+                setWindowManager.isAccessible = true
+                setWindowManager.invoke(activity.window, wm, hostToken, host.packageName)
+
+                val params = activity.window?.attributes ?: android.view.WindowManager.LayoutParams()
+                params.type = android.view.WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+                params.token = hostToken
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                params.height = ViewGroup.LayoutParams.MATCH_PARENT
+                wm.addView(decor, params)
+                addedByWindowManager = true
+                steps += "guest window 已挂到宿主 WindowManager（真实 ViewRootImpl）"
+            }.onFailure {
+                steps += "WindowManager 路径失败，回退 container.addView: " + it.javaClass.simpleName
+            }
+
+            if (!addedByWindowManager) {
+                container.addView(
+                    decor,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            }
             // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
             // 移进容器后不会自动 measure/layout，也不会被绘制。
             runCatching {
