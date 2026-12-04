@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.context
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -17,6 +17,8 @@ import com.tony.opengbox.core.runtime.crossproc.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
 import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.server.virtualservice.*
+import com.tony.opengbox.core.runtime.*
 
 /**
  * 给 guest Activity 用的 Context（M2 + M3 的 Java 层）。

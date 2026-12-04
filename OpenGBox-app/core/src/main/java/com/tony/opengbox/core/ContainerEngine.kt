@@ -14,6 +14,7 @@ import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.core.storage.ContainerPaths
 import com.tony.opengbox.core.engine.servicehook.*
 import com.tony.opengbox.core.engine.systemservice.*
+import com.tony.opengbox.core.engine.server.virtualservice.*
 /**
  * 容器引擎门面：UI 层只跟它打交道。
  *
@@ -32,7 +33,7 @@ class ContainerEngine private constructor(context: Context) {
 
     /** 容器内的 Service 宿主：Activity 与 Service 共享应用实例。 */
     val services by lazy {
-        com.tony.opengbox.core.runtime.GuestServiceHost(
+        com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost(
             hostContext = appContext,
             engine = this,
             log = { android.util.Log.i("OpenGBoxTrace", "service: $it") },

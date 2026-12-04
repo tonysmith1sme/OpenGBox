@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.server.virtualservice
 
 import android.app.Activity
 import android.app.Application
@@ -20,6 +20,11 @@ import dalvik.system.PathClassLoader
 import java.io.File
 import java.lang.reflect.Method
 import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.context.*
+import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.integrity.*
+import com.tony.opengbox.core.antidetect.*
+import com.tony.opengbox.core.gmscompat.*
 
 /**
  * M2 核心：把容器库里的 guest Activity **真的跑起来**。

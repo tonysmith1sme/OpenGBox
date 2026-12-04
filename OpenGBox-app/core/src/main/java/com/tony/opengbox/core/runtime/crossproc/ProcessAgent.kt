@@ -3,8 +3,9 @@ package com.tony.opengbox.core.runtime.crossproc
 import android.content.Intent
 import android.os.IBinder
 import android.os.Parcel
-import com.tony.opengbox.core.runtime.GuestServiceHost
+import com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost
 import com.tony.opengbox.core.runtime.SlotProcesses
+import com.tony.opengbox.core.engine.server.virtualservice.*
 
 /**
  * **guest 进程内的代理端**（跑在 `:gN` 里）。

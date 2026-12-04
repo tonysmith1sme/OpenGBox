@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.integrity
 
 import com.tony.opengbox.core.integrity.parcel.AidlParcel
+import com.tony.opengbox.core.engine.servicehook.*
 
 /**
  * Binder 身份（`uid << 32 | pid`，与 `android.os.Binder` 的 identity token 同构）。

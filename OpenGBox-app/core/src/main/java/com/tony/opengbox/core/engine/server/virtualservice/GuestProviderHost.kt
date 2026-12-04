@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.server.virtualservice
 
 import android.content.ContentProvider
 import android.content.Context
@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import com.tony.opengbox.core.model.InstalledApp
 import java.io.File
+import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * guest 的 ContentProvider 初始化（GBox 组件模型里"Provider 代理"的最小等价物）。

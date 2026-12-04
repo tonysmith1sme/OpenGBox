@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.systemservice.*
+import com.tony.opengbox.core.engine.server.virtualservice.*
 
 /**
  * 容器代理 Activity（槽位入口页 [Slot1Activity] 等的父类）。

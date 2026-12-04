@@ -13,11 +13,12 @@ import com.tony.opengbox.core.runtime.GuestAppRuntime
 import org.json.JSONObject
 import java.util.Collections
 import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.server.virtualservice.*
 
 /**
  * 在容器进程里**代跑** guest 的 `AccessibilityService`。
  *
- * 与 [com.tony.opengbox.core.runtime.GuestServiceHost] 的思路一致：容器自己 `new` 出服务实例、
+ * 与 [com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost] 的思路一致：容器自己 `new` 出服务实例、
  * 自己驱动生命周期，只是把"事件来源"接到宿主真实的 `AccessibilityBridgeService` 上。
  *
  * 能力边界（必须清楚）：

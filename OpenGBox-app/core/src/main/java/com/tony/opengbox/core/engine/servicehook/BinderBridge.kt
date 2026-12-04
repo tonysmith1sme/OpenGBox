@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.integrity
+package com.tony.opengbox.core.engine.servicehook
 
 import android.content.ComponentName
 import android.content.Context
@@ -11,6 +11,7 @@ import android.os.Parcel
 import android.os.RemoteException
 import java.io.FileDescriptor
 import java.util.Collections
+import com.tony.opengbox.core.integrity.*
 
 /**
  * 容器内 Binder 身份的进出两个方向。
