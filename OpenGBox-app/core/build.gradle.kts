@@ -45,6 +45,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation("androidx.activity:activity-ktx:1.9.3")
     testImplementation(libs.junit)
     // 单测需要真实的 org.json（android.jar 里的是桩，optString 会 NPE）
     testImplementation(libs.org.json)

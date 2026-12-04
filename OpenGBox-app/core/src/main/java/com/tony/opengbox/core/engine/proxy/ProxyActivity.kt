@@ -26,7 +26,7 @@ import com.tony.opengbox.core.engine.server.virtualservice.ActivityResultRouter
  * - 多进程：子类在 manifest 里各自声明 `android:process=":gN"`，于是 guest 跑在独立进程；
  * - 失败路径：把每一步的诊断信息显示出来（哪一步挂了、异常类型、message）。
  */
-open class ProxyActivity : Activity() {
+open class ProxyActivity : androidx.activity.ComponentActivity() {
 
     private var guestHost: GuestActivityHost? = null
     /** guest 实例键（结果回传/多开路由用）。 */

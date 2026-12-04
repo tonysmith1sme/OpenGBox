@@ -212,40 +212,23 @@ class GuestActivityHost(private val host: Activity) {
                 ?: return fail("guest 没有创建 Window（可能不支持无 ActivityThread 的 attach）")
             (decor.parent as? ViewGroup)?.removeView(decor)
 
-            // 首选：让 guest Window 使用宿主的 WindowManager，由系统为它创建真实
-            // ViewRootImpl（否则 View 树不会被遍历绘制 —— 真机表现就是全黑）。
-            var addedByWindowManager = false
+            // 绘制桥：由宿主驱动 guest 视图绘制（ViewRootImpl 遍历无法跨窗口驱动）
+            val render = GuestRenderView(host)
+            container.addView(
+                render,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
+            // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
-                val hostToken = host.window?.decorView?.windowToken
-                val wm = host.windowManager
-                val setWindowManager = android.view.Window::class.java.getDeclaredMethod(
-                    "setWindowManager",
-                    android.view.WindowManager::class.java,
-                    android.os.IBinder::class.java,
-                    String::class.java,
-                )
-                setWindowManager.isAccessible = true
-                setWindowManager.invoke(activity.window, wm, hostToken, host.packageName)
-
-                val params = activity.window?.attributes ?: android.view.WindowManager.LayoutParams()
-                params.type = android.view.WindowManager.LayoutParams.TYPE_BASE_APPLICATION
-                params.token = hostToken
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT
-                params.height = ViewGroup.LayoutParams.MATCH_PARENT
-                wm.addView(decor, params)
-                addedByWindowManager = true
-                steps += "guest window 已挂到宿主 WindowManager（真实 ViewRootImpl）"
+                attachViewTreeOwners(decor)
+                steps += "ViewTree owners 已挂载（Compose 可组合）"
             }.onFailure {
-                steps += "WindowManager 路径失败，回退 container.addView: " + it.javaClass.simpleName
+                steps += "ViewTree owners 挂载失败: " + it.javaClass.simpleName
             }
-
-            if (!addedByWindowManager) {
-                container.addView(
-                    decor,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-            }
+            render.guestView = decor
+            steps += "绘制桥已接管（宿主 canvas 转发 guest 视图）"
             // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
             // 移进容器后不会自动 measure/layout，也不会被绘制。
             runCatching {
@@ -524,6 +507,42 @@ class GuestActivityHost(private val host: Activity) {
                 msg.contains("enqueuetoast") ||
                 msg.contains("not allowed to")
         }
+    }
+
+
+    /**
+     * 把宿主 Activity 的三个 owner 挂到 guest 根视图上（Compose 组合所需）。
+     * 全部走反射：core 不依赖 androidx.lifecycle，但 APK 内类存在。
+     */
+    private fun attachViewTreeOwners(root: android.view.View) {
+        val attempts = listOf(
+            Triple(
+                "androidx.lifecycle.ViewTreeLifecycleOwner",
+                "androidx.lifecycle.LifecycleOwner",
+                host as? Any,
+            ),
+            Triple(
+                "androidx.savedstate.ViewTreeSavedStateRegistryOwner",
+                "androidx.savedstate.SavedStateRegistryOwner",
+                host as? Any,
+            ),
+            Triple(
+                "androidx.lifecycle.ViewTreeViewModelStoreOwner",
+                "androidx.lifecycle.ViewModelStoreOwner",
+                host as? Any,
+            ),
+        )
+        var ok = 0
+        attempts.forEach { (ownerCls, ifaceCls, owner) ->
+            if (owner == null) return@forEach
+            runCatching {
+                val cls = Class.forName(ownerCls)
+                val iface = Class.forName(ifaceCls)
+                cls.getMethod("set", android.view.View::class.java, iface).invoke(null, root, owner)
+                ok += 1
+            }
+        }
+        if (ok == 0) error("三个 owner 都设置失败")
     }
 
 }
