@@ -69,6 +69,12 @@ class SystemServiceTapInstaller(
 
     fun totalCalls(): Int = synchronized(counts) { counts.values.sum() }
 
+    /** 观察计数快照（供语义化优先级判断）。 */
+    fun snapshot(): Map<String, Int> = synchronized(counts) { counts.toMap() }
+
+    /** 语义化建议（一行文字，设置页/日志用）。 */
+    fun recommendation(): String = SemanticPriority.recommend(snapshot())
+
     private fun installOne(name: String): Boolean {
         if (!HiddenApi.status.usable) return false
         val serviceManager = HiddenApi.forName("android.os.ServiceManager") ?: return false
