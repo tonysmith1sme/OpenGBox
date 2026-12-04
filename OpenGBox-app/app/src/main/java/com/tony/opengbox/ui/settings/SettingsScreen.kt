@@ -72,6 +72,7 @@ fun SettingsScreen(
     onSaveProfile: (com.tony.opengbox.core.model.DeviceProfile) -> Unit,
     onPresetsClick: () -> Unit,
     onStoreClick: () -> Unit = {},
+    onAccessibilityClick: () -> Unit = {},
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -317,10 +318,7 @@ fun SettingsScreen(
                 leadingContent = { Icon(Icons.Outlined.Accessibility, contentDescription = null) },
                 headlineContent = { Text("无障碍代理") },
                 supportingContent = { Text(accessibilityNote) },
-                modifier = Modifier.clickable {
-                    com.tony.opengbox.core.access.AccessibilitySupport.openSettings(context)
-                    accessibilityEnabled = com.tony.opengbox.core.access.AccessibilitySupport.isEnabled(context)
-                },
+                modifier = Modifier.clickable { onAccessibilityClick() },
             )
 
             ListItem(

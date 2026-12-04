@@ -61,6 +61,7 @@ fun OpenGBoxApp(
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
     var showStore by rememberSaveable { mutableStateOf(false) }
+    var showAccessibility by rememberSaveable { mutableStateOf(false) }
     var showImport by rememberSaveable { mutableStateOf(false) }
 
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -87,6 +88,11 @@ fun OpenGBoxApp(
 
     if (showAbout) {
         AboutScreen(version = appVersion, onBack = { showAbout = false })
+        return
+    }
+
+    if (showAccessibility) {
+        com.tony.opengbox.ui.access.AccessibilityScreen(onBack = { showAccessibility = false })
         return
     }
 
@@ -160,6 +166,7 @@ fun OpenGBoxApp(
             },
             onPresetsClick = { showPresets = true },
             onStoreClick = { showStore = true },
+            onAccessibilityClick = { showAccessibility = true },
             onAboutClick = { showAbout = true },
             bottomBar = bottomBar,
         )

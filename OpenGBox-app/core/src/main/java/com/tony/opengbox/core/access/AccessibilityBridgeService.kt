@@ -31,7 +31,13 @@ class AccessibilityBridgeService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // 目前只做连通性验证：不解析、不外传任何界面内容
+        if (event == null) return
+        // 转发给容器内 guest 自己的无障碍服务（按它们各自的配置过滤）。
+        // 注意：只有用户在"无障碍代理"页显式勾选的服务会收到事件。
+        runCatching {
+            AccessibilityRouter.ensure(this)
+            AccessibilityRouter.dispatch(event)
+        }
     }
 
     override fun onInterrupt() {
