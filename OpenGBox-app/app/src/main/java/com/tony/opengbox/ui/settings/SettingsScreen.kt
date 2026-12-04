@@ -341,6 +341,14 @@ fun SettingsScreen(
             )
 
             ListItem(
+                leadingContent = { Icon(Icons.Outlined.Security, contentDescription = null) },
+                headlineContent = { Text("容器诊断快照") },
+                supportingContent = {
+                    Text(engine.diagnosticsSnapshot(), style = MaterialTheme.typography.bodySmall)
+                },
+            )
+
+            ListItem(
                 leadingContent = { Icon(Icons.Outlined.DeveloperBoard, contentDescription = null) },
                 headlineContent = { Text("多进程槽位") },
                 supportingContent = {
