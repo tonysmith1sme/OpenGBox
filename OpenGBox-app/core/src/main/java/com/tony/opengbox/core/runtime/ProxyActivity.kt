@@ -13,14 +13,15 @@ import android.widget.TextView
 import com.tony.opengbox.core.ContainerEngine
 
 /**
- * 容器代理 Activity。
+ * 容器代理 Activity（槽位入口页 [Slot1Activity] 等的父类）。
  *
  * - 正常路径：把容器库里的 guest Activity 跑在代理页里（见 [GuestActivityHost]），并把生命周期转发给它；
  * - 多页面：AM 代理（`hook/AmHook`）把 guest 的 `startActivity` 改写成"再开一个本页"，
  *   目标组件通过 [EXTRA_COMPONENT]、原始 Intent 通过 [EXTRA_ORIGINAL_URI] 传进来；
+ * - 多进程：子类在 manifest 里各自声明 `android:process=":gN"`，于是 guest 跑在独立进程；
  * - 失败路径：把每一步的诊断信息显示出来（哪一步挂了、异常类型、message）。
  */
-class ProxyActivity : Activity() {
+open class ProxyActivity : Activity() {
 
     private var guestHost: GuestActivityHost? = null
     private var container: FrameLayout? = null
@@ -30,6 +31,9 @@ class ProxyActivity : Activity() {
 
         // 装框架 Hook（幂等）：guest 的 Activity.startActivity 从这里被接管
         val hook = runCatching { ContainerEngine.get(this).installFrameworkHooks() }.getOrNull()
+
+        val processName = SlotProcesses.currentProcessName(packageName)
+        android.util.Log.i("OpenGBoxTrace", "container page in process=$processName (pid=${android.os.Process.myPid()})")
 
         val root = FrameLayout(this)
         setContentView(root)
@@ -150,5 +154,8 @@ class ProxyActivity : Activity() {
 
         /** AM 代理把原始 Intent 序列化后放这里（`Intent.toUri` / `parseUri` 往返）。 */
         const val EXTRA_ORIGINAL_URI = "opengbox.extra.original_uri"
+
+        /** 该页承载的槽位（决定落在哪个 `:gN` 进程）。 */
+        const val EXTRA_SLOT = "opengbox.extra.slot"
     }
 }

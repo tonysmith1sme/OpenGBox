@@ -1,2 +1,54 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      槽位进程入口页：每个 Activity 声明一个独立进程，用来隔离 guest。
+      与 core/runtime/SlotProcesses.kt 的 COUNT 必须一致（当前 8）。
+
+      为什么必须是"8 个类"而不是一个类：android:process 是编译期属性，
+      运行期无法指定，也不允许用 activity-alias 覆盖。
+    -->
+    <application>
+        <activity
+            android:name=".runtime.Slot1Activity"
+            android:exported="false"
+            android:process=":g1"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot2Activity"
+            android:exported="false"
+            android:process=":g2"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot3Activity"
+            android:exported="false"
+            android:process=":g3"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot4Activity"
+            android:exported="false"
+            android:process=":g4"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot5Activity"
+            android:exported="false"
+            android:process=":g5"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot6Activity"
+            android:exported="false"
+            android:process=":g6"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot7Activity"
+            android:exported="false"
+            android:process=":g7"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".runtime.Slot8Activity"
+            android:exported="false"
+            android:process=":g8"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    </application>
+
+</manifest>

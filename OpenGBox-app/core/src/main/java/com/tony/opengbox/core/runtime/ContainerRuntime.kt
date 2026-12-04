@@ -40,21 +40,23 @@ class ContainerRuntime(private val context: Context) {
             }.getOrElse { LaunchResult.Failed(it.message ?: "启动失败") }
         }
 
-        // 2) 只在容器库里 → 交给 ProxyActivity
+        // 2) 只在容器库里 → 交给对应槽位的容器页（独立进程）
         val component = app.launchComponent
             ?: return LaunchResult.Failed("该 APK 没有可启动的 Activity")
 
+        val page = SlotProcesses.component(context.packageName, app.slot)
         val intent = Intent().apply {
-            setClassName(context, ProxyActivity::class.java.name)
+            setComponent(page)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             putExtra(ProxyActivity.EXTRA_PACKAGE, app.packageName)
             putExtra(ProxyActivity.EXTRA_COMPONENT, ComponentName.unflattenFromString(component)?.flattenToString() ?: component)
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
             putExtra(ProxyActivity.EXTRA_APK, app.apkPath)
+            putExtra(ProxyActivity.EXTRA_SLOT, app.slot)
         }
         return runCatching {
             context.startActivity(intent)
-            LaunchResult.Proxied(component)
+            LaunchResult.Proxied("${component} @ ${SlotProcesses.processName(SlotProcesses.indexFor(app.slot))}")
         }.getOrElse { LaunchResult.Failed(it.message ?: "无法启动容器代理") }
     }
 

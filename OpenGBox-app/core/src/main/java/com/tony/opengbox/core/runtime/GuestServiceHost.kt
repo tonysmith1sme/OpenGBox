@@ -61,7 +61,11 @@ class GuestServiceHost(
 
     /**
      * @return true 表示已被容器接管（调用方不必再走系统 bindService）
+     *
+     * 注意：guest 可能从任意线程调用 `bindService`，因此内部表（running/connectionOf）
+     * 的读写一律加锁；真正的 `onServiceConnected` 仍回主线程。
      */
+    @Synchronized
     fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String): Boolean {
         val resolved = resolve(intent, callerPackage) ?: return false
         val r = ensureRunning(resolved) ?: return false
@@ -75,6 +79,7 @@ class GuestServiceHost(
         return true
     }
 
+    @Synchronized
     fun unbind(conn: ServiceConnection?): Boolean {
         if (conn == null) return false
         val k = connectionOf.remove(conn) ?: return false
@@ -88,6 +93,7 @@ class GuestServiceHost(
 
     // ---------------------------------------------------------------- start/stop
 
+    @Synchronized
     fun start(intent: Intent, callerPackage: String): ComponentName? {
         val resolved = resolve(intent, callerPackage) ?: return null
         val r = ensureRunning(resolved) ?: return null
@@ -100,6 +106,7 @@ class GuestServiceHost(
         return r.component
     }
 
+    @Synchronized
     fun stop(intent: Intent): Boolean {
         val resolved = resolve(intent, null) ?: return false
         val r = running[key(resolved)] ?: return false
@@ -108,6 +115,7 @@ class GuestServiceHost(
         return true
     }
 
+    @Synchronized
     fun destroyAll() {
         running.values.toList().forEach { stopInstance(it) }
         connectionOf.clear()

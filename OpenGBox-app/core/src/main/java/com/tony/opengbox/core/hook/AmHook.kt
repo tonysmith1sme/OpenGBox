@@ -18,6 +18,8 @@ import java.lang.reflect.Method
 class AmHook(
     private val hostPackage: String,
     private val containerPackages: () -> Set<String>,
+    /** 包名 → 槽位（决定落在哪个 `:gN` 进程）；拿不到时退回 1。 */
+    private val slotOf: (String) -> Int? = { null },
     private val log: (String) -> Unit,
 ) {
 
@@ -126,11 +128,16 @@ class AmHook(
             original.toUri(Intent.URI_INTENT_SCHEME)
         }.getOrNull()
 
+        // 目标应用所在槽位 → 对应的独立进程入口页
+        val slot = slotOf(route.guestPackage) ?: 1
+        val page = com.tony.opengbox.core.runtime.SlotProcesses.component(hostPackage, slot)
+
         return Intent().apply {
-            setClassName(hostPackage, ProxyActivity::class.java.name)
-            putExtra(ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
-            putExtra(ProxyActivity.EXTRA_COMPONENT, route.componentClass)
-            putExtra(ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
+            component = page
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_SLOT, slot)
             // 保持调用方期望的任务/清除行为，但不要 NEW_TASK：同任务才有正确的返回栈
             addFlags(original.flags and (Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }

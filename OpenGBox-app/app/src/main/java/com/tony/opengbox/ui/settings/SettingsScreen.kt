@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
@@ -269,6 +270,16 @@ fun SettingsScreen(
                 leadingContent = { Icon(Icons.Outlined.CloudQueue, contentDescription = null) },
                 headlineContent = { Text("推送通道（华为）") },
                 supportingContent = { Text(pushStatus.note) },
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.DeveloperBoard, contentDescription = null) },
+                headlineContent = { Text("多进程槽位") },
+                supportingContent = {
+                    Text("${com.tony.opengbox.core.runtime.SlotProcesses.COUNT} 个独立进程（:g1…:g${
+                        com.tony.opengbox.core.runtime.SlotProcesses.COUNT
+                    }），应用按槽位分散，崩溃互不影响")
+                },
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

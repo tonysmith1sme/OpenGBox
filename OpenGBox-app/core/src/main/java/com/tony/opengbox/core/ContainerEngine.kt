@@ -143,6 +143,7 @@ class ContainerEngine private constructor(context: Context) {
         val hook = com.tony.opengbox.core.hook.AmHook(
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
+            slotOf = { pkg -> runCatching { registry.find(pkg)?.slot }.getOrNull() },
             log = { android.util.Log.i("OpenGBoxTrace", "hook: $it") },
         )
         val result = hook.install()
