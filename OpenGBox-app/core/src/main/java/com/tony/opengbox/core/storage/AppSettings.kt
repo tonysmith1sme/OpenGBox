@@ -22,6 +22,16 @@ class AppSettings(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_TERMS, value).apply()
 
     /**
+     * 首次使用引导是否走完。
+     *
+     * 只要用户点了"开始使用"或"跳过"就置 true；下载失败、中途退出都不置，
+     * 下次启动还会再引导一次。
+     */
+    var onboardingCompleted: Boolean
+        get() = sp.getBoolean(KEY_ONBOARDING, false)
+        set(value) = sp.edit().putBoolean(KEY_ONBOARDING, value).apply()
+
+    /**
      * ActivityThread 托管开关（对应 GBox 默认开启的 Instrumentation 代理）。
      *
      * 默认**关闭**：它会替换 `ActivityThread.mInstrumentation`，生命周期语义整体改变，
@@ -37,6 +47,7 @@ class AppSettings(context: Context) {
         const val KEY_THEME = "theme_mode"
         const val KEY_USER = "current_user"
         const val KEY_TERMS = "accepted_terms"
+        const val KEY_ONBOARDING = "onboarding_completed"
         const val KEY_HOSTING = "activity_thread_hosting"
     }
 }

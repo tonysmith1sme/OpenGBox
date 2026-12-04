@@ -65,6 +65,19 @@ class ProbeActivity : Activity() {
             runListAccounts()
             return
         }
+        // APKMirror 可抓性验证：普通 HTTP 一律 403（Cloudflare），这里试 WebView
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.apkmirror 1
+        if (intent?.getStringExtra("probe.apkmirror") != null) {
+            runApkMirrorProbe()
+            return
+        }
+        // 安装包解析验证（含容器格式）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.inspect /data/local/tmp/x.xapk
+        val inspectPath = intent?.getStringExtra("probe.inspect")
+        if (!inspectPath.isNullOrEmpty()) {
+            runInspect(inspectPath)
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")
@@ -174,6 +187,86 @@ class ProbeActivity : Activity() {
                 "added=$added tokenSet=$tokenSet byType=$byType all=$all peek=$peeked"
             }
             com.tony.opengbox.core.engine.logger.Logger.i("probe.listAccounts: $report")
+            runOnUiThread { finish() }
+        }.start()
+    }
+
+    /**
+     * 验证 WebView 能否通过 APKMirror 的 Cloudflare 校验。
+     *
+     * 目的：确认"真 Chrome 内核 + JS 执行"这条路能拿到页面 HTML，
+     * 从而决定引导页的 Play Store 下载是否用 WebView 抓取来实现。
+     */
+    private fun runApkMirrorProbe() {
+        val url = "https://www.apkmirror.com/apk/google-inc/google-play-store/"
+        val web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.userAgentString =
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                    "Chrome/126.0.0.0 Mobile Safari/537.36"
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView, pageUrl: String) {
+                    view.evaluateJavascript(
+                        "(function(){var h=document.documentElement.outerHTML;" +
+                            "var r=(h.match(/google-play-store-[0-9]+-[0-9]+-[0-9]+-release/g)||[]).length;" +
+                            "var d=(h.match(/android-apk-download/g)||[]).length;" +
+                            "var c=h.indexOf('Just a moment')>=0?1:0;" +
+                            "var t=(h.match(/cf-browser-verification|challenge-platform|cf_chl/g)||[]).length;" +
+                            "return h.length+'|release='+r+'|dl='+d+'|challenge='+c+'|cfmark='+t;})()",
+                    ) { value ->
+                        val cookies = android.webkit.CookieManager.getInstance().getCookie(pageUrl)
+                        com.tony.opengbox.core.engine.logger.Logger.i(
+                            "probe.apkmirror: result=$value url=$pageUrl " +
+                                "cookie=${cookies?.take(80) ?: "none"}",
+                        )
+                        finish()
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: android.webkit.WebView,
+                    request: android.webkit.WebResourceRequest,
+                    error: android.webkit.WebResourceError,
+                ) {
+                    com.tony.opengbox.core.engine.logger.Logger.i(
+                        "probe.apkmirror: error ${error.errorCode} ${error.description}",
+                    )
+                }
+            }
+        }
+        web.loadUrl(url)
+        com.tony.opengbox.core.engine.logger.Logger.i("probe.apkmirror: loading $url")
+    }
+
+    /**
+     * 只解析不安装：把一个文件交给 ApkInspector，打印"体检报告"。
+     *
+     * 用来验证容器格式（.apks / .xapk / .apkm / .apkx）在**解析层**也被支持，
+     * 而不只是安装路径。
+     */
+    private fun runInspect(path: String) {
+        Thread {
+            val file = java.io.File(path)
+            val result = runCatching {
+                com.tony.opengbox.core.ContainerEngine.get(this@ProbeActivity)
+                    .inspector.inspect(file)
+            }
+            val text = when (val r = result.getOrNull()) {
+                is com.tony.opengbox.core.installer.InspectResult.Ok ->
+                    "OK pkg=${r.info.packageName} version=${r.info.versionName}(${r.info.versionCode}) " +
+                        "minSdk=${r.info.minSdk} targetSdk=${r.info.targetSdk} abi=${r.info.abi} " +
+                        "size=${r.info.sizeBytes} icon=${r.info.icon != null} " +
+                        "sig=${r.info.signatures.size} launch=${r.info.launchComponent}"
+
+                is com.tony.opengbox.core.installer.InspectResult.Error ->
+                    "ERROR ${r.reason}"
+
+                null -> "EXCEPTION ${result.exceptionOrNull()?.javaClass?.simpleName}"
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.inspect ${file.name} (${file.length()} bytes): $text",
+            )
             runOnUiThread { finish() }
         }.start()
     }

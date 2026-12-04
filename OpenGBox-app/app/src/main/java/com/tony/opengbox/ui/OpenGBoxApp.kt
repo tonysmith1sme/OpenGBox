@@ -78,6 +78,21 @@ fun OpenGBoxApp(
 
     MessageEffect(state.message, snackbar, vm::consumeMessage)
 
+    // 首次使用引导：走完（或跳过）之前不显示主界面
+    val settings = remember { AppSettings(context) }
+    var onboardingDone by rememberSaveable { mutableStateOf(settings.onboardingCompleted) }
+    if (!onboardingDone) {
+        com.tony.opengbox.ui.onboarding.OnboardingScreen(
+            appVersion = appVersion,
+            onFinish = {
+                onboardingDone = true
+                vm.refresh()
+            },
+            onImportApk = { pickApk.launch(INSTALL_MIMES) },
+        )
+        return
+    }
+
     // 从系统"打开方式"进来的 APK
     androidx.compose.runtime.LaunchedEffect(pendingApk) {
         if (pendingApk != null) {
@@ -134,7 +149,7 @@ fun OpenGBoxApp(
             state = state,
             snackbarHostState = snackbar,
             onQueryChange = vm::onQueryChange,
-            onAddClick = { pickApk.launch(arrayOf(APK_MIME)) },
+            onAddClick = { pickApk.launch(INSTALL_MIMES) },
             onImportClick = {
                 vm.loadHostApps()
                 showImport = true
@@ -242,3 +257,18 @@ fun OpenGBoxApp(
 }
 
 private const val APK_MIME = "application/vnd.android.package-archive"
+
+/**
+ * 文件选择器要能选到容器格式。
+ *
+ * `.apks` / `.xapk` / `.apkm` / `.apkx` 在系统眼里都是普通 ZIP，MIME 是
+ * `application/zip` 或 `application/octet-stream`；只给 APK 的 MIME 会选不中它们。
+ * 放开 octet-stream 的代价是选择器里能选任意文件，但校验在
+ * BundleExtractor / ApkInspector 里做，选错会得到明确报错。
+ */
+private val INSTALL_MIMES = arrayOf(
+    APK_MIME,
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/octet-stream",
+)
