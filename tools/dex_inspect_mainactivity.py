@@ -15,7 +15,7 @@ import sys
 import zipfile
 
 APK = r"E:\OpenGBox\OpenGBox-app\core\src\main\assets\preset\com.android.vending-84022636-hw.apk"
-TARGET = "Lorg/microg/vending/ui/MainActivity;"
+TARGET = "Lorg/microg/vending/ui/WorkAppsActivity;"
 
 
 class Dex:
@@ -89,15 +89,17 @@ class Dex:
         base = code_off + 16
         names = []
         i = 0
-        while i < insns_size:
+        limit = min(insns_size, (len(b) - base) // 2 - 1)
+        while i < limit:
             unit = struct.unpack_from("<H", b, base + i * 2)[0]
             op = unit & 0xFF
             # invoke-virtual(0x6e) super(6f) direct(70) static(71) interface(72)
             # invoke-*/range: 0x74..0x78
             if 0x6E <= op <= 0x72 or 0x74 <= op <= 0x78:
                 method_idx = struct.unpack_from("<H", b, base + (i + 1) * 2)[0]
-                cls, name = self.method(method_idx)
-                names.append(cls.split("/")[-1].rstrip(";") + "." + name)
+                if method_idx < self.method_ids_size:
+                    cls, name = self.method(method_idx)
+                    names.append(cls.split("/")[-1].rstrip(";") + "." + name)
                 i += 3
                 continue
             # 其它指令长度：粗略跳过（invoke 之外不追求精确，够用即可）
