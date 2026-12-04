@@ -44,9 +44,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tony.opengbox.R
 import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.ui.components.AppIcon
 import com.tony.opengbox.ui.components.EmptyState
@@ -83,7 +85,7 @@ fun HomeScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text("GBox") },
+                    title = { Text(stringResource(R.string.app_name)) },
                     actions = {
                         IconButton(onClick = onImportClick) {
                             Icon(Icons.Outlined.PhoneAndroid, contentDescription = "从本机添加")
