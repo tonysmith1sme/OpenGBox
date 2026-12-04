@@ -8,13 +8,15 @@ import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.installer.InstallOutcome
 import com.tony.opengbox.core.model.GmsStatus
 import com.tony.opengbox.core.model.InstalledApp
-import com.tony.opengbox.core.runtime.LaunchResult
+import com.tony.opengbox.core.engine.proxy.LaunchResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.systemservice.*
 
 data class ProvisionUi(
     val running: Boolean = false,
@@ -183,7 +185,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 添加到桌面（容器应用的快捷方式）。 */
     fun addShortcut(app: InstalledApp) {
-        val result = com.tony.opengbox.core.runtime.Shortcuts.publish(getApplication(), app)
+        val result = com.tony.opengbox.core.engine.systemservice.Shortcuts.publish(getApplication(), app)
         _state.value = _state.value.copy(message = result.note)
     }
 

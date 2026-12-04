@@ -8,6 +8,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.IBinder
+import com.tony.opengbox.core.engine.client.*
 
 /**
  * 组件桩的基类（对应 GBox 的 `com.vlite.sdk.proxy.i` 与 `StubService`/`StubContentProvider`）。

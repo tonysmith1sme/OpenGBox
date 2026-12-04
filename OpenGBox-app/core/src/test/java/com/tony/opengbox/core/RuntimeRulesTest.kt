@@ -1,11 +1,14 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.runtime.BadgeTargets
-import com.tony.opengbox.core.runtime.GuestPathRules
-import com.tony.opengbox.core.runtime.SlotProcesses
+import com.tony.opengbox.core.engine.systemservice.BadgeTargets
+import com.tony.opengbox.core.engine.jni.GuestPathRules
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tony.opengbox.core.engine.jni.*
+import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.systemservice.*
 
 /**
  * native 规则（按包名分组）与多开安全的进程分配、角标目标表。

@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 启动类替换的纯逻辑（R3：桩 → guest Activity）。
@@ -28,7 +29,7 @@ class LaunchClassResolverTest {
                 "com.tony.opengbox.core.engine.proxy.ComponentProxyStubs\$ActivityDialog0f",
             ),
         )
-        assertFalse(LaunchClassResolver.isStub("com.tony.opengbox.core.runtime.ProxyActivity"))
+        assertFalse(LaunchClassResolver.isStub("com.tony.opengbox.core.engine.proxy.ProxyActivity"))
         assertFalse(LaunchClassResolver.isStub("com.example.RealActivity"))
     }
 
@@ -44,7 +45,7 @@ class LaunchClassResolverTest {
         // ProxyActivity 用的就是这两个 extra；改一边不改另一边会静默失效
         assertEquals("opengbox.extra.package", LaunchClassResolver.EXTRA_PACKAGE)
         assertEquals("opengbox.extra.component", LaunchClassResolver.EXTRA_COMPONENT)
-        assertEquals(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_PACKAGE, LaunchClassResolver.EXTRA_PACKAGE)
-        assertEquals(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_COMPONENT, LaunchClassResolver.EXTRA_COMPONENT)
+        assertEquals(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, LaunchClassResolver.EXTRA_PACKAGE)
+        assertEquals(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, LaunchClassResolver.EXTRA_COMPONENT)
     }
 }

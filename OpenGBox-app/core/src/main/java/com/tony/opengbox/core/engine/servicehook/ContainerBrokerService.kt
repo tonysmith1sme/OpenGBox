@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime.crossproc
+package com.tony.opengbox.core.engine.servicehook
 
 import android.app.Service
 import android.content.ComponentName
@@ -6,8 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.Parcel
-import com.tony.opengbox.core.runtime.SlotProcesses
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import java.util.Collections
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 主进程里的**跨进程 Service 中转站**。

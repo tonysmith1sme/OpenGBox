@@ -1,11 +1,12 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.runtime.crossproc.CrossProcProtocol
-import com.tony.opengbox.core.runtime.crossproc.DeathWatchRegistry
+import com.tony.opengbox.core.engine.servicehook.CrossProcProtocol
+import com.tony.opengbox.core.engine.servicehook.DeathWatchRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tony.opengbox.core.engine.servicehook.*
 
 /**
  * 死亡观察登记表（纯逻辑）。

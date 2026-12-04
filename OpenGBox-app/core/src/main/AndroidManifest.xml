@@ -9,134 +9,134 @@
     -->
     <application>
         <!-- 槽位进程入口页 + 槽位服务（跨进程中转的落点） -->
-        <activity android:name=".runtime.Slot1Activity" android:exported="false" android:process=":g1" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot2Activity" android:exported="false" android:process=":g2" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot3Activity" android:exported="false" android:process=":g3" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot4Activity" android:exported="false" android:process=":g4" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot5Activity" android:exported="false" android:process=":g5" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot6Activity" android:exported="false" android:process=":g6" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot7Activity" android:exported="false" android:process=":g7" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot8Activity" android:exported="false" android:process=":g8" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot9Activity" android:exported="false" android:process=":g9" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot10Activity" android:exported="false" android:process=":g10" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot11Activity" android:exported="false" android:process=":g11" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot12Activity" android:exported="false" android:process=":g12" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot13Activity" android:exported="false" android:process=":g13" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot14Activity" android:exported="false" android:process=":g14" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot15Activity" android:exported="false" android:process=":g15" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot16Activity" android:exported="false" android:process=":g16" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot17Activity" android:exported="false" android:process=":g17" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot18Activity" android:exported="false" android:process=":g18" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot19Activity" android:exported="false" android:process=":g19" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot20Activity" android:exported="false" android:process=":g20" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot21Activity" android:exported="false" android:process=":g21" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot22Activity" android:exported="false" android:process=":g22" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot23Activity" android:exported="false" android:process=":g23" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot24Activity" android:exported="false" android:process=":g24" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot25Activity" android:exported="false" android:process=":g25" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot26Activity" android:exported="false" android:process=":g26" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot27Activity" android:exported="false" android:process=":g27" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot28Activity" android:exported="false" android:process=":g28" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot29Activity" android:exported="false" android:process=":g29" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot30Activity" android:exported="false" android:process=":g30" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot31Activity" android:exported="false" android:process=":g31" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot32Activity" android:exported="false" android:process=":g32" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot33Activity" android:exported="false" android:process=":g33" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot34Activity" android:exported="false" android:process=":g34" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot35Activity" android:exported="false" android:process=":g35" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot36Activity" android:exported="false" android:process=":g36" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot37Activity" android:exported="false" android:process=":g37" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot38Activity" android:exported="false" android:process=":g38" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot39Activity" android:exported="false" android:process=":g39" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot40Activity" android:exported="false" android:process=":g40" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot41Activity" android:exported="false" android:process=":g41" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot42Activity" android:exported="false" android:process=":g42" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot43Activity" android:exported="false" android:process=":g43" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot44Activity" android:exported="false" android:process=":g44" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot45Activity" android:exported="false" android:process=":g45" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot46Activity" android:exported="false" android:process=":g46" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot47Activity" android:exported="false" android:process=":g47" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot48Activity" android:exported="false" android:process=":g48" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot49Activity" android:exported="false" android:process=":g49" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot50Activity" android:exported="false" android:process=":g50" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot51Activity" android:exported="false" android:process=":g51" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot52Activity" android:exported="false" android:process=":g52" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot53Activity" android:exported="false" android:process=":g53" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot54Activity" android:exported="false" android:process=":g54" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot55Activity" android:exported="false" android:process=":g55" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot56Activity" android:exported="false" android:process=":g56" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot57Activity" android:exported="false" android:process=":g57" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot58Activity" android:exported="false" android:process=":g58" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot59Activity" android:exported="false" android:process=":g59" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot60Activity" android:exported="false" android:process=":g60" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot61Activity" android:exported="false" android:process=":g61" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot62Activity" android:exported="false" android:process=":g62" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot63Activity" android:exported="false" android:process=":g63" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name=".runtime.Slot64Activity" android:exported="false" android:process=":g64" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <service android:name=".runtime.crossproc.SlotService1" android:exported="false" android:process=":g1" />
-        <service android:name=".runtime.crossproc.SlotService2" android:exported="false" android:process=":g2" />
-        <service android:name=".runtime.crossproc.SlotService3" android:exported="false" android:process=":g3" />
-        <service android:name=".runtime.crossproc.SlotService4" android:exported="false" android:process=":g4" />
-        <service android:name=".runtime.crossproc.SlotService5" android:exported="false" android:process=":g5" />
-        <service android:name=".runtime.crossproc.SlotService6" android:exported="false" android:process=":g6" />
-        <service android:name=".runtime.crossproc.SlotService7" android:exported="false" android:process=":g7" />
-        <service android:name=".runtime.crossproc.SlotService8" android:exported="false" android:process=":g8" />
-        <service android:name=".runtime.crossproc.SlotService9" android:exported="false" android:process=":g9" />
-        <service android:name=".runtime.crossproc.SlotService10" android:exported="false" android:process=":g10" />
-        <service android:name=".runtime.crossproc.SlotService11" android:exported="false" android:process=":g11" />
-        <service android:name=".runtime.crossproc.SlotService12" android:exported="false" android:process=":g12" />
-        <service android:name=".runtime.crossproc.SlotService13" android:exported="false" android:process=":g13" />
-        <service android:name=".runtime.crossproc.SlotService14" android:exported="false" android:process=":g14" />
-        <service android:name=".runtime.crossproc.SlotService15" android:exported="false" android:process=":g15" />
-        <service android:name=".runtime.crossproc.SlotService16" android:exported="false" android:process=":g16" />
-        <service android:name=".runtime.crossproc.SlotService17" android:exported="false" android:process=":g17" />
-        <service android:name=".runtime.crossproc.SlotService18" android:exported="false" android:process=":g18" />
-        <service android:name=".runtime.crossproc.SlotService19" android:exported="false" android:process=":g19" />
-        <service android:name=".runtime.crossproc.SlotService20" android:exported="false" android:process=":g20" />
-        <service android:name=".runtime.crossproc.SlotService21" android:exported="false" android:process=":g21" />
-        <service android:name=".runtime.crossproc.SlotService22" android:exported="false" android:process=":g22" />
-        <service android:name=".runtime.crossproc.SlotService23" android:exported="false" android:process=":g23" />
-        <service android:name=".runtime.crossproc.SlotService24" android:exported="false" android:process=":g24" />
-        <service android:name=".runtime.crossproc.SlotService25" android:exported="false" android:process=":g25" />
-        <service android:name=".runtime.crossproc.SlotService26" android:exported="false" android:process=":g26" />
-        <service android:name=".runtime.crossproc.SlotService27" android:exported="false" android:process=":g27" />
-        <service android:name=".runtime.crossproc.SlotService28" android:exported="false" android:process=":g28" />
-        <service android:name=".runtime.crossproc.SlotService29" android:exported="false" android:process=":g29" />
-        <service android:name=".runtime.crossproc.SlotService30" android:exported="false" android:process=":g30" />
-        <service android:name=".runtime.crossproc.SlotService31" android:exported="false" android:process=":g31" />
-        <service android:name=".runtime.crossproc.SlotService32" android:exported="false" android:process=":g32" />
-        <service android:name=".runtime.crossproc.SlotService33" android:exported="false" android:process=":g33" />
-        <service android:name=".runtime.crossproc.SlotService34" android:exported="false" android:process=":g34" />
-        <service android:name=".runtime.crossproc.SlotService35" android:exported="false" android:process=":g35" />
-        <service android:name=".runtime.crossproc.SlotService36" android:exported="false" android:process=":g36" />
-        <service android:name=".runtime.crossproc.SlotService37" android:exported="false" android:process=":g37" />
-        <service android:name=".runtime.crossproc.SlotService38" android:exported="false" android:process=":g38" />
-        <service android:name=".runtime.crossproc.SlotService39" android:exported="false" android:process=":g39" />
-        <service android:name=".runtime.crossproc.SlotService40" android:exported="false" android:process=":g40" />
-        <service android:name=".runtime.crossproc.SlotService41" android:exported="false" android:process=":g41" />
-        <service android:name=".runtime.crossproc.SlotService42" android:exported="false" android:process=":g42" />
-        <service android:name=".runtime.crossproc.SlotService43" android:exported="false" android:process=":g43" />
-        <service android:name=".runtime.crossproc.SlotService44" android:exported="false" android:process=":g44" />
-        <service android:name=".runtime.crossproc.SlotService45" android:exported="false" android:process=":g45" />
-        <service android:name=".runtime.crossproc.SlotService46" android:exported="false" android:process=":g46" />
-        <service android:name=".runtime.crossproc.SlotService47" android:exported="false" android:process=":g47" />
-        <service android:name=".runtime.crossproc.SlotService48" android:exported="false" android:process=":g48" />
-        <service android:name=".runtime.crossproc.SlotService49" android:exported="false" android:process=":g49" />
-        <service android:name=".runtime.crossproc.SlotService50" android:exported="false" android:process=":g50" />
-        <service android:name=".runtime.crossproc.SlotService51" android:exported="false" android:process=":g51" />
-        <service android:name=".runtime.crossproc.SlotService52" android:exported="false" android:process=":g52" />
-        <service android:name=".runtime.crossproc.SlotService53" android:exported="false" android:process=":g53" />
-        <service android:name=".runtime.crossproc.SlotService54" android:exported="false" android:process=":g54" />
-        <service android:name=".runtime.crossproc.SlotService55" android:exported="false" android:process=":g55" />
-        <service android:name=".runtime.crossproc.SlotService56" android:exported="false" android:process=":g56" />
-        <service android:name=".runtime.crossproc.SlotService57" android:exported="false" android:process=":g57" />
-        <service android:name=".runtime.crossproc.SlotService58" android:exported="false" android:process=":g58" />
-        <service android:name=".runtime.crossproc.SlotService59" android:exported="false" android:process=":g59" />
-        <service android:name=".runtime.crossproc.SlotService60" android:exported="false" android:process=":g60" />
-        <service android:name=".runtime.crossproc.SlotService61" android:exported="false" android:process=":g61" />
-        <service android:name=".runtime.crossproc.SlotService62" android:exported="false" android:process=":g62" />
-        <service android:name=".runtime.crossproc.SlotService63" android:exported="false" android:process=":g63" />
-        <service android:name=".runtime.crossproc.SlotService64" android:exported="false" android:process=":g64" />
+        <activity android:name=".engine.proxy.Slot1Activity" android:exported="false" android:process=":g1" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot2Activity" android:exported="false" android:process=":g2" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot3Activity" android:exported="false" android:process=":g3" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot4Activity" android:exported="false" android:process=":g4" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot5Activity" android:exported="false" android:process=":g5" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot6Activity" android:exported="false" android:process=":g6" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot7Activity" android:exported="false" android:process=":g7" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot8Activity" android:exported="false" android:process=":g8" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot9Activity" android:exported="false" android:process=":g9" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot10Activity" android:exported="false" android:process=":g10" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot11Activity" android:exported="false" android:process=":g11" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot12Activity" android:exported="false" android:process=":g12" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot13Activity" android:exported="false" android:process=":g13" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot14Activity" android:exported="false" android:process=":g14" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot15Activity" android:exported="false" android:process=":g15" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot16Activity" android:exported="false" android:process=":g16" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot17Activity" android:exported="false" android:process=":g17" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot18Activity" android:exported="false" android:process=":g18" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot19Activity" android:exported="false" android:process=":g19" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot20Activity" android:exported="false" android:process=":g20" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot21Activity" android:exported="false" android:process=":g21" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot22Activity" android:exported="false" android:process=":g22" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot23Activity" android:exported="false" android:process=":g23" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot24Activity" android:exported="false" android:process=":g24" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot25Activity" android:exported="false" android:process=":g25" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot26Activity" android:exported="false" android:process=":g26" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot27Activity" android:exported="false" android:process=":g27" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot28Activity" android:exported="false" android:process=":g28" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot29Activity" android:exported="false" android:process=":g29" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot30Activity" android:exported="false" android:process=":g30" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot31Activity" android:exported="false" android:process=":g31" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot32Activity" android:exported="false" android:process=":g32" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot33Activity" android:exported="false" android:process=":g33" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot34Activity" android:exported="false" android:process=":g34" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot35Activity" android:exported="false" android:process=":g35" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot36Activity" android:exported="false" android:process=":g36" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot37Activity" android:exported="false" android:process=":g37" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot38Activity" android:exported="false" android:process=":g38" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot39Activity" android:exported="false" android:process=":g39" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot40Activity" android:exported="false" android:process=":g40" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot41Activity" android:exported="false" android:process=":g41" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot42Activity" android:exported="false" android:process=":g42" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot43Activity" android:exported="false" android:process=":g43" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot44Activity" android:exported="false" android:process=":g44" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot45Activity" android:exported="false" android:process=":g45" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot46Activity" android:exported="false" android:process=":g46" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot47Activity" android:exported="false" android:process=":g47" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot48Activity" android:exported="false" android:process=":g48" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot49Activity" android:exported="false" android:process=":g49" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot50Activity" android:exported="false" android:process=":g50" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot51Activity" android:exported="false" android:process=":g51" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot52Activity" android:exported="false" android:process=":g52" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot53Activity" android:exported="false" android:process=":g53" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot54Activity" android:exported="false" android:process=":g54" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot55Activity" android:exported="false" android:process=":g55" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot56Activity" android:exported="false" android:process=":g56" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot57Activity" android:exported="false" android:process=":g57" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot58Activity" android:exported="false" android:process=":g58" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot59Activity" android:exported="false" android:process=":g59" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot60Activity" android:exported="false" android:process=":g60" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot61Activity" android:exported="false" android:process=":g61" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot62Activity" android:exported="false" android:process=":g62" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot63Activity" android:exported="false" android:process=":g63" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity android:name=".engine.proxy.Slot64Activity" android:exported="false" android:process=":g64" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <service android:name=".engine.servicehook.SlotService1" android:exported="false" android:process=":g1" />
+        <service android:name=".engine.servicehook.SlotService2" android:exported="false" android:process=":g2" />
+        <service android:name=".engine.servicehook.SlotService3" android:exported="false" android:process=":g3" />
+        <service android:name=".engine.servicehook.SlotService4" android:exported="false" android:process=":g4" />
+        <service android:name=".engine.servicehook.SlotService5" android:exported="false" android:process=":g5" />
+        <service android:name=".engine.servicehook.SlotService6" android:exported="false" android:process=":g6" />
+        <service android:name=".engine.servicehook.SlotService7" android:exported="false" android:process=":g7" />
+        <service android:name=".engine.servicehook.SlotService8" android:exported="false" android:process=":g8" />
+        <service android:name=".engine.servicehook.SlotService9" android:exported="false" android:process=":g9" />
+        <service android:name=".engine.servicehook.SlotService10" android:exported="false" android:process=":g10" />
+        <service android:name=".engine.servicehook.SlotService11" android:exported="false" android:process=":g11" />
+        <service android:name=".engine.servicehook.SlotService12" android:exported="false" android:process=":g12" />
+        <service android:name=".engine.servicehook.SlotService13" android:exported="false" android:process=":g13" />
+        <service android:name=".engine.servicehook.SlotService14" android:exported="false" android:process=":g14" />
+        <service android:name=".engine.servicehook.SlotService15" android:exported="false" android:process=":g15" />
+        <service android:name=".engine.servicehook.SlotService16" android:exported="false" android:process=":g16" />
+        <service android:name=".engine.servicehook.SlotService17" android:exported="false" android:process=":g17" />
+        <service android:name=".engine.servicehook.SlotService18" android:exported="false" android:process=":g18" />
+        <service android:name=".engine.servicehook.SlotService19" android:exported="false" android:process=":g19" />
+        <service android:name=".engine.servicehook.SlotService20" android:exported="false" android:process=":g20" />
+        <service android:name=".engine.servicehook.SlotService21" android:exported="false" android:process=":g21" />
+        <service android:name=".engine.servicehook.SlotService22" android:exported="false" android:process=":g22" />
+        <service android:name=".engine.servicehook.SlotService23" android:exported="false" android:process=":g23" />
+        <service android:name=".engine.servicehook.SlotService24" android:exported="false" android:process=":g24" />
+        <service android:name=".engine.servicehook.SlotService25" android:exported="false" android:process=":g25" />
+        <service android:name=".engine.servicehook.SlotService26" android:exported="false" android:process=":g26" />
+        <service android:name=".engine.servicehook.SlotService27" android:exported="false" android:process=":g27" />
+        <service android:name=".engine.servicehook.SlotService28" android:exported="false" android:process=":g28" />
+        <service android:name=".engine.servicehook.SlotService29" android:exported="false" android:process=":g29" />
+        <service android:name=".engine.servicehook.SlotService30" android:exported="false" android:process=":g30" />
+        <service android:name=".engine.servicehook.SlotService31" android:exported="false" android:process=":g31" />
+        <service android:name=".engine.servicehook.SlotService32" android:exported="false" android:process=":g32" />
+        <service android:name=".engine.servicehook.SlotService33" android:exported="false" android:process=":g33" />
+        <service android:name=".engine.servicehook.SlotService34" android:exported="false" android:process=":g34" />
+        <service android:name=".engine.servicehook.SlotService35" android:exported="false" android:process=":g35" />
+        <service android:name=".engine.servicehook.SlotService36" android:exported="false" android:process=":g36" />
+        <service android:name=".engine.servicehook.SlotService37" android:exported="false" android:process=":g37" />
+        <service android:name=".engine.servicehook.SlotService38" android:exported="false" android:process=":g38" />
+        <service android:name=".engine.servicehook.SlotService39" android:exported="false" android:process=":g39" />
+        <service android:name=".engine.servicehook.SlotService40" android:exported="false" android:process=":g40" />
+        <service android:name=".engine.servicehook.SlotService41" android:exported="false" android:process=":g41" />
+        <service android:name=".engine.servicehook.SlotService42" android:exported="false" android:process=":g42" />
+        <service android:name=".engine.servicehook.SlotService43" android:exported="false" android:process=":g43" />
+        <service android:name=".engine.servicehook.SlotService44" android:exported="false" android:process=":g44" />
+        <service android:name=".engine.servicehook.SlotService45" android:exported="false" android:process=":g45" />
+        <service android:name=".engine.servicehook.SlotService46" android:exported="false" android:process=":g46" />
+        <service android:name=".engine.servicehook.SlotService47" android:exported="false" android:process=":g47" />
+        <service android:name=".engine.servicehook.SlotService48" android:exported="false" android:process=":g48" />
+        <service android:name=".engine.servicehook.SlotService49" android:exported="false" android:process=":g49" />
+        <service android:name=".engine.servicehook.SlotService50" android:exported="false" android:process=":g50" />
+        <service android:name=".engine.servicehook.SlotService51" android:exported="false" android:process=":g51" />
+        <service android:name=".engine.servicehook.SlotService52" android:exported="false" android:process=":g52" />
+        <service android:name=".engine.servicehook.SlotService53" android:exported="false" android:process=":g53" />
+        <service android:name=".engine.servicehook.SlotService54" android:exported="false" android:process=":g54" />
+        <service android:name=".engine.servicehook.SlotService55" android:exported="false" android:process=":g55" />
+        <service android:name=".engine.servicehook.SlotService56" android:exported="false" android:process=":g56" />
+        <service android:name=".engine.servicehook.SlotService57" android:exported="false" android:process=":g57" />
+        <service android:name=".engine.servicehook.SlotService58" android:exported="false" android:process=":g58" />
+        <service android:name=".engine.servicehook.SlotService59" android:exported="false" android:process=":g59" />
+        <service android:name=".engine.servicehook.SlotService60" android:exported="false" android:process=":g60" />
+        <service android:name=".engine.servicehook.SlotService61" android:exported="false" android:process=":g61" />
+        <service android:name=".engine.servicehook.SlotService62" android:exported="false" android:process=":g62" />
+        <service android:name=".engine.servicehook.SlotService63" android:exported="false" android:process=":g63" />
+        <service android:name=".engine.servicehook.SlotService64" android:exported="false" android:process=":g64" />
 
         <!-- 组件桩：8 个 Activity 族 -->
         <activity android:name="com.tony.opengbox.core.engine.proxy.ComponentProxyStubs$Activity01" android:exported="false" android:process=":g1" android:taskAffinity="com.tony.opengbox.stub.ta" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontWeightAdjustment|fontScale" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />

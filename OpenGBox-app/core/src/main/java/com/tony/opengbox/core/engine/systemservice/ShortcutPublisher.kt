@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.systemservice
 
 import android.content.ComponentName
 import android.content.Context
@@ -9,6 +9,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.tony.opengbox.core.model.InstalledApp
 import java.io.File
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 桌面快捷方式。

@@ -8,8 +8,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import com.tony.opengbox.core.ContainerEngine
-import com.tony.opengbox.core.runtime.GuestAppInstance
-import com.tony.opengbox.core.runtime.GuestAppRuntime
+import com.tony.opengbox.core.engine.client.GuestAppInstance
+import com.tony.opengbox.core.engine.client.GuestAppRuntime
 import org.json.JSONObject
 import java.util.Collections
 import com.tony.opengbox.core.engine.client.*

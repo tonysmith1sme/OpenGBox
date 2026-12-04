@@ -1,5 +1,7 @@
 package com.tony.opengbox.core.push
 
+import com.tony.opengbox.core.engine.systemservice.*
+
 /**
  * 推送网关（对应 GBox 的 `:pushservice` 进程）。
  *
@@ -15,7 +17,7 @@ package com.tony.opengbox.core.push
  * - [LoopbackTransport]：本地回环，用于自测与"应用自己拉取"的兜底。
  *
  * 真正的推送 SDK 调用放在 transport 实现里，容器只负责"收到消息 → 变成通知"，
- * 这与 [com.tony.opengbox.core.runtime.NotificationBridge] 的通知转发链路正好接上。
+ * 这与 [com.tony.opengbox.core.engine.systemservice.NotificationBridge] 的通知转发链路正好接上。
  */
 data class PushMessage(
     val targetPackage: String?,

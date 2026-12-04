@@ -1,4 +1,6 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.jni
+
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 构造 native IO 重定向的规则表（**纯逻辑**，可 JVM 单测）。

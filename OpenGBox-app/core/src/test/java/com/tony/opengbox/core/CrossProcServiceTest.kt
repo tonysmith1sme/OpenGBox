@@ -1,11 +1,12 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.runtime.crossproc.CrossProcProtocol
-import com.tony.opengbox.core.runtime.crossproc.ServiceRoute
+import com.tony.opengbox.core.engine.servicehook.CrossProcProtocol
+import com.tony.opengbox.core.engine.servicehook.ServiceRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import com.tony.opengbox.core.engine.servicehook.*
 
 /**
  * 跨进程 Service 的纯逻辑单测：路由决策 + 线协议编码。

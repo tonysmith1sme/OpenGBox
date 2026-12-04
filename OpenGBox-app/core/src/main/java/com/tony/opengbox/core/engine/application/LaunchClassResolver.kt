@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.engine.application
 
 import android.content.Intent
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 启动类替换的**纯逻辑**部分（对应 GBox `com.vlite.sdk.application.InstrumentationProxy`

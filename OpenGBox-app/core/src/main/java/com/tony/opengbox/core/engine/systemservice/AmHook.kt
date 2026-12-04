@@ -2,10 +2,11 @@ package com.tony.opengbox.core.engine.systemservice
 
 import android.content.Intent
 import android.os.Build
-import com.tony.opengbox.core.runtime.ProxyActivity
+import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import java.lang.reflect.Method
 import com.tony.opengbox.core.engine.reflect.*
 import com.tony.opengbox.core.engine.systemservice.*
+import com.tony.opengbox.core.engine.proxy.*
 /**
  * AM/ATMS 服务代理（多 Activity 与"guest 组件不在 manifest"问题的解决点）。
  *
@@ -136,16 +137,16 @@ class AmHook(
         // 目标应用所在实例 → 对应的独立进程入口页（进程独占分配表优先）
         val instance = instanceOf(route.guestPackage)
         val index = processIndexOf(route.guestPackage)
-        val page = com.tony.opengbox.core.runtime.SlotProcesses
+        val page = com.tony.opengbox.core.engine.proxy.SlotProcesses
             .componentForIndex(hostPackage, index)
 
         return Intent().apply {
             component = page
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_SLOT, index)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_INSTANCE, instance)
+            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
+            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
+            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
+            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_SLOT, index)
+            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_INSTANCE, instance)
             // 保持调用方期望的任务/清除行为，但不要 NEW_TASK：同任务才有正确的返回栈
             addFlags(original.flags and (Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }

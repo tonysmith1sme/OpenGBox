@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime.crossproc
+package com.tony.opengbox.core.engine.servicehook
 
 /**
  * 64 个槽位常驻 Service（与 SlotProcesses.COUNT 一致，由 tools/gen_gbox_stubs.py 生成）。
@@ -8,7 +8,7 @@ package com.tony.opengbox.core.runtime.crossproc
 abstract class SlotServiceBase : android.app.Service() {
     override fun onBind(intent: android.content.Intent?): android.os.IBinder {
         val engine = com.tony.opengbox.core.ContainerEngine.get(this)
-        val name = com.tony.opengbox.core.runtime.SlotProcesses.currentProcessName(packageName)
+        val name = com.tony.opengbox.core.engine.proxy.SlotProcesses.currentProcessName(packageName)
         android.util.Log.i("OpenGBoxTrace", "slot service bound: process=$name pid=${android.os.Process.myPid()}")
         return ProcessAgent(engine.services) { android.util.Log.i("OpenGBoxTrace", "agent: $it") }
     }

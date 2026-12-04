@@ -1,7 +1,7 @@
 package com.tony.opengbox.core
 
 import com.tony.opengbox.core.integrity.parcel.AidlParcel
-import com.tony.opengbox.core.runtime.NotificationRequest
+import com.tony.opengbox.core.engine.systemservice.NotificationRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

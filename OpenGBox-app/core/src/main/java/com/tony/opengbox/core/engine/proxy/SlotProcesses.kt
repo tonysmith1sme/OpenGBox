@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.proxy
 
 import android.content.ComponentName
 import android.content.Context
@@ -39,12 +39,12 @@ object SlotProcesses {
 
     fun activityClassName(index: Int): String {
         val safe = index.coerceIn(1, COUNT)
-        return "com.tony.opengbox.core.runtime.Slot${safe}Activity"
+        return "com.tony.opengbox.core.engine.proxy.Slot${safe}Activity"
     }
 
     fun serviceClassName(index: Int): String {
         val safe = index.coerceIn(1, COUNT)
-        return "com.tony.opengbox.core.runtime.crossproc.SlotService$safe"
+        return "com.tony.opengbox.core.engine.servicehook.SlotService$safe"
     }
 
     /** 给某个 guest 分配承载它的容器页组件。 */

@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.tony.opengbox.core.engine.systemservice.*
+import com.tony.opengbox.core.engine.proxy.*
 /** 意图路由决策单测（多 Activity 的核心判断，纯逻辑）。 */
 class GuestIntentRouterTest {
 

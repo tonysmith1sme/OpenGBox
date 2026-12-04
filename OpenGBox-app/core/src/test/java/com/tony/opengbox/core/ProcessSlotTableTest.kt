@@ -1,12 +1,13 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.runtime.ProcessSlotTable
-import com.tony.opengbox.core.runtime.SlotProcesses
+import com.tony.opengbox.core.engine.proxy.ProcessSlotTable
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 进程独占分配表（纯逻辑）。
@@ -91,11 +92,11 @@ class ProcessSlotTableTest {
         assertEquals(":g1", SlotProcesses.processName(1))
         assertEquals(":g64", SlotProcesses.processName(64))
         assertEquals(
-            "com.tony.opengbox.core.runtime.Slot64Activity",
+            "com.tony.opengbox.core.engine.proxy.Slot64Activity",
             SlotProcesses.activityClassName(64),
         )
         assertEquals(
-            "com.tony.opengbox.core.runtime.crossproc.SlotService64",
+            "com.tony.opengbox.core.engine.servicehook.SlotService64",
             SlotProcesses.serviceClassName(64),
         )
         // 64 个实例各占一个进程，65 号才回绕

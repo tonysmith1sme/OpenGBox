@@ -117,10 +117,10 @@ def gen_manifest() -> str:
 
     parts.append("        <!-- 槽位进程入口页 + 槽位服务（跨进程中转的落点） -->")
     for i in range(1, PROCESSES + 1):
-        parts.append('        <activity android:name=".runtime.Slot%dActivity" android:exported="false" '
+        parts.append('        <activity android:name=".engine.proxy.Slot%dActivity" android:exported="false" '
                      'android:process=":g%d" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />' % (i, i))
     for i in range(1, PROCESSES + 1):
-        parts.append('        <service android:name=".runtime.crossproc.SlotService%d" android:exported="false" '
+        parts.append('        <service android:name=".engine.servicehook.SlotService%d" android:exported="false" '
                      'android:process=":g%d" />' % (i, i))
 
     parts.append("")
@@ -200,7 +200,7 @@ def main():
             " *", " * 每个类在 manifest 里声明 `android:process=\" :gN\"`，内容继承 [ProxyActivity]。".strip(),
             " * 与 GBox 的 `:vlappNN` 一一对应。", " */", ""]
     for i in range(1, PROCESSES + 1):
-        body.append("class Slot%dActivity : ProxyActivity()" % i)
+        body.append("class Slot%dActivity : com.tony.opengbox.core.engine.proxy.ProxyActivity()" % i)
         body.append("")
     with open(slot_act, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(body))
@@ -208,7 +208,7 @@ def main():
 
     slot_svc = os.path.join(CORE, "src", "main", "java", "com", "tony", "opengbox", "core", "runtime",
                             "crossproc", "SlotServices.kt")
-    svc = ["package com.tony.opengbox.core.runtime.crossproc", "",
+    svc = ["package com.tony.opengbox.core.engine.servicehook", "",
            "/**",
            " * %d 个槽位常驻 Service（与 SlotProcesses.COUNT 一致，由 tools/gen_gbox_stubs.py 生成）。" % PROCESSES,
            " *",
@@ -217,7 +217,7 @@ def main():
            "abstract class SlotServiceBase : android.app.Service() {",
            "    override fun onBind(intent: android.content.Intent?): android.os.IBinder {",
            "        val engine = com.tony.opengbox.core.ContainerEngine.get(this)",
-           "        val name = com.tony.opengbox.core.runtime.SlotProcesses.currentProcessName(packageName)",
+           "        val name = com.tony.opengbox.core.engine.proxy.SlotProcesses.currentProcessName(packageName)",
            "        android.util.Log.i(\"OpenGBoxTrace\", \"slot service bound: process=$name pid=${android.os.Process.myPid()}\")",
            "        return ProcessAgent(engine.services) { android.util.Log.i(\"OpenGBoxTrace\", \"agent: $it\") }",
            "    }",

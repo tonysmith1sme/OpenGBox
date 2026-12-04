@@ -16,6 +16,7 @@ import com.tony.opengbox.core.model.InstalledApp
 import java.io.File
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.servicehook.*
 
 /**
  * 容器内的 **Service 宿主**（GBox 的 Service 代理的最小等价物）。

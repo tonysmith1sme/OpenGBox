@@ -1,4 +1,4 @@
-package com.tony.opengbox.core.runtime
+package com.tony.opengbox.core.engine.jni
 
 import com.tony.opengbox.core.model.InstalledApp
 import com.tony.opengbox.core.engine.client.*

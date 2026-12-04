@@ -13,12 +13,14 @@ import android.os.Build
 import android.view.LayoutInflater
 import androidx.annotation.RequiresApi
 import com.tony.opengbox.core.integrity.IntegrityBindInterceptor
-import com.tony.opengbox.core.runtime.crossproc.ServiceRoute
+import com.tony.opengbox.core.engine.servicehook.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
 import com.tony.opengbox.core.runtime.*
+import com.tony.opengbox.core.engine.proxy.*
+import com.tony.opengbox.core.engine.servicehook.*
 
 /**
  * 给 guest Activity 用的 Context（M2 + M3 的 Java 层）。
@@ -136,8 +138,8 @@ class GuestContext(
         return ServiceRoute.decide(target, guestPackage, containerPackages())
     }
 
-    private fun crossProc(): com.tony.opengbox.core.runtime.crossproc.CrossProcClient =
-        com.tony.opengbox.core.runtime.crossproc.CrossProcClient.of(baseContext) { onLog(it) }
+    private fun crossProc(): com.tony.opengbox.core.engine.servicehook.CrossProcClient =
+        com.tony.opengbox.core.engine.servicehook.CrossProcClient.of(baseContext) { onLog(it) }
 
     // ---- M3.6：容器内 Service 启动/停止 ----
 

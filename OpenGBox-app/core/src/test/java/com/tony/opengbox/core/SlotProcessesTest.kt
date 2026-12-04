@@ -1,11 +1,12 @@
 package com.tony.opengbox.core
 
-import com.tony.opengbox.core.runtime.SlotProcesses
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 槽位 → 进程映射（GBox `:vlappXX` 的等价物）。
@@ -41,12 +42,12 @@ class SlotProcessesTest {
     @Test
     fun `入口页类名与声明一致`() {
         assertEquals(
-            "com.tony.opengbox.core.runtime.Slot3Activity",
+            "com.tony.opengbox.core.engine.proxy.Slot3Activity",
             SlotProcesses.activityClassName(3),
         )
         // 越界收敛，不会生成不存在的类名
         assertEquals(
-            "com.tony.opengbox.core.runtime.Slot${SlotProcesses.COUNT}Activity",
+            "com.tony.opengbox.core.engine.proxy.Slot${SlotProcesses.COUNT}Activity",
             SlotProcesses.activityClassName(99),
         )
     }

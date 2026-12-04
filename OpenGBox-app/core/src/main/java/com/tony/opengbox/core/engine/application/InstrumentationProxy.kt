@@ -9,7 +9,9 @@ import android.os.Bundle
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.client.ActivityThreadCompat
 import com.tony.opengbox.core.engine.reflect.HiddenApi
-import com.tony.opengbox.core.runtime.GuestAppRuntime
+import com.tony.opengbox.core.engine.client.GuestAppRuntime
+import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * Instrumentation 代理（对应 GBox `com.vlite.sdk.application.InstrumentationProxy`）。

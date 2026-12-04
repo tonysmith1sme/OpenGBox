@@ -2,8 +2,9 @@ package com.tony.opengbox.core.antidetect
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.tony.opengbox.core.runtime.NativeIo
+import com.tony.opengbox.core.engine.jni.NativeIo
 import org.json.JSONObject
+import com.tony.opengbox.core.engine.jni.*
 
 /**
  * 反检测配置（照搬 GBox 的开关模型）。

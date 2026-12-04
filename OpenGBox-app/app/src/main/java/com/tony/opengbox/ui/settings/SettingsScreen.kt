@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.tony.opengbox.core.model.GmsStatus
 import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.core.util.formatSize
+import com.tony.opengbox.core.engine.proxy.*
 
 /**
  * 设置页：外观 / 运行环境 / 存储 / 关于。
@@ -325,8 +326,8 @@ fun SettingsScreen(
                 leadingContent = { Icon(Icons.Outlined.DeveloperBoard, contentDescription = null) },
                 headlineContent = { Text("多进程槽位") },
                 supportingContent = {
-                    Text("${com.tony.opengbox.core.runtime.SlotProcesses.COUNT} 个独立进程（:g1…:g${
-                        com.tony.opengbox.core.runtime.SlotProcesses.COUNT
+                    Text("${com.tony.opengbox.core.engine.proxy.SlotProcesses.COUNT} 个独立进程（:g1…:g${
+                        com.tony.opengbox.core.engine.proxy.SlotProcesses.COUNT
                     }），应用按槽位分散，崩溃互不影响")
                 },
             )

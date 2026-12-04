@@ -8,13 +8,14 @@ import com.tony.opengbox.core.installer.ApkInspector
 import com.tony.opengbox.core.installer.AppInstaller
 import com.tony.opengbox.core.model.GmsStatus
 import com.tony.opengbox.core.model.InstalledApp
-import com.tony.opengbox.core.runtime.ContainerRuntime
+import com.tony.opengbox.core.engine.proxy.ContainerRuntime
 import com.tony.opengbox.core.storage.AppRegistry
 import com.tony.opengbox.core.storage.AppSettings
 import com.tony.opengbox.core.storage.ContainerPaths
 import com.tony.opengbox.core.engine.servicehook.*
 import com.tony.opengbox.core.engine.systemservice.*
 import com.tony.opengbox.core.engine.server.virtualservice.*
+import com.tony.opengbox.core.engine.proxy.*
 /**
  * 容器引擎门面：UI 层只跟它打交道。
  *
@@ -66,7 +67,7 @@ class ContainerEngine private constructor(context: Context) {
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
 
     /** 进程独占分配表（尽量让每个 guest 实例独占一个 `:gN`）。 */
-    val processSlots by lazy { com.tony.opengbox.core.runtime.ProcessSlotStore(appContext) }
+    val processSlots by lazy { com.tony.opengbox.core.engine.proxy.ProcessSlotStore(appContext) }
 
     /** 商店管线（目录 → 下载 → split/OBB 安装）。 */
     val store by lazy { com.tony.opengbox.core.store.StoreManager.of(appContext) }
@@ -135,7 +136,7 @@ class ContainerEngine private constructor(context: Context) {
     private var accountInjectResult: com.tony.opengbox.core.account.AccountServiceInjector.Result? = null
 
     @Volatile
-    private var notificationResult: com.tony.opengbox.core.runtime.NotificationBridge.Result? = null
+    private var notificationResult: com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = null
 
     /**
      * 安装框架 Hook（幂等）。
@@ -158,7 +159,7 @@ class ContainerEngine private constructor(context: Context) {
                     val app = registry.find(pkg) ?: return@runCatching 1
                     processSlots.assign(
                         app.instanceKey,
-                        com.tony.opengbox.core.runtime.SlotProcesses.indexForInstance(app.instanceId),
+                        com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
                     ).index
                 }.getOrDefault(1)
             },
@@ -187,12 +188,12 @@ class ContainerEngine private constructor(context: Context) {
         android.util.Log.i("OpenGBoxTrace", "account inject: $accountInjectResult")
 
         notificationResult = runCatching {
-            com.tony.opengbox.core.runtime.NotificationBridge(
+            com.tony.opengbox.core.engine.systemservice.NotificationBridge(
                 context = appContext,
                 log = { android.util.Log.i("OpenGBoxTrace", "notify: $it") },
             ).install()
         }.getOrElse {
-            com.tony.opengbox.core.runtime.NotificationBridge.Result(false, "${it.javaClass.simpleName}: ${it.message}")
+            com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result(false, "${it.javaClass.simpleName}: ${it.message}")
         }
         android.util.Log.i("OpenGBoxTrace", "notification bridge: $notificationResult")
 
@@ -203,7 +204,7 @@ class ContainerEngine private constructor(context: Context) {
 
     fun accountHookStatus(): com.tony.opengbox.core.account.AccountServiceInjector.Result? = accountInjectResult
 
-    fun notificationHookStatus(): com.tony.opengbox.core.runtime.NotificationBridge.Result? = notificationResult
+    fun notificationHookStatus(): com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = notificationResult
 
     /**
      * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。
