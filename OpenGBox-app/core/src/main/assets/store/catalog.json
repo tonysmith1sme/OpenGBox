@@ -1,6 +1,0 @@
-{
-  "schema": 1,
-  "releaseTag": "sample",
-  "_readme": "商店目录样例：把 url 换成你自己的 APK 分发地址（支持 https:// 与 file://）。files 里必须至少有一个 kind=BASE 的条目；split 与 OBB 可选。在应用内『设置 → 商店管线』可以填入在线目录地址覆盖本文件。",
-  "apps": []
-}

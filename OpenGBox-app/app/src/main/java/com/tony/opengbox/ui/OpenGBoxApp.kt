@@ -60,7 +60,6 @@ fun OpenGBoxApp(
     var detail by remember { mutableStateOf<InstalledApp?>(null) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
-    var showStore by rememberSaveable { mutableStateOf(false) }
     var showAccessibility by rememberSaveable { mutableStateOf(false) }
     var showImport by rememberSaveable { mutableStateOf(false) }
 
@@ -108,14 +107,6 @@ fun OpenGBoxApp(
 
     if (showAccessibility) {
         com.tony.opengbox.ui.access.AccessibilityScreen(onBack = { showAccessibility = false })
-        return
-    }
-
-    if (showStore) {
-        com.tony.opengbox.ui.store.StoreScreen(onBack = {
-            showStore = false
-            vm.refresh()
-        })
         return
     }
 
@@ -180,7 +171,6 @@ fun OpenGBoxApp(
                 engine.saveDeviceProfile(profile)
             },
             onPresetsClick = { showPresets = true },
-            onStoreClick = { showStore = true },
             onAccessibilityClick = { showAccessibility = true },
             onAboutClick = { showAbout = true },
             bottomBar = bottomBar,

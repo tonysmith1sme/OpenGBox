@@ -74,7 +74,6 @@ fun SettingsScreen(
     onIntegrityChange: (com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy, String) -> Unit,
     onSaveProfile: (com.tony.opengbox.core.engine.model.DeviceProfile) -> Unit,
     onPresetsClick: () -> Unit,
-    onStoreClick: () -> Unit = {},
     onAccessibilityClick: () -> Unit = {},
     onAboutClick: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
@@ -227,14 +226,6 @@ fun SettingsScreen(
                     summary = "从官方 Release 下载并安装到容器",
                     chevron = true,
                     onClick = onPresetsClick,
-                )
-
-                SettingsItem(
-                    icon = Icons.Outlined.Shop,
-                    title = "商店管线",
-                    summary = "目录 JSON → 下载 → 装进容器（支持 split APK 与 OBB）",
-                    chevron = true,
-                    onClick = onStoreClick,
                 )
 
                 SettingsItem(

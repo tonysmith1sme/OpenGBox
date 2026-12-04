@@ -111,8 +111,6 @@ class ContainerEngine private constructor(context: Context) {
     /** 进程独占分配表（尽量让每个 guest 实例独占一个 `:gN`）。 */
     val processSlots by lazy { com.tony.opengbox.core.engine.proxy.ProcessSlotStore(appContext) }
 
-    /** 商店管线（目录 → 下载 → split/OBB 安装）。 */
-    val store by lazy { com.tony.opengbox.core.store.StoreManager.of(appContext) }
     private val hostScanner = com.tony.opengbox.core.installer.HostAppScanner(appContext)
     private val profileStore by lazy {
         com.tony.opengbox.core.storage.DeviceProfileStore(
