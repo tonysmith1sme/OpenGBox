@@ -311,7 +311,11 @@ class ContainerEngine private constructor(context: Context) {
             .sumOf { it.length() }
     }.getOrDefault(0L)
 
-    @MainThread
+    /** 容器异常被容忍后调用，用于让当前容器页重新绘制（否则宿主首帧可能永远不提交）。 */
+    @get:Synchronized
+    @set:Synchronized
+    var recoveryHook: (() -> Unit)? = null
+
     companion object {
         @Volatile
         private var instance: ContainerEngine? = null

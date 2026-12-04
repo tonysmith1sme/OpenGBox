@@ -48,6 +48,8 @@ class OpenGBoxApp : Application() {
                     "已容忍容器异常（不杀进程）: " + error.javaClass.simpleName + ": " + error.message +
                         " thread=" + thread.name,
                 )
+                // 让容器页重新绘制：吞异常会中断当前 layout/draw 消息
+                runCatching { ContainerEngine.get(this).recoveryHook?.invoke() }
             } else {
                 previous?.uncaughtException(thread, error)
             }

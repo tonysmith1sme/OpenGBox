@@ -83,6 +83,18 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val root = FrameLayout(this)
         setContentView(root)
+        // 容器异常被容忍后，让本页重新测量/绘制（否则宿主首帧可能不提交，停在系统 splash）
+        ContainerEngine.get(this).recoveryHook = {
+            runOnUiThread {
+                runCatching {
+                    window?.decorView?.requestLayout()
+                    window?.decorView?.invalidate()
+                    root.requestLayout()
+                    root.invalidate()
+                }
+            }
+        }
+
 
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val instanceId = intent.getIntExtra(EXTRA_INSTANCE, 1)
