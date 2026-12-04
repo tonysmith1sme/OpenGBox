@@ -40,9 +40,24 @@ object SlotProcesses {
         return "com.tony.opengbox.core.runtime.Slot${safe}Activity"
     }
 
+    /**
+     * **多开安全**的进程下标：按实例号分配，保证同一包名的不同实例永远落在不同进程。
+     *
+     * 为什么不用槽位：槽位是按"安装顺序"分配的，两个实例的槽位可能对 8 取模后相同；
+     * 而实例号 1..8 与进程数 1..8 一一对应，天然不撞车（实例上限也是 8）。
+     */
+    fun indexForInstance(instanceId: Int): Int {
+        val safe = if (instanceId <= 0) 1 else instanceId
+        return ((safe - 1) % COUNT) + 1
+    }
+
     /** 给某个 guest 分配承载它的容器页组件。 */
     fun component(hostPackage: String, slot: Int): ComponentName =
         ComponentName(hostPackage, activityClassName(indexFor(slot)))
+
+    /** 按实例号分配入口页（多开时用它）。 */
+    fun componentForInstance(hostPackage: String, instanceId: Int): ComponentName =
+        ComponentName(hostPackage, activityClassName(indexForInstance(instanceId)))
 
     fun indexOf(app: InstalledApp?): Int = indexFor(app?.slot ?: 1)
 

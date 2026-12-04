@@ -182,6 +182,7 @@ fun OpenGBoxApp(
                 vm.uninstall(app) { detail = null }
             },
             onClone = { vm.cloneInstance(app) },
+            onAddShortcut = { vm.addShortcut(app) },
             onScanIntegrity = { vm.scanIntegrity(app) },
             antiDetect = antiConfig,
             onAntiDetectChange = { newConfig ->

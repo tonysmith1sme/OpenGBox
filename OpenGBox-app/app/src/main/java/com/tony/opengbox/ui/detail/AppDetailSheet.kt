@@ -43,6 +43,7 @@ fun AppDetailSheet(
     onLaunch: () -> Unit,
     onUninstall: () -> Unit,
     onClone: () -> Unit = {},
+    onAddShortcut: () -> Unit = {},
     onScanIntegrity: () -> Unit = {},
     antiDetect: com.tony.opengbox.core.antidetect.AntiDetectConfig =
         com.tony.opengbox.core.antidetect.AntiDetectConfig(),
@@ -88,7 +89,10 @@ fun AppDetailSheet(
             Spacer(Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onLaunch, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onAddShortcut, modifier = Modifier.weight(1f)) {
+                Text("添加到桌面")
+            }
+            Button(onClick = onLaunch, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("打开")

@@ -92,6 +92,9 @@ class NotificationBridge(
     private val manager: NotificationManager?
         get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
+    /** 角标：把 guest 通知里的 number 透传 + 厂商启动器广播（best-effort）。 */
+    private val badges by lazy { BadgePusher(context) }
+
     /** notification 服务上需要接管的方法（code 在运行期从 Stub 常量读取）。 */
     private val handled = listOf(
         "enqueueNotificationWithTag",
@@ -199,6 +202,12 @@ class NotificationBridge(
             .setContentIntent(openIntent(request.pkg))
             .setAutoCancel(true)
 
+        // 角标数字：优先用 guest 自己设的 number，没有就按"该应用当前通知数"计
+        runCatching {
+            if (notification.number > 0) builder.setNumber(notification.number)
+            badges.onNotify(request.pkg, notification.number)
+        }
+
         if (Build.VERSION.SDK_INT >= 26) {
             builder.setChannelId(CHANNEL_ID)
         }
@@ -212,6 +221,7 @@ class NotificationBridge(
     private fun cancel(request: NotificationRequest) {
         runCatching {
             manager?.cancel(request.pkg, request.id)
+            badges.onCancel(request.pkg)
             log("cancel：pkg=${request.pkg} id=${request.id}")
         }
     }

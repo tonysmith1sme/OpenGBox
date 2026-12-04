@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <set>
@@ -37,8 +38,22 @@ struct Rule {
 };
 
 std::mutex g_mutex;
+// 按包名分组：同一进程里跑多个应用时，后设置某个包的规则**不会**清掉其它包的规则。
+// 多开实例靠"同包名的不同实例落不同进程"来区分（见 SlotProcesses.indexForInstance）。
+std::map<std::string, std::vector<Rule>> g_rules_by_pkg;
+// 扁平化后的查找表：按 guest 前缀长度降序，保证最长前缀优先命中。
 std::vector<Rule> g_rules;
 bool g_enabled = false;
+
+void rebuild_locked() {
+    g_rules.clear();
+    for (const auto &entry : g_rules_by_pkg) {
+        for (const auto &r : entry.second) g_rules.push_back(r);
+    }
+    std::sort(g_rules.begin(), g_rules.end(), [](const Rule &a, const Rule &b) {
+        return a.guest.size() > b.guest.size();
+    });
+}
 bool g_hook_proc_maps = false;
 std::set<std::string> g_pid_files;
 std::string g_pkg;
@@ -221,49 +236,62 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     return JNI_VERSION_1_6;
 }
 
+static std::string to_std_string(JNIEnv *env, jstring s) {
+    if (s == nullptr) return {};
+    const char *c = env->GetStringUTFChars(s, nullptr);
+    std::string out = c == nullptr ? "" : c;
+    if (c != nullptr) env->ReleaseStringUTFChars(s, c);
+    return out;
+}
+
+/**
+ * 追加一条重定向规则（按包名分组）。
+ *
+ * 与服务端旧的 nativeSetRules 不同：**不再清空全局表**，所以同一进程里的多个应用
+ * 可以各自拥有自己的规则；重复添加同一包的同一前缀会覆盖旧值（幂等）。
+ */
 JNIEXPORT jboolean JNICALL
-Java_com_tony_opengbox_core_runtime_NativeIo_nativeSetRules(
-        JNIEnv *env, jobject thiz, jstring pkg, jstring guestData, jstring guestExt,
-        jstring hostData, jstring hostExt) {
+Java_com_tony_opengbox_core_runtime_NativeIo_nativeAddRule(
+        JNIEnv *env, jobject thiz, jstring pkg, jstring guestPath, jstring hostPath) {
     (void) thiz;
-    if (pkg == nullptr || guestData == nullptr || hostData == nullptr) return JNI_FALSE;
+    if (pkg == nullptr || guestPath == nullptr || hostPath == nullptr) return JNI_FALSE;
 
-    auto to_string = [env](jstring s) -> std::string {
-        if (s == nullptr) return {};
-        const char *c = env->GetStringUTFChars(s, nullptr);
-        std::string out = c == nullptr ? "" : c;
-        if (c != nullptr) env->ReleaseStringUTFChars(s, c);
-        return out;
-    };
-
-    std::string p = to_string(pkg);
-    std::string gd = to_string(guestData);
-    std::string ge = to_string(guestExt);
-    std::string hd = to_string(hostData);
-    std::string he = to_string(hostExt);
+    std::string p = to_std_string(env, pkg);
+    std::string g = to_std_string(env, guestPath);
+    std::string h = to_std_string(env, hostPath);
+    if (p.empty() || g.empty() || h.empty()) return JNI_FALSE;
 
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_pkg = p;
-    g_rules.clear();
-    if (!gd.empty() && !hd.empty()) {
-        g_rules.push_back({gd, hd});
-        // /data/user/0/<pkg> 与 /data/data/<pkg> 指向同一处
-        if (gd.rfind("/data/data/", 0) == 0) {
-            g_rules.push_back({"/data/user/0/" + p, hd});
-            g_rules.push_back({"/data/user_de/0/" + p, hd});
+    auto &group = g_rules_by_pkg[p];
+    for (auto &r : group) {
+        if (r.guest == g) {
+            r.host = h;
+            rebuild_locked();
+            g_enabled = true;
+            return JNI_TRUE;
         }
     }
-    if (!ge.empty() && !he.empty()) {
-        g_rules.push_back({ge, he});
-        size_t pos = ge.find("/Android/data/");
-        if (pos != std::string::npos) {
-            std::string root = ge.substr(0, pos);
-            g_rules.push_back({root + "/Android/obb/" + p, he + "/obb"});
-            g_rules.push_back({root + "/Android/media/" + p, he + "/media"});
-        }
-    }
+    group.push_back({g, h});
+    rebuild_locked();
     g_enabled = true;
-    g_tmp_dir = hd.empty() ? hd : hd.substr(0, hd.find_last_of('/'));
+    g_pkg = p;
+    if (!h.empty()) {
+        size_t slash = h.find_last_of('/');
+        if (slash != std::string::npos) g_tmp_dir = h.substr(0, slash);
+    }
+    return JNI_TRUE;
+}
+
+/** 清掉某个包的全部规则（重装/重开该实例前调用）。 */
+JNIEXPORT jboolean JNICALL
+Java_com_tony_opengbox_core_runtime_NativeIo_nativeClearRules(
+        JNIEnv *env, jobject thiz, jstring pkg) {
+    (void) thiz;
+    if (pkg == nullptr) return JNI_FALSE;
+    std::string p = to_std_string(env, pkg);
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_rules_by_pkg.erase(p);
+    rebuild_locked();
     return JNI_TRUE;
 }
 

@@ -181,6 +181,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 添加到桌面（容器应用的快捷方式）。 */
+    fun addShortcut(app: InstalledApp) {
+        val result = com.tony.opengbox.core.runtime.Shortcuts.publish(getApplication(), app)
+        _state.value = _state.value.copy(message = result.note)
+    }
+
     fun launch(app: InstalledApp) {
         when (val r = engine.runtime.launch(app)) {
             is LaunchResult.Failed -> _state.value = _state.value.copy(message = "启动失败：${r.reason}")

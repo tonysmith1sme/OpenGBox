@@ -130,17 +130,18 @@ class AmHook(
             original.toUri(Intent.URI_INTENT_SCHEME)
         }.getOrNull()
 
-        // 目标应用所在槽位 → 对应的独立进程入口页
-        val slot = slotOf(route.guestPackage) ?: 1
-        val page = com.tony.opengbox.core.runtime.SlotProcesses.component(hostPackage, slot)
+        // 目标应用所在实例 → 对应的独立进程入口页（多开安全：按实例号分配）
+        val instance = instanceOf(route.guestPackage)
+        val page = com.tony.opengbox.core.runtime.SlotProcesses
+            .componentForInstance(hostPackage, instance)
 
         return Intent().apply {
             component = page
             putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
             putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
             putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_SLOT, slot)
-            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_INSTANCE, instanceOf(route.guestPackage))
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_SLOT, instance)
+            putExtra(com.tony.opengbox.core.runtime.ProxyActivity.EXTRA_INSTANCE, instance)
             // 保持调用方期望的任务/清除行为，但不要 NEW_TASK：同任务才有正确的返回栈
             addFlags(original.flags and (Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }

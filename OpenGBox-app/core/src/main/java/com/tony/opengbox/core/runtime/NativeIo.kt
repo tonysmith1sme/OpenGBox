@@ -47,9 +47,28 @@ object NativeIo {
         hostExternalDir: String,
     ): Boolean {
         if (ensureLoaded() != Status.LOADED) return false
-        return runCatching {
-            nativeSetRules(app.packageName, guestDataDir, guestExternalDir, hostDataDir, hostExternalDir)
-        }.getOrDefault(false)
+        val rules = GuestPathRules.rules(
+            packageName = app.packageName,
+            guestDataDir = guestDataDir,
+            guestExternalDir = guestExternalDir,
+            hostDataDir = hostDataDir,
+            hostExternalDir = hostExternalDir,
+        )
+        if (rules.isEmpty()) return false
+        // 先清掉该包旧规则（重装/重启后 host 目录可能变了），再逐条追加。
+        // 注意：只清自己这个包，别的应用在同一进程里的规则不受影响。
+        runCatching { nativeClearRules(app.packageName) }
+        var ok = true
+        rules.forEach { rule ->
+            ok = runCatching { nativeAddRule(app.packageName, rule.guest, rule.host) }.getOrDefault(false) && ok
+        }
+        return ok
+    }
+
+    /** 清掉某个包的全部规则（卸载/重建实例时用）。 */
+    fun clearRules(packageName: String): Boolean {
+        if (ensureLoaded() != Status.LOADED) return false
+        return runCatching { nativeClearRules(packageName) }.getOrDefault(false)
     }
 
     fun setEnabled(enabled: Boolean): Boolean {
@@ -91,13 +110,9 @@ object NativeIo {
 
     private external fun nativeAddBlockPropKey(key: String): Boolean
 
-    private external fun nativeSetRules(
-        pkg: String,
-        guestDataDir: String,
-        guestExternalDir: String,
-        hostDataDir: String,
-        hostExternalDir: String,
-    ): Boolean
+    private external fun nativeAddRule(pkg: String, guestPath: String, hostPath: String): Boolean
+
+    private external fun nativeClearRules(pkg: String): Boolean
 
     private external fun nativeSetEnabled(enabled: Boolean): Boolean
 }
