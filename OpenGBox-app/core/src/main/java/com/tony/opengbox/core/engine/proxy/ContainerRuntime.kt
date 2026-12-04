@@ -56,7 +56,10 @@ class ContainerRuntime(private val context: Context) {
             app.instanceKey,
             SlotProcesses.indexForInstance(app.instanceId),
         )
-        val page = SlotProcesses.componentForIndex(context.packageName, assignment.index)
+        // 启动**组件桩**而不是 Slot 页：由系统的 Instrumentation.newActivity 把桩换成
+        // guest 的真实类（ActivityThread 托管），这样 token/任务栈/绘制都由系统负责。
+        val stubClass = com.tony.opengbox.core.engine.proxy.StubRegistry.activityClass(assignment.index)
+        val page = android.content.ComponentName(context.packageName, stubClass)
         val intent = Intent().apply {
             setComponent(page)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
