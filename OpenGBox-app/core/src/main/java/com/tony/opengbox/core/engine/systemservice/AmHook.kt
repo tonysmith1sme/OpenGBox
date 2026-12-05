@@ -306,14 +306,19 @@ class AmHook(
             }
             if (cn.packageName !in containers) return FORWARD
             // 连接回调的实际类型是 android.app.LoadedApk$ServiceDispatcher$InnerConnection
-            // （继承 IServiceConnection.Stub），类名/接口名里都不一定出现 "IServiceConnection"，
-            // 所以按"有没有 connected(ComponentName, IBinder)"来认。
+            // （继承 IServiceConnection.Stub）—— 用接口 isInstance 判断最稳，
+            // 类名/接口名/方法签名都不可靠（多 dex、混淆、继承 Stub 都可能踩空）。
+            val isConnIface: Class<*>? = runCatching {
+                Class.forName("android.app.IServiceConnection")
+            }.getOrNull()
             val conn = args.firstOrNull { a ->
-                a != null && a.javaClass.methods.any {
-                    it.name == "connected" && it.parameterTypes.size == 2 &&
-                        it.parameterTypes[0] == ComponentName::class.java &&
-                        it.parameterTypes[1] == IBinder::class.java
-                }
+                a != null && (
+                    (isConnIface != null && isConnIface.isInstance(a)) ||
+                        a.javaClass.methods.any { m ->
+                            m.name == "connected" && m.parameterTypes.size == 2 &&
+                                m.parameterTypes[1] == IBinder::class.java
+                        }
+                    )
             }
             if (bindCalls <= 20) {
                 log(
