@@ -89,15 +89,15 @@
         <provider
             android:name="com.tony.opengbox.core.engine.server.virtualservice.GservicesRelay"
             android:authorities="com.google.android.gsf.gservices"
-            android:exported="false" />
+            android:exported="true" />
         <provider
             android:name="com.tony.opengbox.core.engine.server.virtualservice.PhenotypeRelay"
             android:authorities="com.google.android.gms.phenotype"
-            android:exported="false" />
+            android:exported="true" />
         <provider
             android:name="com.tony.opengbox.core.engine.server.virtualservice.ChimeraRelay"
             android:authorities="com.google.android.gms.chimera"
-            android:exported="false" />
+            android:exported="true" />
     </application>
 
 </manifest>
