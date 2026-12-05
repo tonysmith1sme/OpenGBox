@@ -10,6 +10,8 @@ package com.tony.opengbox.core.engine.spoof
 data class SpoofConfig(
     val fakeLocation: Boolean = true,
     val fakeTelephony: Boolean = true,
+    val fakeWifi: Boolean = true,
+    val fakeStorage: Boolean = true,
     val operator: OperatorInfo = OperatorInfo.DEFAULT,
     /** 假坐标（默认北京天安门附近，国内应用最常见的"默认位置"）。 */
     val latitude: Double = 39.908722,
@@ -20,6 +22,11 @@ data class SpoofConfig(
         val DEFAULT = SpoofConfig()
 
         /** 全部关闭（宿主真实数据）。 */
-        val OFF = SpoofConfig(fakeLocation = false, fakeTelephony = false)
+        val OFF = SpoofConfig(
+            fakeLocation = false,
+            fakeTelephony = false,
+            fakeWifi = false,
+            fakeStorage = false,
+        )
     }
 }

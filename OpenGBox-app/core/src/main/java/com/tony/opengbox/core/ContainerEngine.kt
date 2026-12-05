@@ -148,6 +148,10 @@ class ContainerEngine private constructor(context: Context) {
         com.tony.opengbox.core.engine.spoof.SpoofConfig(
             fakeLocation = settings.spoofLocation,
             fakeTelephony = settings.spoofTelephony,
+            fakeWifi = settings.spoofWifi,
+            fakeStorage = settings.spoofStorage,
+            latitude = settings.spoofLatitude.toDouble(),
+            longitude = settings.spoofLongitude.toDouble(),
         )
 
     fun saveDeviceProfile(profile: com.tony.opengbox.core.engine.model.DeviceProfile) = profileStore.save(profile)

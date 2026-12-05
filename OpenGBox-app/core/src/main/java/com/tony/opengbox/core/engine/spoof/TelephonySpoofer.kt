@@ -86,7 +86,11 @@ class TelephonySpoofer(
         return real
     }
 
-    private fun fabricate(method: String, args: Array<Any?>?): ServiceBinderSpoofer.Fabricated? {
+    private fun fabricate(
+        method: String,
+        args: Array<Any?>?,
+        returnType: Class<*>?,
+    ): ServiceBinderSpoofer.Fabricated? {
         for ((match, value) in rules) {
             if (match(method)) return ServiceBinderSpoofer.fabricated(value())
         }

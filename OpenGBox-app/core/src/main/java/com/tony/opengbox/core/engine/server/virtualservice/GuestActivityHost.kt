@@ -121,8 +121,7 @@ class GuestActivityHost(private val host: Activity) {
             .getOrDefault(false)
     }
 
-    /** 是否对话框形态（`android:windowIsFloating=true`，`Theme.Dialog` 家族都带）。 */
-    private fun isFloatingTheme(activity: android.app.Activity): Boolean = runCatching {
+    /** 是否对话框形态（`android:windowIsFloating=true`，`Theme.Dialog` 家族都带）。 */    private fun isFloatingTheme(activity: android.app.Activity): Boolean = runCatching {
         val attrs = intArrayOf(android.R.attr.windowIsFloating)
         val ta = activity.theme.obtainStyledAttributes(attrs)
         try {
@@ -248,6 +247,9 @@ class GuestActivityHost(private val host: Activity) {
             // 结果直接进容器页诊断信息与 engine.log（不用真机跑定位应用也能看到接管与否）。
             runCatching {
                 instance.context.spoofStatus().forEach { steps += it }
+                // 机型注入自检：读的是**本进程**的 Build（applyBuild 已经改过它）
+                steps += "机型自检：Build=${android.os.Build.BRAND}/${android.os.Build.MANUFACTURER}/" +
+                    "${android.os.Build.MODEL} device=${android.os.Build.DEVICE}"
                 val lm = instance.context.getSystemService(Context.LOCATION_SERVICE)
                     as? android.location.LocationManager
                 if (lm != null) {
@@ -272,6 +274,43 @@ class GuestActivityHost(private val host: Activity) {
                 } else {
                     steps += "运营商自检：拿不到 TelephonyManager"
                 }
+                // WiFi / 存储：走 guest 自己的 Context，验证伪造值确实到达应用 API
+                runCatching {
+                    val wm = instance.context.getSystemService(Context.WIFI_SERVICE)
+                        as? android.net.wifi.WifiManager
+                    if (wm != null) {
+                        val scanTry = runCatching { wm.scanResults?.size ?: -1 }
+                        val scans = scanTry.getOrDefault(-1)
+                        val configured = runCatching { wm.configuredNetworks?.size ?: -1 }.getOrDefault(-1)
+                        val enabled = runCatching { wm.isWifiEnabled }.getOrDefault(false)
+                        steps += "WiFi 自检：enabled=$enabled 扫描结果=$scans 已保存网络=$configured" +
+                            "（伪造生效时应为 0）"
+                        scanTry.exceptionOrNull()?.let {
+                            steps += "WiFi 自检异常：${it.javaClass.simpleName}: ${it.message}"
+                        }
+                        // 服务层自检：看 wifi 服务是否已换成我们的本地代理
+                        runCatching {
+                            val sm = Class.forName("android.os.ServiceManager")
+                            val binder = sm.getMethod("getService", String::class.java)
+                                .invoke(null, "wifi") as? android.os.IBinder
+                            val local = binder?.queryLocalInterface("android.net.wifi.IWifiManager")
+                            steps += "服务层自检[wifi]：binder=${binder?.javaClass?.simpleName} 本地接口=${local != null}"
+                        }.onFailure { steps += "服务层自检[wifi]失败：${it.javaClass.simpleName}" }
+                    } else {
+                        steps += "WiFi 自检：拿不到 WifiManager"
+                    }
+                    val sm = instance.context
+                        .getSystemService(android.app.usage.StorageStatsManager::class.java)
+                    if (sm != null) {
+                        val uuid = android.os.storage.StorageManager.UUID_DEFAULT
+                        val total = runCatching { sm.getTotalBytes(uuid) }.getOrNull()
+                        val free = runCatching { sm.getFreeBytes(uuid) }.getOrNull()
+                        steps += "存储自检：total=${total?.let { it / GiB }}GiB free=${free?.let { it / GiB }}GiB" +
+                            "（伪造生效时应为 64GiB 配额）"
+                    } else {
+                        steps += "存储自检：拿不到 StorageStatsManager"
+                    }
+                }.onFailure { steps += "WiFi/存储自检失败：${it.javaClass.simpleName}" }
                 // 直接验"服务层代理"是否生效：绕过 TelephonyManager 自己的早退逻辑
                 // （getDeviceId→getImei→getDefaultDataSubscriptionId 在无数据卡时会先返回 null）。
                 runCatching {
@@ -1067,6 +1106,10 @@ class GuestActivityHost(private val host: Activity) {
 
     private object LoggerCompat {
         fun i(message: String) = com.tony.opengbox.core.engine.logger.Logger.i(message)
+    }
+
+    private companion object {
+        const val GiB = 1024L * 1024L * 1024L
     }
 
 }

@@ -55,6 +55,26 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean(KEY_SPOOF_TELEPHONY, true)
         set(value) = sp.edit().putBoolean(KEY_SPOOF_TELEPHONY, value).apply()
 
+    /** 容器内的 WiFi 伪造（默认开：扫描结果与已保存网络一律返回空，避免泄露真实邻居）。 */
+    var spoofWifi: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_WIFI, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_WIFI, value).apply()
+
+    /** 容器内的存储容量伪造（默认开：报容器自己的配额，而不是整机剩余空间）。 */
+    var spoofStorage: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_STORAGE, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_STORAGE, value).apply()
+
+    /** 假坐标（纬度）。 */
+    var spoofLatitude: Float
+        get() = sp.getFloat(KEY_SPOOF_LAT, 39.908722f)
+        set(value) = sp.edit().putFloat(KEY_SPOOF_LAT, value).apply()
+
+    /** 假坐标（经度）。 */
+    var spoofLongitude: Float
+        get() = sp.getFloat(KEY_SPOOF_LON, 116.397499f)
+        set(value) = sp.edit().putFloat(KEY_SPOOF_LON, value).apply()
+
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     private companion object {
@@ -65,5 +85,9 @@ class AppSettings(context: Context) {
         const val KEY_HOSTING = "activity_thread_hosting"
         const val KEY_SPOOF_LOCATION = "spoof_location"
         const val KEY_SPOOF_TELEPHONY = "spoof_telephony"
+        const val KEY_SPOOF_WIFI = "spoof_wifi"
+        const val KEY_SPOOF_STORAGE = "spoof_storage"
+        const val KEY_SPOOF_LAT = "spoof_latitude"
+        const val KEY_SPOOF_LON = "spoof_longitude"
     }
 }

@@ -33,6 +33,12 @@ object SpoofRuntime {
     private var telephony: TelephonySpoofer? = null
 
     @Volatile
+    private var wifi: WifiSpoofer? = null
+
+    @Volatile
+    private var storage: StorageSpoofer? = null
+
+    @Volatile
     private var installed: Boolean = false
 
     /** 哪个 guest 正在这个进程里跑（决定派生出来的 IMEI/IMSI）。 */
@@ -71,10 +77,25 @@ object SpoofRuntime {
         location = locationSpoofer
         telephony = telephonySpoofer
 
+        val wifiSpoofer = WifiSpoofer(context.applicationContext ?: context, { config }) { line ->
+            log(line)
+            notes += line
+        }
+        val storageSpoofer = StorageSpoofer(context.applicationContext ?: context, { config }) { line ->
+            log(line)
+            notes += line
+        }
+        wifi = wifiSpoofer
+        storage = storageSpoofer
+
         runCatching { locationSpoofer.manager() }
             .onFailure { notes += "位置伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { telephonySpoofer.manager() }
             .onFailure { notes += "运营商伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { wifiSpoofer.manager() }
+            .onFailure { notes += "WiFi 隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { storageSpoofer.install() }
+            .onFailure { notes += "存储伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
         return notes
     }
 
@@ -85,9 +106,13 @@ object SpoofRuntime {
 
     fun telephonyManager(): TelephonyManager? = telephony?.manager()
 
+    fun wifiManager(): Any? = wifi?.manager()
+
     /** 伪造状态（诊断/设置页）。 */
     fun status(): List<String> = buildList {
         if (config.fakeLocation) add(location?.status() ?: "位置伪造：未初始化")
         if (config.fakeTelephony) add(telephony?.status() ?: "运营商伪造：未初始化")
+        if (config.fakeWifi) add(wifi?.status() ?: "WiFi 隔离：未初始化")
+        if (config.fakeStorage) add(storage?.status() ?: "存储伪造：未初始化")
     }
 }

@@ -42,14 +42,16 @@ object ServiceBinderSpoofer {
      * 把 [serviceName] 的 binder 换成"本地接口 → 动态代理"的版本。
      *
      * @param interfaceName AIDL 接口全名（如 `android.location.ILocationManager`）
-     * @param fabricate (方法名, 参数) → 伪造值；返回 null 表示转发真实服务
+     * @param fabricate (方法名, 参数, 返回类型) → 伪造值；
+     *        **返回类型必须按接口声明给**（例如 wifi 的列表方法返回 `ParceledListSlice`
+     *        而不是 `List`，给错会 ClassCastException）。返回 null 表示转发真实服务
      */
     fun install(
         serviceName: String,
         interfaceName: String,
         label: String,
         log: (String) -> Unit,
-        fabricate: (method: String, args: Array<Any?>?) -> Fabricated?,
+        fabricate: (method: String, args: Array<Any?>?, returnType: Class<*>?) -> Fabricated?,
     ): Result {
         val iface = HiddenApi.forName(interfaceName)
             ?: return Result(false, "接口不存在：$interfaceName")
@@ -83,7 +85,7 @@ object ServiceBinderSpoofer {
                 "hashCode" -> return@InvocationHandler System.identityHashCode(proxy)
                 "equals" -> return@InvocationHandler proxy === args?.getOrNull(0)
             }
-            val hit = runCatching { fabricate(method.name, args) }
+            val hit = runCatching { fabricate(method.name, args, method.returnType) }
                 .onFailure { log("$label.${method.name} 伪造异常：${it.javaClass.simpleName}") }
                 .getOrNull()
             if (hit != null) return@InvocationHandler hit.value

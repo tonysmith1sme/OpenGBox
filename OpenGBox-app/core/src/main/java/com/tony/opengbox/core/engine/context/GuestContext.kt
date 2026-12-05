@@ -92,10 +92,7 @@ class GuestContext(
     }
 
     /** 位置 / 运营商伪造状态（诊断用；伪造本身在进程级 [SpoofRuntime] 里）。 */
-    fun spoofStatus(): List<String> = buildList {
-        if (spoof.fakeLocation) add(com.tony.opengbox.core.engine.spoof.SpoofRuntime.status().getOrNull(0) ?: "位置伪造：未初始化")
-        if (spoof.fakeTelephony) add(com.tony.opengbox.core.engine.spoof.SpoofRuntime.status().getOrNull(1) ?: "运营商伪造：未初始化")
-    }
+    fun spoofStatus(): List<String> = com.tony.opengbox.core.engine.spoof.SpoofRuntime.status()
 
     /** window 服务请求计数（诊断日志限流）。 */
     private var windowProbe = 0
@@ -182,6 +179,9 @@ class GuestContext(
         }
         if (name == Context.TELEPHONY_SERVICE && spoof.fakeTelephony) {
             com.tony.opengbox.core.engine.spoof.SpoofRuntime.telephonyManager()?.let { return it }
+        }
+        if (name == Context.WIFI_SERVICE && spoof.fakeWifi) {
+            com.tony.opengbox.core.engine.spoof.SpoofRuntime.wifiManager()?.let { return it }
         }
         if (name == android.content.Context.WINDOW_SERVICE) {
             val toast = isToastPresenterCaller()

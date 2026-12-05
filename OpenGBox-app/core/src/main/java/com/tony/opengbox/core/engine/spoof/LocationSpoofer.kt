@@ -91,7 +91,11 @@ class LocationSpoofer(
         elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
     }
 
-    private fun fabricate(method: String, args: Array<Any?>?): ServiceBinderSpoofer.Fabricated? = when {
+    private fun fabricate(
+        method: String,
+        args: Array<Any?>?,
+        returnType: Class<*>?,
+    ): ServiceBinderSpoofer.Fabricated? = when {
         method.startsWith("getLastLocation") || method.startsWith("getLastKnownLocation") ->
             ServiceBinderSpoofer.fabricated(fakeLocation(providerOf(args)))
 

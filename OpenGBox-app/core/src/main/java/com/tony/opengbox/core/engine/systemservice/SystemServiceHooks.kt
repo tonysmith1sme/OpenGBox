@@ -55,10 +55,10 @@ object SystemServiceHooks {
 
         // ---- 以下 7 项：不 hook，走宿主真实服务 ----
         Entry("connectivity", Status.NOT_HOOKED, "-", "透传宿主：容器与宿主共享同一张网卡，伪造网络状态会让判断出错"),
-        Entry("wifi", Status.NOT_HOOKED, "-", "透传宿主：同上（SSID/BSSID 会暴露真实网络，属隔离缺口）"),
+        Entry("wifi", Status.IMPLEMENTED, "engine.spoof.WifiSpoofer", "IWifiManager 代理：扫描结果/已保存网络返回空（SSID 仍来自宿主）"),
         Entry("bluetooth", Status.NOT_HOOKED, "-", "透传宿主：容器共享宿主蓝牙适配器"),
         Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),
-        Entry("storage", Status.NOT_HOOKED, "-", "透传宿主：返回宿主存储统计（应为容器目录，属隔离缺口）"),
+        Entry("storage", Status.IMPLEMENTED, "engine.spoof.StorageSpoofer", "IStorageStatsManager 代理：按容器配额报容量（StatFs 仍是真实磁盘）"),
         Entry("shortcut", Status.NOT_HOOKED, "-", "透传宿主：创建桌面快捷方式可能被系统拒绝，尚未验证"),
         Entry("jobscheduler", Status.IMPLEMENTED, "engine.systemservice.JobSchedulerBridge", "BinderTap：注册/取消直接应答成功，不实际调度"),
     )
