@@ -51,6 +51,9 @@ class GuestActivityHost(private val host: Activity) {
     /** 等待分发 AttachInfo 的 guest 视图（宿主 onResume 后处理）。 */
     private var pendingAttachView: android.view.View? = null
 
+    /** 真实窗口模式（实验）：把 guest decor 挂到宿主的 WindowManager 上。 */
+    private var realDialog: android.app.Dialog? = null
+
     data class Outcome(
         val ok: Boolean,
         val message: String,
@@ -793,6 +796,49 @@ class GuestActivityHost(private val host: Activity) {
             }
             render.guestView = decor
             steps += "绘制桥已接管（宿主 canvas 转发 guest 视图）"
+            // ---- 实验：真实窗口模式 ----
+            // Play Store 40.x 首页是 Compose，Compose 的 WindowRecomposer 需要"真窗口"
+            // （有真 ViewRootImpl / Choreographer 驱动）。canvas 转发这套对经典 View 够用，
+            // 对 Compose 不成立 —— ComposeView 永远 0x0。这里把 guest decor 直接挂到
+            // 宿主的 WindowManager 上（TYPE_APPLICATION 子窗口），让系统替我们管布局与绘制。
+            var realWindowAttached = false
+            if (com.tony.opengbox.core.engine.server.virtualservice.GuestActivityHost.REAL_WINDOW_MODE) {
+                realWindowAttached = runCatching {
+                    // 不用 Presentation：默认显示器上会被 WindowManager 直接拒绝
+                    // （"Attempted to add presentation window to a non-suitable display"）。
+                    // 用 Dialog：窗口是 TYPE_APPLICATION、token 来自宿主 Activity，
+                    // 系统会给它分配真 ViewRootImpl —— Compose 要的就是这个。
+                    realWindowAttached = true
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        runCatching {
+                            val dlg = android.app.Dialog(
+                                host,
+                                android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen,
+                            )
+                            dlg.setContentView(
+                                decor,
+                                android.view.ViewGroup.LayoutParams(
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                            dlg.show()
+                            realDialog = dlg
+                            logLine("真实窗口模式：Dialog 已显示（decor 有真 ViewRootImpl）")
+                        }.onFailure {
+                            logLine("真实窗口模式：Dialog 失败 ${it.javaClass.simpleName}: ${it.message}")
+                        }
+                    }, 400)
+                    steps += "真实窗口模式：已排队 Presentation"
+                    render.guestView = null
+                    true
+                }.getOrElse {
+                    steps += "真实窗口模式失败（回退 canvas 桥）：${it.javaClass.simpleName}: ${it.message}"
+                    render.guestView = decor
+                    false
+                }
+            }
+            if (!realWindowAttached) {
             // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
             // 移进容器后不会自动 measure/layout，也不会被绘制。
             runCatching {
@@ -845,6 +891,7 @@ class GuestActivityHost(private val host: Activity) {
                     steps += "content " + c.javaClass.simpleName + " " + c.width + "x" + c.height +
                         " vis=" + c.visibility
                 }
+            }
             }
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
@@ -1413,6 +1460,15 @@ class GuestActivityHost(private val host: Activity) {
 
     private companion object {
         const val GiB = 1024L * 1024L * 1024L
+
+        /**
+         * 真实窗口模式（实验开关）。
+         *
+         * `true`：guest 的 decor 直接 `WindowManager.addView`（TYPE_APPLICATION 子窗口），
+         * 由系统创建真 ViewRootImpl —— Compose 的 WindowRecomposer 需要这个；
+         * `false`：走原来的 canvas 转发（经典 View 够用，Compose 会停在 0x0）。
+         */
+        const val REAL_WINDOW_MODE = false
     }
 
 }
