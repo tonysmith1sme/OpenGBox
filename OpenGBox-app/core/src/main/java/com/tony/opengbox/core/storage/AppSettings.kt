@@ -75,6 +75,16 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean(KEY_SPOOF_CLIPBOARD, true)
         set(value) = sp.edit().putBoolean(KEY_SPOOF_CLIPBOARD, value).apply()
 
+    /** 蓝牙设备清单隔离（已配对/已连接设备返回空；开关状态不伪造）。 */
+    var spoofBluetooth: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_BLUETOOTH, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_BLUETOOTH, value).apply()
+
+    /** 快捷方式隔离（建快捷方式应答成功、列表返回空）。 */
+    var spoofShortcut: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_SHORTCUT, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_SHORTCUT, value).apply()
+
     /** 假坐标（纬度）。 */
     var spoofLatitude: Float
         get() = sp.getFloat(KEY_SPOOF_LAT, 39.908722f)
@@ -101,5 +111,7 @@ class AppSettings(context: Context) {
         const val KEY_SPOOF_LON = "spoof_longitude"
         const val KEY_SPOOF_CONNECTIVITY = "spoof_connectivity"
         const val KEY_SPOOF_CLIPBOARD = "spoof_clipboard"
+        const val KEY_SPOOF_BLUETOOTH = "spoof_bluetooth"
+        const val KEY_SPOOF_SHORTCUT = "spoof_shortcut"
     }
 }

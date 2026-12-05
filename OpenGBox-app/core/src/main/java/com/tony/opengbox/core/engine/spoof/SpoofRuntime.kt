@@ -46,6 +46,12 @@ object SpoofRuntime {
     private var connectivity: ConnectivitySpoofer? = null
 
     @Volatile
+    private var bluetooth: BluetoothSpoofer? = null
+
+    @Volatile
+    private var shortcut: ShortcutSpoofer? = null
+
+    @Volatile
     private var clipboard: ClipboardSpoofer? = null
 
     @Volatile
@@ -105,6 +111,17 @@ object SpoofRuntime {
         wifi = wifiSpoofer
         storage = storageSpoofer
 
+        val bluetoothSpoofer = BluetoothSpoofer({ config }) { line ->
+            log(line)
+            notes += line
+        }
+        val shortcutSpoofer = ShortcutSpoofer({ config }) { line ->
+            log(line)
+            notes += line
+        }
+        bluetooth = bluetoothSpoofer
+        shortcut = shortcutSpoofer
+
         runCatching { locationSpoofer.manager() }
             .onFailure { notes += "位置伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { telephonySpoofer.manager() }
@@ -113,6 +130,10 @@ object SpoofRuntime {
             .onFailure { notes += "WiFi 隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { storageSpoofer.install() }
             .onFailure { notes += "存储伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { bluetoothSpoofer.install() }
+            .onFailure { notes += "蓝牙隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { shortcutSpoofer.install() }
+            .onFailure { notes += "快捷方式隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
         return notes
     }
 
@@ -175,5 +196,7 @@ object SpoofRuntime {
         if (config.fakeStorage) add(storage?.status() ?: "存储伪造：未初始化")
         if (config.fakeConnectivity) add(connectivity?.status() ?: "网络隔离：未初始化")
         if (config.fakeClipboard) add(clipboard?.status() ?: "剪贴板隔离：未初始化")
+        if (config.fakeBluetooth) add(bluetooth?.status() ?: "蓝牙隔离：未初始化")
+        if (config.fakeShortcut) add(shortcut?.status() ?: "快捷方式隔离：未初始化")
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shop
+import androidx.compose.material.icons.outlined.Shortcut
 import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Wifi
@@ -140,6 +142,8 @@ fun SettingsScreen(
     var spoofStorage by remember { mutableStateOf(appSettings.spoofStorage) }
     var spoofConnectivity by remember { mutableStateOf(appSettings.spoofConnectivity) }
     var spoofClipboard by remember { mutableStateOf(appSettings.spoofClipboard) }
+    var spoofBluetooth by remember { mutableStateOf(appSettings.spoofBluetooth) }
+    var spoofShortcut by remember { mutableStateOf(appSettings.spoofShortcut) }
     var spoofLat by remember { mutableStateOf(appSettings.spoofLatitude) }
     var spoofLon by remember { mutableStateOf(appSettings.spoofLongitude) }
     var showSpoofLocationDialog by remember { mutableStateOf(false) }
@@ -480,6 +484,42 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 spoofStorage = it
                                 appSettings.spoofStorage = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Bluetooth,
+                    title = "蓝牙隔离",
+                    summary = if (spoofBluetooth) {
+                        "已配对/已连接设备返回空；蓝牙开关状态照实"
+                    } else {
+                        "已关闭：容器内应用能看到宿主已配对的耳机/手表等设备"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofBluetooth,
+                            onCheckedChange = {
+                                spoofBluetooth = it
+                                appSettings.spoofBluetooth = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Shortcut,
+                    title = "快捷方式隔离",
+                    summary = if (spoofShortcut) {
+                        "建快捷方式不再被系统拒绝（桌面不会真的多出图标）；列表返回空"
+                    } else {
+                        "已关闭：容器内应用能读到宿主上的快捷方式"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofShortcut,
+                            onCheckedChange = {
+                                spoofShortcut = it
+                                appSettings.spoofShortcut = it
                             },
                         )
                     },

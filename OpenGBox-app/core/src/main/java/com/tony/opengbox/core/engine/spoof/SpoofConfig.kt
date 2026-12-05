@@ -16,6 +16,10 @@ data class SpoofConfig(
     val fakeConnectivity: Boolean = true,
     /** 剪贴板隔离（容器内独立剪贴板）。 */
     val fakeClipboard: Boolean = true,
+    /** 蓝牙设备清单隔离（已配对/已连接设备返回空；开关状态不伪造）。 */
+    val fakeBluetooth: Boolean = true,
+    /** 快捷方式隔离（建快捷方式应答成功、列表返回空）。 */
+    val fakeShortcut: Boolean = true,
     val operator: OperatorInfo = OperatorInfo.DEFAULT,
     /** 假坐标（默认北京天安门附近，国内应用最常见的"默认位置"）。 */
     val latitude: Double = 39.908722,
@@ -33,6 +37,8 @@ data class SpoofConfig(
             fakeStorage = false,
             fakeConnectivity = false,
             fakeClipboard = false,
+            fakeBluetooth = false,
+            fakeShortcut = false,
         )
     }
 }

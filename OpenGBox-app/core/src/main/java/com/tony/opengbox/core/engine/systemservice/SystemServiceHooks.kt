@@ -56,10 +56,10 @@ object SystemServiceHooks {
         // ---- 以下 7 项：不 hook，走宿主真实服务 ----
         Entry("connectivity", Status.IMPLEMENTED, "engine.spoof.ConnectivitySpoofer", "IConnectivityManager 代理：抹掉 extraInfo(SSID)、收敛网络枚举；在线状态不伪造"),
         Entry("wifi", Status.IMPLEMENTED, "engine.spoof.WifiSpoofer", "IWifiManager 代理：扫描结果/已保存网络返回空（SSID 仍来自宿主）"),
-        Entry("bluetooth", Status.NOT_HOOKED, "-", "透传宿主：容器共享宿主蓝牙适配器"),
+        Entry("bluetooth", Status.IMPLEMENTED, "engine.spoof.BluetoothSpoofer", "IBluetoothManager 代理：已配对/已连接设备返回空（开关状态不伪造）"),
         Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),
         Entry("storage", Status.IMPLEMENTED, "engine.spoof.StorageSpoofer", "IStorageStatsManager 代理：按容器配额报容量（StatFs 仍是真实磁盘）"),
-        Entry("shortcut", Status.NOT_HOOKED, "-", "透传宿主：创建桌面快捷方式可能被系统拒绝，尚未验证"),
+        Entry("shortcut", Status.IMPLEMENTED, "engine.spoof.ShortcutSpoofer", "IShortcutService 代理：建快捷方式应答成功、列表返回空"),
         Entry("jobscheduler", Status.IMPLEMENTED, "engine.systemservice.JobSchedulerBridge", "BinderTap：注册/取消直接应答成功，不实际调度"),
     )
 
