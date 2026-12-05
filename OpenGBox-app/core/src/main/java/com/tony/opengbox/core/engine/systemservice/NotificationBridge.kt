@@ -97,6 +97,20 @@ class NotificationBridge(
     /** Toast 拦截计数（日志限流用）。 */
     private var toastIntercepts = 0
 
+    /**
+     * 抓到的 guest 通知渠道（`pkg|channelId` → 定义）。
+     *
+     * guest 的 `createNotificationChannel` 会被我们**按内容识别**后吞掉
+     * （转发给系统只会得到"包名与调用方不符"），定义留在这里，
+     * 发通知时在宿主侧重建一个同参数的渠道。
+     */
+    private val guestChannels = HashMap<String, GuestChannel>()
+
+    /** 已经在宿主侧创建过的渠道 id（避免重复 createNotificationChannel）。 */
+    private val hostChannels = HashSet<String>()
+
+    private var channelCaptures = 0
+
     /** 角标：把 guest 通知里的 number 透传 + 厂商启动器广播（best-effort）。 */
     private val badges by lazy { BadgePusher(context) }
 
@@ -210,15 +224,156 @@ class NotificationBridge(
         val handlers = codes.mapValues { (_, name) ->
             { data: Parcel, reply: Parcel? -> handle(name, data, reply) }
         }
-        val tap = BinderTap(real, DESCRIPTOR, handlers, "notification", log = log)
+        val tap = BinderTap(
+            real = real,
+            descriptor = DESCRIPTOR,
+            handlers = handlers,
+            label = "notification",
+            // 未知 code 的兜底：按内容识别"创建通知渠道"
+            sniffer = { code, data, reply -> handleChannelCreation(code, data, reply) },
+            log = log,
+        )
         cache[SERVICE] = tap
         ensureChannel()
         log("通知服务已接管：${codes.values.joinToString(",")}")
         return Result(true, "已接管 ${codes.size} 个通知方法", codes.size)
     }
 
-    private fun handle(method: String, data: Parcel, reply: Parcel?): Boolean {
+    /**
+     * 按内容识别 `createNotificationChannel(pkg, opPkg, channel, userId, …)`。
+     *
+     * 为什么要"按内容"：Android 14+ 把 `TRANSACTION_*` 常量内联了，未知 code 没有名字可查；
+     * 但这次调用的 parcel 里有**可识别的 `NotificationChannel` 对象**，能反推出方法。
+     *
+     * 识别成功就**吞掉这次调用**（转发给系统只会得到"包名与调用方不符"），
+     * 并把定义留给 [ensureHostChannel] 在宿主侧重建同名同参数的渠道。
+     */
+    private fun handleChannelCreation(code: Int, data: Parcel, reply: Parcel?): Boolean {
+        // 宿主自己的渠道创建必须放行：否则 ensureHostChannel/ensureChannel 建的渠道
+        // 会被自己吞掉，随后 notify() 直接报"渠道不存在"。
+        if (parcelMentionsPackage(data, context.packageName)) return false
+
+        val channel = runCatching { parseChannelCreation(data) }.getOrNull() ?: return false
+        guestChannels[channel.id] = channel
+        channelCaptures++
+        if (channelCaptures <= 10) {
+            log(
+                "通知渠道：捕获 ${channel.id} importance=${channel.importance} " +
+                    "name='${channel.name}' sound=${channel.soundUri != null} vib=${channel.vibration}",
+            )
+        }
+        runCatching { reply?.writeNoException() }
+        return true
+    }
+
+    /**
+     * 在 parcel 里"扫"出一个 `NotificationChannel`。
+     *
+     * 为什么不按固定偏移读：AIDL 头部有 interfaceToken（名字串 + strict-mode 策略 int），
+     * 不同版本/不同调用形态下前置参数个数也会变；而 `NotificationChannel` 自带校验条件
+     * （id 非空 + importance 在 0..5），逐个 4 字节偏移试探反而更稳。
+     * 渠道创建是低频调用（通常只在 `Application.onCreate`），这点扫描成本可以接受。
+     */
+    private fun parseChannelCreation(data: Parcel): GuestChannel? {
+        val bytes = runCatching { data.marshall() }.getOrNull() ?: return null
+        val limit = minOf(bytes.size, 512)
+        var offset = 0
+        while (offset < limit) {
+            val parsed = runCatching {
+                data.setDataPosition(offset)
+                NotificationChannel.CREATOR.createFromParcel(data)
+            }.getOrNull()
+            if (parsed != null) {
+                val id = parsed.id?.takeIf { it.isNotBlank() }
+                if (id != null && ChannelMapping.plausibleImportance(parsed.importance)) {
+                    return GuestChannel(
+                        packageName = "",
+                        id = id,
+                        name = parsed.name?.toString().orEmpty(),
+                        importance = parsed.importance,
+                        soundUri = runCatching { parsed.sound?.toString() }.getOrNull(),
+                        vibration = runCatching { parsed.shouldVibrate() }.getOrDefault(false),
+                        lights = runCatching { parsed.shouldShowLights() }.getOrDefault(false),
+                        description = runCatching { parsed.description }.getOrNull(),
+                    )
+                }
+            }
+            offset += 4
+        }
+        return null
+    }
+
+    private fun channelKey(pkg: String, channelId: String): String = "$pkg|$channelId"
+
+    /**
+     * parcel 里是否出现某个字符串（用来区分"宿主自己的调用"和"guest 的调用"）。
+     *
+     * 不去按固定偏移读 pkg：AIDL 头部布局随版本/调用形态变化，逐个 4 字节偏移试读字符串
+     * 更稳；渠道创建是低频调用，这点成本可接受。
+     */
+    private fun parcelMentionsPackage(data: Parcel, packageName: String): Boolean {
         val bytes = runCatching { data.marshall() }.getOrNull() ?: return false
+        val limit = minOf(bytes.size, 512)
+        var offset = 0
+        while (offset < limit) {
+            val text = runCatching {
+                data.setDataPosition(offset)
+                data.readString()
+            }.getOrNull()
+            if (text == packageName) return true
+            offset += 4
+        }
+        return false
+    }
+
+    /** 调试用：按 guest 渠道发一条通知（走完整的渠道映射 + 重建路径）。 */
+    fun debugPost(pkg: String, channelId: String, title: String) {
+        if (Build.VERSION.SDK_INT < 26) return
+        // 用 Builder(channelId) 构造：Notification.setChannelId 是隐藏 API，
+        // 但 Builder 会在 build() 时把渠道 id 写进通知 —— 与 guest 通知的形态一致。
+        val notification = Notification.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(title)
+            .setContentText("channel=$channelId")
+            .build()
+        post(NotificationRequest(pkg = pkg, opPkg = pkg, tag = null, id = 1, notificationOffset = -1), notification)
+    }
+
+    /**
+     * 在宿主侧重建（或复用）guest 渠道。
+     *
+     * @return 宿主渠道 id（发通知时用它）；没抓到定义时用默认参数建一个，
+     *         这样**至少做到"一个 guest 渠道 ↔ 一个宿主渠道"**，用户在系统设置里能分开调。
+     */
+    private fun ensureHostChannel(pkg: String, appLabel: String, guestChannelId: String): String {
+        val mapped = ChannelMapping.hostId(pkg, guestChannelId)
+        if (mapped in hostChannels) return mapped
+        val nm = manager ?: return CHANNEL_ID
+        if (Build.VERSION.SDK_INT < 26) return CHANNEL_ID
+
+        val guest = guestChannels[guestChannelId]
+        val channel = NotificationChannel(
+            mapped,
+            ChannelMapping.displayName(appLabel, guest?.name),
+            guest?.importance ?: NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            guest?.description?.takeIf { it.isNotBlank() }?.let { description = it }
+            guest?.soundUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                runCatching { setSound(android.net.Uri.parse(uri), null) }
+            }
+            if (guest?.vibration == true) runCatching { enableVibration(true) }
+            if (guest?.lights == true) runCatching { enableLights(true) }
+        }
+        val ok = runCatching { nm.createNotificationChannel(channel) }.isSuccess
+        if (ok) hostChannels += mapped
+        log(
+            "通知渠道：宿主侧${if (ok) "重建" else "创建失败"} $mapped" +
+                "（importance=${channel.importance}，来源=${if (guest != null) "guest 定义" else "默认"}）",
+        )
+        return if (ok) mapped else CHANNEL_ID
+    }
+
+    private fun handle(method: String, data: Parcel, reply: Parcel?): Boolean {        val bytes = runCatching { data.marshall() }.getOrNull() ?: return false
         val request = NotificationRequest.parse(bytes)
 
         return when (method) {
@@ -324,8 +479,23 @@ class NotificationBridge(
         }.getOrNull() ?: request.pkg
 
         val pinned = ongoing || snapshot.ongoing
+
+        // 渠道：guest 有自建渠道就映射到宿主同名渠道（重要度/声音跟着走），
+        // 没有就退到容器默认渠道。这样"一个 guest 渠道 ↔ 一个宿主渠道"，
+        // 用户在系统设置里能按渠道单独调。
+        val guestChannelId = if (Build.VERSION.SDK_INT >= 26) {
+            runCatching { notification.channelId }.getOrNull()
+        } else {
+            null
+        }
+        val hostChannelId = if (Build.VERSION.SDK_INT >= 26 && !guestChannelId.isNullOrBlank()) {
+            ensureHostChannel(request.pkg, label, guestChannelId)
+        } else {
+            CHANNEL_ID
+        }
+
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            build26(title ?: label, text)
+            build26(title ?: label, text, hostChannelId)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setSmallIcon(android.R.drawable.stat_notify_chat)
@@ -371,14 +541,14 @@ class NotificationBridge(
         }
 
         if (Build.VERSION.SDK_INT >= 26) {
-            builder.setChannelId(CHANNEL_ID)
+            builder.setChannelId(hostChannelId)
         }
 
         runCatching {
             nm.notify(request.pkg, request.id, builder.build())
             log(
                 "notify → 宿主通知栏：pkg=${request.pkg} title=${title ?: label}" +
-                    " actions=${snapshot.actions.size} progress=${snapshot.progressMax}" +
+                    " channel=$hostChannelId actions=${snapshot.actions.size} progress=${snapshot.progressMax}" +
                     (if (snapshot.contentIntent != null) " 点击带目标" else " 点击无目标"),
             )
         }.onFailure { log("notify 失败：${it.javaClass.simpleName}: ${it.message}") }
@@ -392,8 +562,8 @@ class NotificationBridge(
         }
     }
 
-    private fun build26(title: String, text: String?): Notification.Builder {
-        val b = Notification.Builder(context, CHANNEL_ID)
+    private fun build26(title: String, text: String?, channelId: String = CHANNEL_ID): Notification.Builder {
+        val b = Notification.Builder(context, channelId)
         b.setSmallIcon(android.R.drawable.stat_notify_chat)
         b.setContentTitle(title)
         if (text != null) b.setContentText(text)

@@ -25,6 +25,14 @@ class BinderTap(
     private val label: String,
     /** 每个 transaction 的观察回调（只计数/记录，不改包）。 */
     private val observer: ((Int) -> Unit)? = null,
+    /**
+     * "按内容识别"的兜底处理器（在 [handlers] 未命中之后、转发之前调用）。
+     *
+     * 用途：Android 14+ 把 `TRANSACTION_*` 常量内联了，未知 code 拿不到方法名；
+     * 但有些调用（例如创建通知渠道）**parcel 里有可识别的对象**，
+     * 可以按内容认出来，返回 true 表示已处理、不再转发。
+     */
+    private val sniffer: ((Int, Parcel, Parcel?) -> Boolean)? = null,
     private val log: (String) -> Unit = {},
 ) : Binder() {
 
@@ -44,10 +52,21 @@ class BinderTap(
             if (ok) return true
         }
 
+        val snifferHandler = sniffer
+        if (snifferHandler != null) {
+            val ok = runCatching { snifferHandler(code, data, reply) }.getOrElse {
+                log("$label code=$code 识别失败 ${it.javaClass.simpleName}: ${it.message}")
+                false
+            }
+            if (ok) return true
+        }
+
         val target = real ?: run {
             log("$label code=$code 无真实 binder 可转发")
             return false
         }
+        // 上面的处理可能读过 parcel，转发前必须回到起点，否则目标端读到的参数是错位的
+        runCatching { data.setDataPosition(0) }
         forwarded++
         return runCatching { target.transact(code, data, reply, flags) }
             .getOrElse {

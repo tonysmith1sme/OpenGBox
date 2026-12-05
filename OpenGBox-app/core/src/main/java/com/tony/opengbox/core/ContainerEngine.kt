@@ -356,6 +356,13 @@ class ContainerEngine private constructor(context: Context) {
     fun jobSchedulerStatus(): com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result? =
         jobSchedulerResult
 
+    /** 调试用：按 guest 渠道发一条通知（验证渠道映射/重建）。 */
+    fun debugPostNotification(pkg: String, channelId: String, title: String): Boolean =
+        runCatching {
+            notificationBridge?.debugPost(pkg, channelId, title)
+            true
+        }.getOrDefault(false)
+
     /**
      * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。
      *
