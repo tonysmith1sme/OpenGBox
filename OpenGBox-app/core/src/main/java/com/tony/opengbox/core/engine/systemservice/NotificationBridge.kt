@@ -299,10 +299,23 @@ class NotificationBridge(
             log("宿主没有 NotificationManager")
             return
         }
-        val extras = notification.extras
-        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() }
-        val text = (extras?.getCharSequence(Notification.EXTRA_TEXT)
-            ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString()?.takeIf { it.isNotBlank() }
+        val snapshot = runCatching { NotificationSnapshotReader.read(notification) }.getOrNull()
+            ?: NotificationSnapshot(
+                title = null,
+                text = null,
+                bigText = null,
+                subText = null,
+                progressMax = 0,
+                progress = 0,
+                indeterminate = false,
+                ongoing = false,
+                number = 0,
+                category = null,
+                actions = emptyList(),
+                contentIntent = null,
+            )
+        val title = snapshot.title
+        val text = snapshot.text ?: snapshot.bigText
 
         val label = runCatching {
             context.packageManager.getApplicationLabel(
@@ -310,6 +323,7 @@ class NotificationBridge(
             ).toString()
         }.getOrNull() ?: request.pkg
 
+        val pinned = ongoing || snapshot.ongoing
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             build26(title ?: label, text)
         } else {
@@ -322,14 +336,38 @@ class NotificationBridge(
         builder
             .setContentTitle(title ?: label)
             .setContentText(text)
-            .setContentIntent(openIntent(request.pkg))
-            .setAutoCancel(!ongoing)
-            .setOngoing(ongoing)
+            .setOngoing(pinned)
+            .setAutoCancel(!pinned)
+
+        // 富文本/副标题/进度：这三样是"通知看不出来是同一个应用"的主因，能搬就搬
+        snapshot.bigText?.let { big ->
+            if (Build.VERSION.SDK_INT >= 16) builder.setStyle(Notification.BigTextStyle().bigText(big))
+        }
+        snapshot.subText?.let { builder.setSubText(it) }
+        if (snapshot.progressMax > 0) {
+            builder.setProgress(snapshot.progressMax, snapshot.progress, snapshot.indeterminate)
+        }
+        if (snapshot.number > 0) builder.setNumber(snapshot.number)
+        snapshot.category?.let { builder.setCategory(it) }
+
+        // 点击目标：guest 的 PendingIntent 在创建阶段已被 AmHook 改写成本容器页，
+        // 所以这里直接复用 —— 点下去会带着 guest 原来的 Intent 回到容器。
+        builder.setContentIntent(snapshot.contentIntent ?: openIntent(request.pkg))
+
+        // 按钮：同理复用改写后的 PendingIntent；图标用系统资源（guest 的资源 id 在宿主里无效）
+        snapshot.actions.forEach { action ->
+            val titleText = action.title.ifBlank { "打开" }
+            val pi = action.intent
+            if (pi != null) {
+                runCatching {
+                    builder.addAction(android.R.drawable.ic_menu_more, titleText, pi)
+                }
+            }
+        }
 
         // 角标数字：优先用 guest 自己设的 number，没有就按"该应用当前通知数"计
         runCatching {
-            if (notification.number > 0) builder.setNumber(notification.number)
-            badges.onNotify(request.pkg, notification.number)
+            badges.onNotify(request.pkg, snapshot.number)
         }
 
         if (Build.VERSION.SDK_INT >= 26) {
@@ -338,7 +376,11 @@ class NotificationBridge(
 
         runCatching {
             nm.notify(request.pkg, request.id, builder.build())
-            log("notify → 宿主通知栏：pkg=${request.pkg} title=${title ?: label}")
+            log(
+                "notify → 宿主通知栏：pkg=${request.pkg} title=${title ?: label}" +
+                    " actions=${snapshot.actions.size} progress=${snapshot.progressMax}" +
+                    (if (snapshot.contentIntent != null) " 点击带目标" else " 点击无目标"),
+            )
         }.onFailure { log("notify 失败：${it.javaClass.simpleName}: ${it.message}") }
     }
 

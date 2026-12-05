@@ -48,6 +48,9 @@ class AmHook(
     /** 前台服务调用计数（日志限流）。 */
     private var foregroundCalls = 0
 
+    /** PendingIntent 改写计数（日志限流）。 */
+    private var pendingIntents = 0
+
     fun install(): Result {
         val status = HiddenApi.status
         if (!status.usable) {
@@ -144,7 +147,67 @@ class AmHook(
     }
 
     /**
-     * 前台服务与自停。
+     * `PendingIntent.getActivity/getBroadcast/getService` 都会走到
+     * `IActivityManager.getIntentSenderWithFeature(...)`，把 **Intent[] 换成本容器页**。
+     *
+     * 为什么必须在这里做：guest 创建的 PendingIntent 由**系统**在点击时发送，
+     * 那时不会经过我们进程里的 AM 代理；而它指向的 guest 组件在系统里并不存在，
+     * 于是"点通知 / 点通知按钮"永远没有任何反应。
+     *
+     * 改写成容器页之后：
+     * - PendingIntent 仍然由系统真实创建、真实发送；
+     * - 发送时打开的是**我们的页面**（存在、可导出）；
+     * - 原 Intent 通过 `EXTRA_ORIGINAL_URI` 带进容器，guest 在 `onCreate/onNewIntent` 里照常拿到。
+     *
+     * @return null 表示"已改写，按新参数继续转发"；FORWARD 表示与本次调用无关
+     */
+    private fun interceptPendingIntentCreation(method: Method, args: Array<Any?>, label: String): Any? {
+        if (!method.name.startsWith("getIntentSender")) return FORWARD
+        @Suppress("UNCHECKED_CAST")
+        val intents = args.firstOrNull { it is Array<*> && (it as Array<*>).any { e -> e is Intent } }
+            as? Array<Intent?> ?: return FORWARD
+
+        val containers = containerPackages()
+        var changed = 0
+        for (i in intents.indices) {
+            val original = intents[i] ?: continue
+            val pkg = PendingIntentRoute.guestPackage(
+                componentPackage = original.component?.packageName,
+                intentPackage = original.`package`,
+                containers = containers,
+            ) ?: continue
+
+            val encoded = runCatching { original.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
+            val index = processIndexOf(pkg)
+            val extras = PendingIntentRoute.extras(
+                guestPackage = pkg,
+                componentClass = original.component?.className,
+                originalUri = encoded,
+                slot = index,
+                instance = instanceOf(pkg),
+            )
+            intents[i] = Intent().apply {
+                component = com.tony.opengbox.core.engine.proxy.SlotProcesses
+                    .componentForIndex(hostPackage, index)
+                extras.forEach { (key, value) ->
+                    when (value) {
+                        is Int -> putExtra(key, value)
+                        is Boolean -> putExtra(key, value)
+                        else -> putExtra(key, value.toString())
+                    }
+                }
+            }
+            changed++
+        }
+        if (changed == 0) return FORWARD
+        pendingIntents++
+        if (pendingIntents <= 20) {
+            log("$label.${method.name} PendingIntent 改写 → 容器页（$changed 条）")
+        }
+        return null
+    }
+
+    /** 前台服务与自停。
      *
      * guest 的 Service 是我们反射 `attach` 出来的，系统里没有 ServiceRecord，
      * `mToken` 为 null；原样转发会得到 "Service not registered"/"Bad token"，
@@ -201,6 +264,10 @@ class AmHook(
             }
             return null
         }
+
+        // ---- PendingIntent 创建（通知的点击/按钮都靠它落到容器页）----
+        val pendingResult = interceptPendingIntentCreation(method, args, label)
+        if (pendingResult !== FORWARD) return pendingResult
 
         // ---- 前台服务 / 自停（guest 的 Service 没有系统 token，转发必然失败）----
         val serviceResult = interceptServiceCall(method, args, label)

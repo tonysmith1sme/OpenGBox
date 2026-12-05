@@ -188,6 +188,13 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val host = GuestActivityHost(this)
         guestHost = host
+        if (intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
+            Logger.i(
+                "从 PendingIntent 进入容器页（通知点击/按钮）：pkg=$pkg " +
+                    "component=${intent.getStringExtra(EXTRA_COMPONENT)} " +
+                    "带原 Intent=${!intent.getStringExtra(EXTRA_ORIGINAL_URI).isNullOrBlank()}",
+            )
+        }
         val outcome = host.start(
             app = app,
             container = root,
@@ -331,5 +338,13 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         /** 对话框形态自检（调试用；guest 里没有 dialog 主题页面时验证布局分支）。 */
         const val EXTRA_TEST_DIALOG = "opengbox.extra.test_dialog"
+
+        /**
+         * 这次启动来自 PendingIntent（通知点击 / 通知按钮 / AlarmManager）。
+         *
+         * `AmHook` 在 guest 创建 PendingIntent 时把目标改成了本页，
+         * 原 Intent 通过 [EXTRA_ORIGINAL_URI] 带进来；这个标记只用于日志与诊断。
+         */
+        const val EXTRA_FROM_PENDING_INTENT = "opengbox.extra.from_pending_intent"
     }
 }
