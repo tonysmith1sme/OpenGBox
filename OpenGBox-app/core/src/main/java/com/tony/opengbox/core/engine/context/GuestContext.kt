@@ -340,6 +340,20 @@ class GuestContext(
         }
         if (interceptComplianceBind(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        // **同包优先本进程**。
+        //
+        // 原来只看 ServiceRoute.decide 的判定，它会因为"目标包 != 当前包"而走跨进程，
+        // 于是 Play Store 的 BackgroundProcessEndpointService 被转发到 :g2 槽进程 ——
+        // 那里没有 vending 的 Application 上下文，Service 的 onCreate 里的依赖注入
+        // 全部拿不到，bindAndGet 只能返回 null，gRPC 端点起不来，
+        // InstallQueue/Init 永久 PENDING，首页永远转圈（docs/47）。
+        //
+        // 真机上同应用的服务就在同进程创建（除非 manifest 里显式写 android:process）。
+        // 这里先尝试在本进程建；建不出来再退回跨进程。
+        val targetPkg = service.component?.packageName ?: service.`package`
+        if (targetPkg == guestPackage) {
+            if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
+        }
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
                 if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
@@ -377,6 +391,10 @@ class GuestContext(
         }
         if (interceptComplianceBind(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        val targetPkg4 = service.component?.packageName ?: service.`package`
+        if (targetPkg4 == guestPackage) {
+            if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
+        }
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
                 if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true

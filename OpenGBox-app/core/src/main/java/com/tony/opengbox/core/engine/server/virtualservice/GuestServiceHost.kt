@@ -74,6 +74,15 @@ class GuestServiceHost(
     private val connectionOf = HashMap<ServiceConnection, String>()
     private var nextStartId = 1
 
+    /**
+     * 哪些 Service 是在**非主线程**直接创建的。
+     *
+     * 这些服务的 `onDestroy` 里若有 Lifecycle 调用，必须在主线程执行
+     * （实测异常：`Method handleLifecycleEvent must be called on the main thread`），
+     * 所以停它们时要 post 到主线程。
+     */
+    private val lifecycleAffinity = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
     fun isRunning(component: ComponentName): Boolean = running.containsKey(key(component))
 
     /** 诊断/验收：当前进程内的服务状态快照。 */
@@ -277,10 +286,30 @@ class GuestServiceHost(
             runCatching { foregroundNotifier?.invoke(r.component.packageName, id, null) }
         }
         runCatching { registry.onStop(r.instance.app.instanceKey, r.component.className) }
-        runCatching { r.service.onUnbind(Intent()) }
-        runCatching {
-            r.service.onDestroy()
-        }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        // 非主线程创建的 Service，其 onDestroy 里的 Lifecycle 调用必须在主线程跑
+        // （实测异常：Method handleLifecycleEvent must be called on the main thread）。
+        val destroy = {
+            runCatching { r.service.onUnbind(Intent()) }
+            runCatching {
+                r.service.onDestroy()
+            }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        }
+        if (lifecycleAffinity.remove(key(r.component)) == true &&
+            Looper.myLooper() !== Looper.getMainLooper()
+        ) {
+            // 同步排到主线程并等它跑完（停服务通常不需要立刻返回，但顺序要对）
+            val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(Looper.getMainLooper()).post {
+                try {
+                    destroy()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        } else {
+            destroy()
+        }
         log("service 停止：${r.component.flattenToShortString()}")
     }
 
@@ -292,6 +321,23 @@ class GuestServiceHost(
         // 上构造 Handler 时直接抛：
         //   RuntimeException: Can't create handler inside thread ... that has not called Looper.prepare()
         // 服务建不起来 → Cronet 的网络端点永远就绪不了 → 首页一直转圈。
+        // **不要无条件切主线程**。
+        //
+        // R23 实测到一个反直觉现象：`postAtFrontOfQueue` 投到主线程的任务
+        // 有时候**永远不会执行**（排队日志打了、ANR 栈显示主线程空闲在 epoll），
+        // 而调用方等 90 秒拿到 null → gRPC 端点起不来 → InstallQueue/Init 永久 PENDING。
+        // 大概率是容器页启动那一大段里有 `removeCallbacksAndMessages` 把我们的消息清掉了。
+        //
+        // 所以改成：**先在当前线程建**。只有真的踩到
+        //   RuntimeException: Can't create handler inside thread ... Looper.prepare()
+        // 才退回主线程。绝大多数 Service 的构造 + onCreate 都不需要主线程。
+        // 注：R23 试过"先在调用线程直接创建、失败再退回主线程"，能绕开主线程消息
+        // 队列被压住的问题（端点服务从"永远不执行"变成"排队 90s 后成功"），
+        // 但引入了一个更糟的回归：microG 的 GmsDeviceComplianceService.onCreate 里
+        // 会调 Lifecycle.handleLifecycleEvent，非主线程直接抛
+        //   IllegalStateException: Method handleLifecycleEvent must be called on the main thread
+        // 而异常发生在 onCreate 内部、服务已半初始化，回退重建也救不回来。
+        // 所以这里保持"一律主线程创建"，改为在主线程侧解决排队问题（见 docs/48 §5）。
         return if (Looper.myLooper() === Looper.getMainLooper()) {
             ensureRunningOnMain(component, intent)
         } else {
@@ -309,7 +355,18 @@ class GuestServiceHost(
             // 真机上 Service 创建是 AMS 同步调度，不会被"前面还有 200 条消息"拖住，
             // 所以这里用 postAtFrontOfQueue 模拟同样的优先权。
             val main = android.os.Handler(Looper.getMainLooper())
+            val postedAt = android.os.SystemClock.uptimeMillis()
+            log(
+                "service 排队创建：${component.className.substringAfterLast('.')} " +
+                    "callerThread=${Thread.currentThread().name} " +
+                    "mainThread=${Looper.getMainLooper()?.thread?.name}",
+            )
             main.postAtFrontOfQueue {
+                val ranAt = android.os.SystemClock.uptimeMillis()
+                log(
+                    "service 开始创建：${component.className.substringAfterLast('.')} " +
+                        "排队等待=${ranAt - postedAt}ms",
+                )
                 try {
                     result = ensureRunningOnMain(component, intent)
                 } catch (t: Throwable) {
@@ -343,10 +400,28 @@ class GuestServiceHost(
             log("service 目标不在容器库：${component.packageName}")
             return null
         }
+        // 分段计时：这条链上任何一步阻塞都会表现为"主线程创建超时"，
+        // 而超时之后 bindAndGet 返回 null → gRPC 端点起不来 →
+        // InstallQueue/Init 永久 PENDING → 首页永远转圈（见 docs/47）。
+        // 之前只看到整体超时，不知道卡在哪一步，这里逐步计时。
+        val t0 = android.os.SystemClock.uptimeMillis()
+        var tPrev = t0
+        fun mark(step: String) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val cost = now - tPrev
+            // 只报告耗时超过 200ms 的步骤，避免刷屏
+            if (cost >= 200) {
+                log("service 创建耗时 ${component.className.substringAfterLast('.')} $step=${cost}ms（累计 ${now - t0}ms）")
+            }
+            tPrev = now
+        }
         return runCatching {
             val instance = GuestAppRuntime.get(app, hostContext, log)
+            mark("runtime")
             val clazz = instance.loader.loadClass(component.className)
+            mark("loadClass")
             val service = clazz.getDeclaredConstructor().newInstance() as Service
+            mark("newInstance")
             val info = findServiceInfo(app, component.className) ?: ServiceInfo().apply {
                 packageName = app.packageName
                 name = component.className
@@ -360,8 +435,11 @@ class GuestServiceHost(
             info.applicationInfo?.let { instance.fillApplicationInfo(it) }
 
             attach(service, instance, info)
+            mark("attach")
             service.onCreate()
+            mark("onCreate")
             val binder = runCatching { service.onBind(intent) }.getOrNull()
+            mark("onBind")
             Running(instance, service, component, binder = binder).also { r ->
                 running[key(component)] = r
                 log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
