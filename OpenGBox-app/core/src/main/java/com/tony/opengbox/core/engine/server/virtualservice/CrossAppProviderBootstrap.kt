@@ -115,6 +115,9 @@ object CrossAppProviderBootstrap {
     ): Boolean {
         if (authority in GuestProviderRegistry.authorities()) return true
         if (!attempted.add(authority)) return false
+        // 宿主合成的 provider（GBox 特有）：没有任何容器应用会声明它，
+        // 但 microG 每次启动都来查。见 [SyntheticHostProviders]。
+        if (SyntheticHostProviders.ensure(authority, hostContext, log)) return true
 
         val engine = runCatching {
             com.tony.opengbox.core.ContainerEngine.get(hostContext)
