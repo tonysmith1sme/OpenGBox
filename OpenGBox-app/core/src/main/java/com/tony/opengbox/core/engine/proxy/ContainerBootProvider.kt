@@ -25,6 +25,8 @@ class ContainerBootProvider : ContentProvider() {
         val ctx = context ?: return true
 
         installFileSink(ctx)
+        // 崩溃记录要在任何 guest 代码跑起来之前就绪（进程级、多进程各写各的文件）
+        runCatching { com.tony.opengbox.core.diagnostics.CrashReporter.init(ctx) }
 
         runCatching {
             val engine = ContainerEngine.get(ctx)

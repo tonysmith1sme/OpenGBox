@@ -41,8 +41,16 @@ class OpenGBoxApp : Application() {
      * 记录后不杀进程，用户至少还能看到界面。
      */
     private fun installCrashTolerance() {
+        com.tony.opengbox.core.diagnostics.CrashReporter.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // 崩溃治理：无论容忍还是致命，都先记一条（聚类在 CrashStore 里做）
+            runCatching {
+                com.tony.opengbox.core.diagnostics.CrashReporter.record(
+                    error = error,
+                    phase = if (isContainerTolerable(error)) "tolerated" else "fatal",
+                )
+            }
             if (isContainerTolerable(error)) {
                 Logger.w(
                     "已容忍容器异常（不杀进程）: " + error.javaClass.simpleName + ": " + error.message +
