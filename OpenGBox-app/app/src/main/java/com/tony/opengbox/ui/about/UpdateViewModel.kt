@@ -79,7 +79,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = Ui.Checking
             val abi = Build.SUPPORTED_ABIS?.firstOrNull()
             val check = withContext(Dispatchers.IO) {
-                runCatching { client.check(localVersion, abi) }
+                runCatching { client.check(localVersion, abi, preferDebug = isDebugSigned()) }
                     .getOrElse { UpdateCheck.Failed("检查失败：${it.javaClass.simpleName}: ${it.message}") }
             }
             when (check) {
@@ -126,6 +126,28 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         pendingTag = tag
         val notes = check.release.notes.trim()
 
+        // 交给系统安装器之前先自己核对签名：装错包时用户只会看到系统那句
+        // "更新包与已安装应用的签名不一致"，完全不知道该怎么办。
+        when (val verdict = com.tony.opengbox.core.update.UpdateSignature.check(getApplication(), apk.absolutePath)) {
+            is com.tony.opengbox.core.update.UpdateSignature.Verdict.Match -> Unit
+
+            is com.tony.opengbox.core.update.UpdateSignature.Verdict.Mismatch -> {
+                val debugHint = if (isDebugSigned()) {
+                    "\n当前安装的是 debug 版：Release 里的 debug 包由 CI 用另一把调试密钥签名，" +
+                        "与本机构建无法互相覆盖。请下载 signed release 包安装。"
+                } else {
+                    "\n请到 Release 页面手动下载 signed 包，或卸载后重装。"
+                }
+                _state.value = Ui.Failed(
+                    "更新包（${check.apk.name}）与本机已安装版本签名不一致，已取消安装。\n" +
+                        "已安装：${verdict.installed}… / 更新包：${verdict.incoming}…" + debugHint,
+                )
+                return
+            }
+
+            is com.tony.opengbox.core.update.UpdateSignature.Verdict.Unknown -> Unit
+        }
+
         if (!autoInstall) {
             _state.value = Ui.Ready(tag, notes, apk, installStarted = false, check.release.prerelease)
             return
@@ -140,6 +162,15 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             is UpdateInstaller.Result.Failed -> _state.value = Ui.Failed(result.message)
         }
     }
+
+    /** 本机是 debug 签名还是正式签名：决定下 debug 包还是 release 包。 */
+    private fun isDebugSigned(): Boolean = com.tony.opengbox.core.update.BuildIdentity
+        .isDebugSigned(getApplication(), fallback = isDebuggable())
+
+    /** 读不到签名时的兜底：debug 包一定是可调试的，正式包不是。 */
+    private fun isDebuggable(): Boolean =
+        (getApplication<android.app.Application>().applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /** 用户点"安装"（Ready / NeedsPermission 之后）。 */
     fun installPending() {

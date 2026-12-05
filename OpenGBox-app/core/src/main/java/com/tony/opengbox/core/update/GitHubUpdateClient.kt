@@ -34,8 +34,14 @@ class GitHubUpdateClient(
      *
      * @param localVersion 本机 `versionName`（如 `0.1.0`）
      * @param abiHint 本机首选 ABI（如 `arm64-v8a`），用于在多个 APK 资产里挑对的包
+     * @param preferDebug 本机是不是 debug 签名装上的：是就下 debug 包，否则下 release 包。
+     *   两者签名不同，装错必然被系统拒绝（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
      */
-    fun check(localVersion: String, abiHint: String? = null): UpdateCheck {
+    fun check(
+        localVersion: String,
+        abiHint: String? = null,
+        preferDebug: Boolean = false,
+    ): UpdateCheck {
         val latest = runCatching { fetch(latestUrl()) }.getOrElse {
             return UpdateCheck.Failed("网络不可用：${it.javaClass.simpleName}: ${it.message}")
         }
@@ -44,7 +50,7 @@ class GitHubUpdateClient(
                 val release = runCatching { ReleaseParser.parse(latest.body) }.getOrElse {
                     return UpdateCheck.Failed("Release 解析失败：${it.message}")
                 }
-                return decide(localVersion, release, abiHint, prereleaseOnly = false)
+                return decide(localVersion, release, abiHint, prereleaseOnly = false, preferDebug = preferDebug)
             }
 
             // 404 = 没有正式版（可能压根没有 Release，也可能只有预发布）
@@ -60,7 +66,7 @@ class GitHubUpdateClient(
                 }
                 if (releases.isEmpty()) return UpdateCheck.NoRelease
                 val release = releases.first()
-                return decide(localVersion, release, abiHint, prereleaseOnly = true)
+                return decide(localVersion, release, abiHint, prereleaseOnly = true, preferDebug = preferDebug)
             }
 
             latest.code == 403 || latest.code == 429 ->
@@ -75,11 +81,12 @@ class GitHubUpdateClient(
         release: ReleaseInfo,
         abiHint: String?,
         prereleaseOnly: Boolean,
+        preferDebug: Boolean,
     ): UpdateCheck {
         if (!VersionComparator.isNewer(release.tag, localVersion)) {
             return UpdateCheck.UpToDate(localVersion, release.tag)
         }
-        val apk = UpdateAssetSelector.pick(release.apkAssets(), abiHint)
+        val apk = UpdateAssetSelector.pick(release.apkAssets(), abiHint, preferDebug)
             ?: return UpdateCheck.Failed("Release ${release.tag} 里没有可安装的 APK（资产：${release.assets.joinToString { it.name }}）")
         return UpdateCheck.Available(localVersion, release, apk, prereleaseOnly)
     }
@@ -172,24 +179,40 @@ object ReleaseParser {
  */
 object UpdateAssetSelector {
 
-    fun pick(assets: List<ReleaseAsset>, abiHint: String? = null): ReleaseAsset? {
+    /**
+     * 从 Release 资产里挑一个可安装的 APK。
+     *
+     * 顺序（同一发布里可能同时挂着 debug / release-signed / release-unsigned）：
+     * 1. 只认 `.apk`，并排除 `-unsigned`（未签名的包系统根本装不上）；
+     * 2. **与本机构建类型一致**：debug 版只下 debug 包，正式版只下 release 包 ——
+     *    两者签名不同，装错会被系统拒绝（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）；
+     * 3. 名字里带本机 ABI 的优先，其次 `universal` / `all`；
+     * 4. 兜底：没有同类资产时退回其它已签名 APK（好过"Release 里没有可安装的 APK"）。
+     */
+    fun pick(
+        assets: List<ReleaseAsset>,
+        abiHint: String? = null,
+        preferDebug: Boolean = false,
+    ): ReleaseAsset? {
         if (assets.isEmpty()) return null
 
         // 只认 .apk（Release 里常混着校验和、changelog、.apk.zip 之类的资产）
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }.ifEmpty { assets }
 
         // 未签名的包根本装不上：只要有别的选择就排除它们。
-        val installable = apks.filterNot { it.name.contains("unsigned", ignoreCase = true) }
-            .ifEmpty { apks }
+        val signed = apks.filterNot { it.name.contains("unsigned", ignoreCase = true) }.ifEmpty { apks }
+
+        // 本机是哪种签名，就下哪种包
+        val sameKind = signed.filter { isDebugAsset(it.name) == preferDebug }
+        val pool = sameKind.ifEmpty { signed }
 
         if (abiHint != null) {
-            installable.firstOrNull { it.name.contains(abiHint, ignoreCase = true) }?.let { return it }
+            pool.firstOrNull { it.name.contains(abiHint, ignoreCase = true) }?.let { return it }
         }
-        installable.firstOrNull { it.name.contains("universal", ignoreCase = true) }?.let { return it }
-        installable.firstOrNull { it.name.contains("all", ignoreCase = true) }?.let { return it }
-        // 同一发布里 debug 与 release 都挂着时优先 release：
-        // 两者签名不同，用 debug 包覆盖已安装的 release 会被系统拒绝（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
-        installable.firstOrNull { !it.name.contains("debug", ignoreCase = true) }?.let { return it }
-        return installable.firstOrNull()
+        pool.firstOrNull { it.name.contains("universal", ignoreCase = true) }?.let { return it }
+        pool.firstOrNull { it.name.contains("all", ignoreCase = true) }?.let { return it }
+        return pool.firstOrNull()
     }
+
+    private fun isDebugAsset(name: String): Boolean = name.contains("debug", ignoreCase = true)
 }

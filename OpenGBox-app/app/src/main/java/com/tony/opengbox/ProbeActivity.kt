@@ -504,18 +504,52 @@ class ProbeActivity : Activity() {
      * 发布之后这条才有意义 —— 用来确认"Release 资产名 → 选包规则 → 校验和"确实对得上。
      */
     private fun runUpdateProbe() {
+        // probe.update=download 时：按"假装自己是旧版本"走一遍选包 + 下载 + 签名自检
+        val wantDownload = intent?.getStringExtra("probe.update") == "download"
         Thread {
+            val client = com.tony.opengbox.core.update.GitHubUpdateClient(
+                owner = "tonysmith1sme",
+                repo = "OpenGBox",
+            )
+            val debugSigned = com.tony.opengbox.core.update.BuildIdentity
+                .isDebugSigned(this, fallback = true)
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.update: 本机签名=debugSigned:$debugSigned",
+            )
+
+            val localVersion = if (wantDownload) "0.0.1" else
+                packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
             val result = runCatching {
-                com.tony.opengbox.core.update.GitHubUpdateClient(
-                    owner = "tonysmith1sme",
-                    repo = "OpenGBox",
-                ).check(
-                    localVersion = packageManager
-                        .getPackageInfo(packageName, 0).versionName.orEmpty(),
+                client.check(
+                    localVersion = localVersion,
                     abiHint = android.os.Build.SUPPORTED_ABIS.firstOrNull(),
+                    preferDebug = debugSigned,
                 )
             }
-            com.tony.opengbox.core.engine.logger.Logger.i("probe.update: ${result.getOrNull() ?: result.exceptionOrNull()}")
+            val check = result.getOrNull()
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.update: ${check ?: result.exceptionOrNull()}",
+            )
+
+            if (wantDownload && check is com.tony.opengbox.core.update.UpdateCheck.Available) {
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "probe.update: 选中资产=${check.apk.name}（${check.apk.size} 字节）",
+                )
+                val file = runCatching {
+                    kotlinx.coroutines.runBlocking {
+                        com.tony.opengbox.core.update.UpdateDownloader(this@ProbeActivity)
+                            .download(check.release, check.apk).getOrThrow()
+                    }
+                }.getOrNull()
+                if (file == null) {
+                    com.tony.opengbox.core.engine.logger.Logger.i("probe.update: 下载失败")
+                } else {
+                    val verdict = com.tony.opengbox.core.update.UpdateSignature
+                        .check(this, file.absolutePath)
+                    com.tony.opengbox.core.engine.logger.Logger.i("probe.update: 签名自检=$verdict")
+                    file.delete()
+                }
+            }
             runOnUiThread { finish() }
         }.start()
     }

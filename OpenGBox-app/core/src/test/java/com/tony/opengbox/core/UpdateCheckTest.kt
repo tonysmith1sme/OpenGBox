@@ -147,6 +147,47 @@ class UpdateCheckTest {
         )
     }
 
+    @Test
+    fun `debug 版更新只下 debug 包`() {
+        val assets = listOf(
+            asset("OpenGBox-0.1.1-release-e12d434-signed.apk"),
+            asset("OpenGBox-0.1.1-release-unsigned-e12d434.apk"),
+            asset("OpenGBox-0.1.1-debug-e12d434.apk"),
+        )
+        // 本机是 debug 签名：必须挑 debug（同签名才能覆盖安装）
+        assertEquals(
+            "OpenGBox-0.1.1-debug-e12d434.apk",
+            UpdateAssetSelector.pick(assets, "arm64-v8a", preferDebug = true)?.name,
+        )
+    }
+
+    @Test
+    fun `正式版更新只下已签名 release 包`() {
+        // 真实顺序：debug 排在最前面（上传顺序）
+        val assets = listOf(
+            asset("OpenGBox-0.1.1-debug-e12d434.apk"),
+            asset("OpenGBox-0.1.1-release-e12d434-signed.apk"),
+            asset("OpenGBox-0.1.1-release-unsigned-e12d434.apk"),
+        )
+        assertEquals(
+            "OpenGBox-0.1.1-release-e12d434-signed.apk",
+            UpdateAssetSelector.pick(assets, "arm64-v8a", preferDebug = false)?.name,
+        )
+    }
+
+    @Test
+    fun `没有同类资产时退回其它已签名包`() {
+        val assets = listOf(
+            asset("OpenGBox-0.2.0-debug-ab12cd3.apk"),
+            asset("OpenGBox-0.2.0-release-unsigned-ab12cd3.apk"),
+        )
+        // 正式版本机 + 只有 debug 与 unsigned：优先 debug（unsigned 装不上）
+        assertEquals(
+            "OpenGBox-0.2.0-debug-ab12cd3.apk",
+            UpdateAssetSelector.pick(assets, null, preferDebug = false)?.name,
+        )
+    }
+
     // ---------------------------------------------------------------- 检查更新分支
 
     @Test
