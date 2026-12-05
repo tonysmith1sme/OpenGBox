@@ -60,7 +60,7 @@ object SystemServiceHooks {
         Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),
         Entry("storage", Status.NOT_HOOKED, "-", "透传宿主：返回宿主存储统计（应为容器目录，属隔离缺口）"),
         Entry("shortcut", Status.NOT_HOOKED, "-", "透传宿主：创建桌面快捷方式可能被系统拒绝，尚未验证"),
-        Entry("jobscheduler", Status.MISSING, "-", "待实现：guest 注册的后台任务归属宿主 uid，可能静默失败或抛异常"),
+        Entry("jobscheduler", Status.IMPLEMENTED, "engine.systemservice.JobSchedulerBridge", "BinderTap：注册/取消直接应答成功，不实际调度"),
     )
 
     fun implemented(): List<Entry> = ENTRIES.filter { it.status == Status.IMPLEMENTED }

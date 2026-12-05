@@ -98,11 +98,9 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
 **功能缺口**
 
-- [ ] 权限伪造：危险权限直接拒绝、短信族透传（分流表已从 GBox 解出）
-- [ ] 系统服务 Hook 补齐：当前 6/11，缺 appops / connectivity / wifi / storage / jobscheduler / shortcut / bluetooth
-- [ ] 多 Stub 形态：画中画、横竖屏、对话框
+- [ ] 多 Stub 形态：画中画、对话框（横竖屏已完成）
+- [ ] 系统服务隔离缺口：connectivity / wifi / bluetooth / storage / shortcut 目前透传宿主真实数据 —— 功能可用，但隔离不彻底
 - [ ] 设备信息模板库：补齐到 10 个主流机型 Profile
-- [ ] 伴生 helper APK：容器内拉不起系统 UI 时的文件选择 / 账号选择兜底
 - [ ] 崩溃治理：崩溃聚类与 TopN 修复（要先有基准应用集才有数据）
 
 **明确不做**

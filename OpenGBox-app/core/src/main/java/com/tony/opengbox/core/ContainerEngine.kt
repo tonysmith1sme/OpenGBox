@@ -171,6 +171,7 @@ class ContainerEngine private constructor(context: Context) {
 
     @Volatile
     private var amHookResult: com.tony.opengbox.core.engine.systemservice.AmHook.Result? = null
+    private var jobSchedulerResult: com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result? = null
 
     @Volatile
     private var accountInjectResult: com.tony.opengbox.core.account.AccountServiceInjector.Result? = null
@@ -242,6 +243,19 @@ class ContainerEngine private constructor(context: Context) {
         }
         com.tony.opengbox.core.engine.logger.Logger.i("notification bridge: $notificationResult")
 
+        // JobScheduler：guest 注册的后台任务归属宿主 uid，系统会以"包未安装"拒绝；
+        // 这里直接应答成功但不真的调度（容器里不该跑后台任务）。
+        jobSchedulerResult = runCatching {
+            com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge(
+                log = { com.tony.opengbox.core.engine.logger.Logger.i("jobscheduler: $it") },
+            ).install()
+        }.getOrElse {
+            com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result(
+                false, "${it.javaClass.simpleName}: ${it.message}",
+            )
+        }
+        com.tony.opengbox.core.engine.logger.Logger.i("job scheduler bridge: $jobSchedulerResult")
+
         // 系统服务观察层（GBox p000 的服务名清单里，尚未语义化的部分先挂观察）
         installObserveTaps()
 
@@ -282,6 +296,9 @@ class ContainerEngine private constructor(context: Context) {
 
     fun notificationHookStatus(): com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? =
         notificationResult
+
+    fun jobSchedulerStatus(): com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result? =
+        jobSchedulerResult
 
     /**
      * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。
