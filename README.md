@@ -61,6 +61,8 @@ libopengbox-io.so —— 两套后端，同一批调用点
 
 1200 个组件桩（12 族 × 100）预声明在 manifest 里，guest 的组件通过这些桩实例化 —— 绕过「guest 组件不在宿主 manifest」这一根本限制。每个应用落在独立 `:gN` 进程（64 个槽位），崩溃互不影响。
 
+**位置 / 运营商伪造走的是另一条路**：`LocationManager.mService`、`TelephonyManager` 的服务字段都是非 SDK 成员，Android 9+ 的 hidden API 会把它们从 `getDeclaredFields()` 里过滤掉（API 35 实测只剩静态常量），改字段这条路走不通。改成把 `ServiceManager.sCache["location"/"phone"/"iphonesubinfo"]` 换成一个 `Binder`，它的 `queryLocalInterface()` 直接返回 **AIDL 接口的动态代理** —— 客户端于是走进程内直调，我们按**方法名**伪造（`getLastLocation` / `getDeviceId` / `getSimOperator`…），不再需要反解 transaction code；没覆盖到的方法原样转发真实服务。必须赶在任何 manager 被构造之前装（manager 在构造时就抓住 binder）。
+
 ## 状态
 
 在 Android 15（API 35）**x86_64 模拟器**上逐项验证过：
@@ -77,6 +79,11 @@ libopengbox-io.so —— 两套后端，同一批调用点
 | 厂商属性伪装：`miui.code='14'`、`emui=''`、`selinux=''` | ✅ |
 | 目录隐藏：隐藏前可见 → 隐藏后不可见，文件仍可 stat | ✅ |
 | 网络阻断：同一个监听端口，拦截前后 errno 0 → 111 | ✅ |
+| 位置伪造：guest 侧 `getLastKnownLocation` 返回假坐标（39.908722, 116.397499） | ✅ |
+| 运营商伪造：服务层 `ITelephony.getDeviceId()` 返回派生 IMEI，运营商 46000 | ✅ |
+| 前台服务：`startForeground` / `stopSelf` 不再打到 AMS（无 token 会崩） | ✅ 代码路径，等应用实测 |
+| 画中画：容器页进小窗（`mLastReportedPictureInPictureMode=true`） | ✅ |
+| 对话框形态：`windowIsFloating` 页面按居中卡片 + 遮罩渲染 | ✅ |
 
 native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
@@ -98,8 +105,10 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
 **功能缺口**
 
-- [ ] 多 Stub 形态：画中画、对话框（横竖屏已完成）
 - [ ] 系统服务隔离缺口：connectivity / wifi / bluetooth / storage / shortcut 目前透传宿主真实数据 —— 功能可用，但隔离不彻底
+- [ ] 运营商层的一个残余：`TelephonyManager.getDeviceId()` 在无数据卡的模拟器上会先因
+      `getDefaultDataSubscriptionId()` 抛异常而返回 null（服务层伪造是好的，见上表），
+      真机/有卡环境不受影响；要彻底消掉得连 `isub` 一起伪造
 - [ ] 设备信息模板库：补齐到 10 个主流机型 Profile
 - [ ] 崩溃治理：崩溃聚类与 TopN 修复（要先有基准应用集才有数据）
 
