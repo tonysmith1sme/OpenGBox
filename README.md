@@ -92,7 +92,13 @@ libopengbox-io.so —— 两套后端，同一批调用点
 
 1200 个组件桩（12 族 × 100）预声明在 manifest 里，guest 的组件通过这些桩实例化 —— 绕过「guest 组件不在宿主 manifest」这一根本限制。每个应用落在独立 `:gN` 进程（64 个槽位），崩溃互不影响。
 
-**位置 / 运营商伪造走的是另一条路**：`LocationManager.mService`、`TelephonyManager` 的服务字段都是非 SDK 成员，Android 9+ 的 hidden API 会把它们从 `getDeclaredFields()` 里过滤掉（API 35 实测只剩静态常量），改字段这条路走不通。改成把 `ServiceManager.sCache["location"/"phone"/"iphonesubinfo"]` 换成一个 `Binder`，它的 `queryLocalInterface()` 直接返回 **AIDL 接口的动态代理** —— 客户端于是走进程内直调，我们按**方法名**伪造（`getLastLocation` / `getDeviceId` / `getSimOperator`…），不再需要反解 transaction code；没覆盖到的方法原样转发真实服务。必须赶在任何 manager 被构造之前装（manager 在构造时就抓住 binder）。
+**位置 / 运营商 / WiFi / 存储伪造走的是另一条路**：这些管理器的服务字段都是非 SDK 成员，Android 9+ 的 hidden API 会把它们从 `getDeclaredFields()` 里过滤掉（API 35 实测只剩静态常量），改字段这条路走不通。改成把 `ServiceManager.sCache["location"/"phone"/"iphonesubinfo"/"wifi"/"storagestats"]` 换成一个 `Binder`，它的 `queryLocalInterface()` 直接返回 **AIDL 接口的动态代理** —— 客户端于是走进程内直调，我们按**方法名**伪造（`getLastLocation` / `getDeviceId` / `getScanResults` / `getTotalBytes`…），不再需要反解 transaction code；没覆盖到的方法原样转发真实服务。必须赶在任何 manager 被构造之前装（manager 在构造时就抓住 binder）。
+
+一个容易踩的坑：AIDL 里有些列表方法返回的不是 `List` 而是 `ParceledListSlice`（wifi 模块还把它 repackage 到自己包名下），类型给错就是 `ClassCastException` —— 伪造层按**接口声明的返回类型**反射构造对象。
+
+**通知的点击与按钮**不能直接复用 guest 的 PendingIntent：它指向系统里并不存在的 guest 组件，系统发送时什么都不会发生。所以 `AmHook` 在 **PendingIntent 创建阶段**（`IActivityManager.getIntentSenderWithFeature`）就把目标改写成容器页，原 Intent 通过 `EXTRA_ORIGINAL_URI` 带进容器 —— 点通知/点按钮都会回到容器，由 guest 自己处理那个 Intent。
+
+**机型模板**改的是本进程的 `Build.*`（`static final` 字段用 Unsafe 直写）：只影响装 guest 的 `:gN` 进程，宿主界面不受影响；`Build.VERSION.SDK_INT/RELEASE` 刻意不动，避免框架里的版本分支错乱。
 
 ## 状态
 
@@ -115,6 +121,11 @@ libopengbox-io.so —— 两套后端，同一批调用点
 | 前台服务：`startForeground` / `stopSelf` 不再打到 AMS（无 token 会崩） | ✅ 代码路径，等应用实测 |
 | 画中画：容器页进小窗（`mLastReportedPictureInPictureMode=true`） | ✅ |
 | 对话框形态：`windowIsFloating` 页面按居中卡片 + 遮罩渲染 | ✅ |
+| 通知点击/按钮：`getIntentSender*` 改写后 PendingIntent 落到容器页 | ✅ 探针实测（"PendingIntent 改写 → 容器页（1 条）"） |
+| WiFi 隔离：扫描结果 / 已保存网络返回空（`ParceledListSlice` 按接口返回类型构造） | ✅ |
+| 存储伪造：`getTotalBytes/getFreeBytes` 报容器配额（实测 64 GiB / 63 GiB） | ✅ |
+| 机型模板：10 个内置机型写入容器进程 `Build.*`（实测 Redmi K70 → `Build=Redmi/Xiaomi/23113RKC6C`） | ✅ |
+| 崩溃治理：记录 + 按签名聚类 + TopN（实测 `IllegalStateException ×3`） | ✅ |
 
 native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
@@ -136,12 +147,16 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
 **功能缺口**
 
-- [ ] 系统服务隔离缺口：connectivity / wifi / bluetooth / storage / shortcut 目前透传宿主真实数据 —— 功能可用，但隔离不彻底
+- [ ] 系统服务隔离缺口：connectivity / bluetooth / appops / shortcut 仍透传宿主真实数据 —— 功能可用，但隔离不彻底
+      （WiFi 只隔离了扫描结果与已保存网络，**SSID/BSSID 仍来自宿主**；存储只改 `StorageStatsManager`，
+      `StatFs` / `getUsableSpace()` 这类 native 查询仍是真实磁盘）
 - [ ] 运营商层的一个残余：`TelephonyManager.getDeviceId()` 在无数据卡的模拟器上会先因
       `getDefaultDataSubscriptionId()` 抛异常而返回 null（服务层伪造是好的，见上表），
       真机/有卡环境不受影响；要彻底消掉得连 `isub` 一起伪造
-- [ ] 设备信息模板库：补齐到 10 个主流机型 Profile
-- [ ] 崩溃治理：崩溃聚类与 TopN 修复（要先有基准应用集才有数据）
+- [ ] 通知按钮的语义：点击会带着原 action 的 Intent 回到容器页由应用处理，并在前台执行；
+      要做到"后台静默执行"需要在容器内还原 Broadcast/Service 的送达语义
+- [ ] 崩溃治理的下一步：TopN 有了数据来源，但"按簇自动归因 + 修复回归"仍要靠基准应用集
+- [ ] 基准应用集从未跑过（`docs/09` 的退出标准还没有数据支撑）
 
 **明确不做**
 
@@ -157,6 +172,10 @@ adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.import /data/l
 adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.launch com.android.vending
 adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.inspect /data/local/tmp/app.xapk
 adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.listAccounts 1
+# 通知点击/按钮的前提：PendingIntent 是否被改写成容器页
+adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.pendingintent com.google.android.gms
+# 崩溃记录链路（写入 3 条同签名记录，设置页应显示 Top 1 · 共 3 条）
+adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.crashrecord 1
 ```
 
 容器日志：`adb shell run-as com.tony.opengbox cat files/diag/engine.log`

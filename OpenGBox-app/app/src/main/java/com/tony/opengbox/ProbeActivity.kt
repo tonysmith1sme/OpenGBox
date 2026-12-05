@@ -84,6 +84,29 @@ class ProbeActivity : Activity() {
             runGuestLaunch(launchPkg, component)
             return
         }
+        // PendingIntent 改写验证（通知点击/按钮能回容器的前提）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.pendingintent com.google.android.gms
+        val piPkg = intent?.getStringExtra("probe.pendingintent")
+        if (!piPkg.isNullOrEmpty()) {
+            runPendingIntentProbe(piPkg)
+            return
+        }
+        // 崩溃记录链路验证：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.crashrecord 1
+        if (intent?.getStringExtra("probe.crashrecord") != null) {
+            com.tony.opengbox.core.diagnostics.CrashReporter.init(this)
+            repeat(3) {
+                com.tony.opengbox.core.diagnostics.CrashReporter.record(
+                    error = IllegalStateException("probe crash #$it"),
+                    phase = "probe",
+                )
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.crashrecord: 已写入 3 条（Top1 应为 ×3）",
+            )
+            finish()
+            return
+        }
         sink = TraceSink(this, "probe")
 
         val root = LinearLayout(this).apply {
@@ -296,6 +319,40 @@ class ProbeActivity : Activity() {
      *   --es probe.component org.microg.gms.auth.login.LoginActivity
      * ```
      */
+    /**
+     * PendingIntent 改写探针。
+     *
+     * 容器页里的 guest 创建 PendingIntent 时，`AmHook` 会把目标改写成"打开容器页"，
+     * 否则系统发送时找不到 guest 组件（点通知/点按钮没有任何反应）。
+     * 这里用同样的调用形态触发一次，结果看 engine.log 里的 "PendingIntent 改写" 行。
+     */
+    private fun runPendingIntentProbe(pkg: String) {
+        val host = com.tony.opengbox.core.ContainerEngine.get(this)
+        val app = host.registry.find(pkg)
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "probe.pendingintent: 开始（pkg=$pkg 在容器里=${app != null}）",
+        )
+        runCatching {
+            // 改写发生在 guest 进程里，所以必须先把 AM 代理装上
+            host.installFrameworkHooks()
+        }.onFailure {
+            com.tony.opengbox.core.engine.logger.Logger.w("probe.pendingintent: 装 Hook 失败 ${it.message}")
+        }
+        val guestIntent = Intent().apply {
+            component = android.content.ComponentName(pkg, "$pkg.probe.NotificationTarget")
+            action = "com.tony.opengbox.probe.PENDING_INTENT"
+            putExtra("probe.payload", 42)
+        }
+        val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE
+        val pi = runCatching { android.app.PendingIntent.getActivity(this, 0, guestIntent, flags) }
+            .getOrNull()
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "probe.pendingintent: 已创建 pi=${pi != null}（若改写生效，engine.log 里应出现 PendingIntent 改写 → 容器页）",
+        )
+        finish()
+    }
+
     private fun runGuestLaunch(pkg: String, component: String? = null) {
         val engine = com.tony.opengbox.core.ContainerEngine.get(this)
         val app = engine.registry.find(pkg)
