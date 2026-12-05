@@ -1,7 +1,10 @@
 package com.tony.opengbox.core.engine.systemservice
 
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
+import android.os.IBinder
+import android.app.PictureInPictureParams
 import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import java.lang.reflect.Method
 import com.tony.opengbox.core.engine.reflect.*
@@ -26,6 +29,12 @@ class AmHook(
     private val instanceOf: (String) -> Int = { 1 },
     /** 包名 → 已分配的进程下标（进程独占分配表）。 */
     private val processIndexOf: (String) -> Int = { 1 },
+    /**
+     * 容器内 Service 宿主（前台服务 / 自停的回调目标）。
+     *
+     * 用 provider 而不是直接持有实例：AmHook 在引擎初始化阶段装，而 Service 宿主是 lazy 的。
+     */
+    private val servicesProvider: (() -> com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost?)? = null,
     private val log: (String) -> Unit,
 ) {
 
@@ -35,6 +44,9 @@ class AmHook(
 
     /** getContentProvider 调用计数（日志限流）。 */
     private var providerLookups = 0
+
+    /** 前台服务调用计数（日志限流）。 */
+    private var foregroundCalls = 0
 
     fun install(): Result {
         val status = HiddenApi.status
@@ -106,6 +118,68 @@ class AmHook(
         return Result(false, label, "写入 mInstance 失败")
     }
 
+    private fun interceptPictureInPicture(method: Method, args: Array<Any?>, label: String): Any? {
+        val name = method.name
+        if (name != "enterPictureInPictureMode" &&
+            name != "setPictureInPictureParams" &&
+            name != "setPictureInPictureParamsAsync"
+        ) {
+            return FORWARD
+        }
+        // token 非 null = 宿主自己的容器页在调（ProxyActivity.enterPictureInPictureMode），
+        // 那是合法请求，交给系统；只有 guest 的调用（token 为 null）才改投宿主页。
+        val token = args.firstOrNull { it is IBinder } as? IBinder
+        if (token != null) return FORWARD
+        val params = args.firstOrNull { it is PictureInPictureParams } as? PictureInPictureParams
+
+        return if (name == "enterPictureInPictureMode") {
+            val ok = GuestPipBridge.enter(params)
+            log("$label.$name 画中画接管：ok=$ok params=${params != null}")
+            ok
+        } else {
+            GuestPipBridge.update(params)
+            log("$label.$name 画中画参数转发：params=${params != null}")
+            FrameworkProxy.HANDLED
+        }
+    }
+
+    /**
+     * 前台服务与自停。
+     *
+     * guest 的 Service 是我们反射 `attach` 出来的，系统里没有 ServiceRecord，
+     * `mToken` 为 null；原样转发会得到 "Service not registered"/"Bad token"，
+     * `startForegroundService` 起家的应用（音乐、下载、导航、推送）直接崩。
+     */
+    private fun interceptServiceCall(method: Method, args: Array<Any?>, label: String): Any? {
+        val name = method.name
+        if (name.startsWith("setServiceForeground")) {
+            val cn = args.firstOrNull { it is ComponentName } as? ComponentName
+            val id = args.firstOrNull { it is Int } as? Int ?: 0
+            val notification = args.firstOrNull { it is android.app.Notification } as? android.app.Notification
+            if (servicesProvider?.invoke()?.setForeground(cn, id, notification) == true) {
+                foregroundCalls++
+                if (foregroundCalls <= 30) {
+                    log("$label.$name 前台服务：${cn?.flattenToShortString()} id=$id notify=${notification != null}")
+                }
+                return FrameworkProxy.HANDLED
+            }
+            return null
+        }
+        if (name == "stopServiceToken") {
+            val token = args.firstOrNull { it is IBinder } as? IBinder
+            if (token == null) {
+                val cn = args.firstOrNull { it is ComponentName } as? ComponentName
+                val startId = args.filterIsInstance<Int>().lastOrNull() ?: -1
+                if (servicesProvider?.invoke()?.stopSelf(cn, startId) == true) {
+                    log("$label.$name 服务自停：${cn?.flattenToShortString()} startId=$startId")
+                    return true
+                }
+            }
+            return null
+        }
+        return FORWARD
+    }
+
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
         // 容器内 ContentProvider 的首次解析：系统没有安装 guest 包，AMS 只会回答
@@ -127,6 +201,15 @@ class AmHook(
             }
             return null
         }
+
+        // ---- 前台服务 / 自停（guest 的 Service 没有系统 token，转发必然失败）----
+        val serviceResult = interceptServiceCall(method, args, label)
+        if (serviceResult !== FORWARD) return serviceResult
+
+        // ---- 画中画（guest 的 token 为 null，同理必须改投宿主页）----
+        val pipResult = interceptPictureInPicture(method, args, label)
+        if (pipResult !== FORWARD) return pipResult
+
         if (!method.name.startsWith("startActivity")) return null
         val intentIdx = args.indexOfFirst { it is Intent }
         if (intentIdx < 0) return null
@@ -169,8 +252,7 @@ class AmHook(
         }
     }
 
-    private fun buildProxyIntent(route: IntentRoute.Guest, original: Intent): Intent? {
-        val encoded = runCatching {
+    private fun buildProxyIntent(route: IntentRoute.Guest, original: Intent): Intent? {        val encoded = runCatching {
             original.toUri(Intent.URI_INTENT_SCHEME)
         }.getOrNull()
 
@@ -190,5 +272,15 @@ class AmHook(
             // 保持调用方期望的任务/清除行为，但不要 NEW_TASK：同任务才有正确的返回栈
             addFlags(original.flags and (Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
+    }
+
+    private companion object {
+        /**
+         * 子拦截器的"继续往下判定"哨兵。
+         *
+         * 不能复用 null：在 [intercept] 的契约里 null 表示"按原参数转发给系统"，
+         * 两者混用会让 startActivity 的改写被服务/画中画分支提前吃掉。
+         */
+        val FORWARD = Any()
     }
 }

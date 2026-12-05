@@ -234,6 +234,8 @@ class ContainerEngine private constructor(context: Context) {
                 }.getOrDefault(1)
             },
             log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
+            // 前台服务 / stopSelf：guest 的 Service 没有系统 token，AM/ATMS 代理由此改投容器
+            servicesProvider = { services },
         )
         val result = hook.install()
         com.tony.opengbox.core.engine.logger.Logger.i("framework hook installed=${result.installed} target=${result.target} note=${result.note}",
