@@ -616,6 +616,19 @@ class GuestActivityHost(private val host: Activity) {
                 val client = runCatching { activity.contentResolver.acquireContentProviderClient(uri) }
                 steps += "跨应用 provider 自检[gservices.client]：${client.getOrNull()?.let { "非空" } ?: client.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message?.take(60)}" } ?: "null"}"
                 client.getOrNull()?.close()
+                // GMS 的文件层判断"能否读凭据保护存储"，看它到底依赖哪个 API
+                runCatching {
+                    val um = activity.getSystemService(android.os.UserManager::class.java)
+                    val sm = activity.getSystemService(android.os.storage.StorageManager::class.java)
+                    // isUserKeyUnlocked 是隐藏 API，反射调用
+                    val keyUnlocked = runCatching {
+                        sm?.javaClass?.getMethod("isUserKeyUnlocked", Int::class.java)
+                            ?.invoke(sm, 0)
+                    }.getOrNull()
+                    steps += "用户/存储状态自检：isUserUnlocked=${um?.isUserUnlocked} " +
+                        "isUserKeyUnlocked=$keyUnlocked " +
+                        "myUserId=${android.os.Process.myUid() / 100000}"
+                }.onFailure { steps += "用户/存储状态自检失败：${it.javaClass.simpleName}: ${it.message}" }
                 steps += "跨应用 provider 自检：可应答=${com.tony.opengbox.core.engine.server.virtualservice.GuestProviderRegistry.authorities().size} 个 " +
                     "已尝试=${com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap.attemptedAuthorities()}"
             }.onFailure { steps += "跨应用 provider 自检失败：${it.javaClass.simpleName}: ${it.message}" }
