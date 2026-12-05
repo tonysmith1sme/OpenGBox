@@ -241,10 +241,45 @@ class FrameworkProxy(
                 // HANDLED：明确"已处理且不转发"。void 方法没法用非 null 值表达
                 //（代理会把任何非 null 当作返回值），所以用哨兵 + 按返回类型给默认值。
                 if (r === HANDLED) return defaultValueOf(method.returnType)
-                if (r != null) return r
+                if (r != null) return coerce(r, method.returnType)
             }
             .onFailure { log("$label.${method.name} 拦截异常：${it.javaClass.simpleName}: ${it.message}") }
         return forward(method, argv)
+    }
+
+    /**
+     * 把拦截器给的返回值**转成方法声明的返回类型**。
+     *
+     * 为什么必须有这一步：`IActivityManager.bindServiceInstance(...)` 声明返回 `int`
+     * （0 = 成功、负数 = 错误码），拦截器习惯性回 `true`。不转换的话，真假值会一路
+     * 送到调用方的 `ContextImpl.bindServiceCommon`，gRPC 的 binder 通道拿到
+     * Boolean 直接抛 `RuntimeException from bindService`——
+     * 表现就是 Play Store 的 `BackgroundProcessEndpointService` 明明 bind 成功、
+     * 连接回调也到了，gRPC 却报 INTERNAL 失败，首页永远拿不到数据。
+     */
+    private fun coerce(value: Any, type: Class<*>): Any? = when (type) {
+        Void.TYPE -> null
+        java.lang.Boolean.TYPE -> when (value) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            else -> true
+        }
+        Integer.TYPE -> when (value) {
+            is Number -> value.toInt()
+            is Boolean -> if (value) 1 else 0
+            else -> 1
+        }
+        java.lang.Long.TYPE -> when (value) {
+            is Number -> value.toLong()
+            is Boolean -> if (value) 1L else 0L
+            else -> 1L
+        }
+        java.lang.Short.TYPE -> (value as? Number)?.toShort() ?: 1.toShort()
+        java.lang.Byte.TYPE -> (value as? Number)?.toByte() ?: 1.toByte()
+        java.lang.Float.TYPE -> (value as? Number)?.toFloat() ?: 1f
+        java.lang.Double.TYPE -> (value as? Number)?.toDouble() ?: 1.0
+        Character.TYPE -> (value as? Char) ?: ' '
+        else -> if (type.isInstance(value)) value else defaultValueOf(type)
     }
 
     private fun defaultValueOf(type: Class<*>): Any? = when (type) {

@@ -139,6 +139,12 @@ class ProbeActivity : Activity() {
             runResProbe(resPkg)
             return
         }
+        // 隐藏 API 反射自检（定位 ServiceDispatcher$InnerConnection.connected 取不到的根因）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.hidden 1
+        if (intent?.getStringExtra("probe.hidden") != null) {
+            runHiddenApiProbe()
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")
@@ -442,6 +448,63 @@ class ProbeActivity : Activity() {
      * AnimatedVectorDrawable 的 animator）。这里把"APK 里的表到底能不能被我们的
      * Resources 读到"单独验证一次，避免和 guest 代码路径混在一起判断。
      */
+    /**
+     * 隐藏 API 反射自检。
+     *
+     * 容器里 bindService 的"连接回调"由我们在宿主机进程手工触发，调用的是
+     * `android.app.LoadedApk$ServiceDispatcher$InnerConnection.connected(ComponentName, IBinder)`。
+     * 真机上这条反射报 `NoSuchMethodException`——被 hidden-api 拦下的成员在反射里
+     * 就是"不存在"。这里确认拦截是否成立，以及 `VMRuntime.setHiddenApiExemptions("L")`
+     * 是否能把整片黑名单放开。
+     */
+    private fun runHiddenApiProbe() {
+        Thread {
+            val sb = StringBuilder("\n  hidden-api probe")
+            fun describe(step: String, block: () -> Any?) {
+                val r = runCatching(block)
+                sb.append("\n  ").append(step).append(" → ")
+                sb.append(
+                    r.map { "ok: $it" }
+                        .getOrElse { "${it.javaClass.simpleName}: ${it.message}" },
+                )
+            }
+            listOf(
+                "android.app.LoadedApk\$ServiceDispatcher\$InnerConnection",
+                "android.app.IServiceConnection",
+                "android.app.IServiceConnection\$Stub",
+                "dalvik.system.VMRuntime",
+            ).forEach { n -> describe("forName $n") { Class.forName(n).name } }
+            val innerName = "android.app.LoadedApk\$ServiceDispatcher\$InnerConnection"
+            val findConnected = {
+                Class.forName(innerName)
+                    .getMethod(
+                        "connected",
+                        android.content.ComponentName::class.java,
+                        android.os.IBinder::class.java,
+                    ).toGenericString()
+            }
+            describe("getMethod connected(CN,Binder)") { findConnected() }
+            describe("declaredMethods connected/dead") {
+                Class.forName(innerName).declaredMethods
+                    .filter { it.name.contains("connected") || it.name.contains("dead") }
+                    .joinToString("; ") {
+                        it.name + "(" + it.parameterTypes.joinToString(",") { p -> p.simpleName } + ")"
+                    }
+            }
+            describe("VMRuntime.setHiddenApiExemptions(L)") {
+                val vm = Class.forName("dalvik.system.VMRuntime")
+                val get = vm.getDeclaredMethod("getRuntime").apply { isAccessible = true }
+                val rt = get.invoke(null)
+                val m = vm.getDeclaredMethod("setHiddenApiExemptions", Array<String>::class.java)
+                    .apply { isAccessible = true }
+                m.invoke(rt, arrayOf("L"))
+                "invoked"
+            }
+            describe("getMethod connected after exemption") { findConnected() }
+            com.tony.opengbox.core.engine.logger.Logger.i(sb.toString())
+        }.start()
+    }
+
     private fun runResProbe(pkg: String) {
         Thread {
             val apk = java.io.File(filesDir, "container/users/0/apps/$pkg/base.apk")

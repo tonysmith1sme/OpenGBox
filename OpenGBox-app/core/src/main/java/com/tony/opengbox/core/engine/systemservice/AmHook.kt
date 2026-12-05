@@ -317,25 +317,8 @@ class AmHook(
             // 这里直接给它一个"什么都能应答"的桩 Binder。
             if (intent.action == COMPLIANCE_ACTION) {
                 val stub = complianceStub
-                val isConnIface0: Class<*>? = runCatching {
-                    Class.forName("android.app.IServiceConnection")
-                }.getOrNull()
-                val conn0 = args.firstOrNull { a ->
-                    a != null && (
-                        (isConnIface0 != null && isConnIface0.isInstance(a)) ||
-                            a.javaClass.methods.any { m ->
-                                m.name == "connected" && m.parameterTypes.size == 2 &&
-                                    m.parameterTypes[1] == IBinder::class.java
-                            }
-                        )
-                }
-                if (conn0 != null) {
-                    runCatching {
-                        conn0.javaClass
-                            .getMethod("connected", ComponentName::class.java, IBinder::class.java)
-                            .invoke(conn0, intent.component, stub)
-                    }
-                }
+                val conn0 = serviceConnectionArg(method, args)
+                if (conn0 != null) deliverConnected(label, conn0, intent.component, stub, false)
                 if (bindCalls++ < 20) log("$label.$name GMS 合规查询 → 桩 Binder（视为合规）")
                 return true
             }
@@ -349,20 +332,13 @@ class AmHook(
             }
             if (cn.packageName !in containers) return FORWARD
             // 连接回调的实际类型是 android.app.LoadedApk$ServiceDispatcher$InnerConnection
-            // （继承 IServiceConnection.Stub）—— 用接口 isInstance 判断最稳，
-            // 类名/接口名/方法签名都不可靠（多 dex、混淆、继承 Stub 都可能踩空）。
-            val isConnIface: Class<*>? = runCatching {
-                Class.forName("android.app.IServiceConnection")
-            }.getOrNull()
-            val conn = args.firstOrNull { a ->
-                a != null && (
-                    (isConnIface != null && isConnIface.isInstance(a)) ||
-                        a.javaClass.methods.any { m ->
-                            m.name == "connected" && m.parameterTypes.size == 2 &&
-                                m.parameterTypes[1] == IBinder::class.java
-                        }
-                    )
-            }
+            // （继承 IServiceConnection.Stub）。它已被 hidden-api 拉黑：
+            // `getMethod("connected", …)` 直接抛 NoSuchMethodException，
+            // `getDeclaredMethods()` 里连这个方法都不存在（被拦的成员在反射视角下"不存在"）。
+            // 但它本身是个 Binder —— 走 AIDL 事务号反而全在 SDK 白名单里：
+            //   IServiceConnection.Stub.TRANSACTION_connected = 1，
+            //   载荷 = interfaceToken + ComponentName + IBinder + boolean。
+            val conn = serviceConnectionArg(method, args)
             if (bindCalls <= 20) {
                 log(
                     "$label.$name 参数类型=" +
@@ -375,11 +351,7 @@ class AmHook(
                 return FORWARD
             }
             if (conn != null) {
-                runCatching {
-                    conn.javaClass
-                        .getMethod("connected", ComponentName::class.java, IBinder::class.java)
-                        .invoke(conn, cn, binder)
-                }.onFailure { log("$label.$name 回调 connected 失败：${it.javaClass.simpleName}: ${it.message}") }
+                deliverConnected(label, conn, cn, binder, false)
             }
             if (bindCalls <= 20) {
                 log(
@@ -401,6 +373,76 @@ class AmHook(
      * 第一个 String 是调用方包名（容器里就是宿主包名），拿错会一直查自己。
      * 先按参数类型定位 `name`（第 2 个 String 参数），再退回启发式。
      */
+    /**
+     * 把"服务已连接"送到调用方的 `ServiceConnection`。
+     *
+     * 调用方传进 `bindServiceInstance` 的是 `IServiceConnection`（真类型是
+     * `LoadedApk$ServiceDispatcher$InnerConnection`），它被 hidden-api 拉黑：
+     * 反射 `getMethod("connected", ComponentName, IBinder)` 抛 NoSuchMethodException，
+     * `getDeclaredMethods()` 里根本看不到它。
+     *
+     * 但它本身是 Binder，而 AIDL 的 onTransact 是 SDK 白名单里的公开方法 —— 于是直接
+     * 按事务号发一条调用过去，让 Binder 自己分发到 `connected(...)`：
+     *
+     * ```
+     * oneway interface IServiceConnection {
+     *     void connected(in ComponentName name, in IBinder service, boolean dead); // = 1
+     * }
+     * ```
+     *
+     * 载荷（framework.jar 里 `IServiceConnection$Stub.onTransact` 实测）：
+     * interfaceToken → ComponentName（typed object）→ IBinder → boolean。
+     */
+    /**
+     * 从 `bindServiceInstance(...)` 的参数里取出那个 `IServiceConnection`。
+     *
+     * 不能拿"第一个 IInterface"：`bindServiceInstance` 的签名是
+     * `(IApplicationThread caller, IBinder token, Intent service,
+     *   String resolvedType, IServiceConnection connection, long flags,
+     *   String callingPackage, String callingFeatureId, int userId)` ——
+     * args[0] 的 `ApplicationThread` 也是 IInterface，投递事务会落到
+     * `IApplicationThread` 上，报 `Binder invocation to an incorrect interface`。
+     * 参数类型名（`android.app.IServiceConnection`）不受 hidden-api 影响，按位置对齐最稳。
+     */
+    private fun serviceConnectionArg(method: Method, args: Array<Any?>): Any? {
+        val types = method.parameterTypes
+        for (i in types.indices) {
+            if (i >= args.size) break
+            val n = types[i].name
+            if (n == "android.app.IServiceConnection" || n.endsWith("$IServiceConnection")) {
+                args[i]?.let { if (it is android.os.IInterface) return it }
+            }
+        }
+        return args.firstOrNull { a ->
+            a is android.os.IInterface &&
+                a.asBinder().interfaceDescriptor != "android.app.IApplicationThread"
+        }
+    }
+
+    private fun deliverConnected(tag: String, connection: Any, name: ComponentName?, service: IBinder?, dead: Boolean) {
+        val target = (connection as? android.os.IInterface)?.asBinder() ?: return
+        val data = android.os.Parcel.obtain()
+        try {
+            data.writeInterfaceToken("android.app.IServiceConnection")
+            data.writeTypedObject(name, 0)
+            data.writeStrongBinder(service)
+            data.writeInt(if (dead) 1 else 0)
+            target.transact(
+                TRANSACTION_SERVICE_CONNECTED,
+                data,
+                null,
+                android.os.IBinder.FLAG_ONEWAY,
+            )
+            if (bindCalls <= 20) {
+                log("$tag 已投递 connected：${name?.flattenToShortString()} binder=${service != null} dead=$dead")
+            }
+        } catch (t: Throwable) {
+            log("$tag 投递 connected 失败：${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            data.recycle()
+        }
+    }
+
     private fun contentProviderAuthority(method: Method, args: Array<Any?>): String? {
         val strings = args.withIndex().filter { it.value is String }
         // 签名里第 3 个参数（下标 2）是 name；两个 String 相邻时取后一个
@@ -579,5 +621,16 @@ class AmHook(
 
         /** GMS 设备合规查询的服务 action（Play Store 用它判断"设备是否合规"）。 */
         const val COMPLIANCE_ACTION = "com.google.android.gms.gmscompliance.service.START"
+
+        /**
+         * `android.app.IServiceConnection.Stub.TRANSACTION_connected`。
+         *
+         * 常量本身在 hidden-api 里（MAX-TARGET-O），但数值由 AIDL 固定在 framework 里，
+         * 从 framework.jar 的 `IServiceConnection$Stub` 静态字段读出：值为 1。
+         */
+        const val TRANSACTION_SERVICE_CONNECTED = 1
+
+        /** 连接回调的接口简单名（`android.app.IServiceConnection` 的末段）。 */
+        const val IServiceConnection = "IServiceConnection"
     }
 }
