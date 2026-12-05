@@ -24,6 +24,15 @@ object SystemServiceHooks {
         /** 只有观察/转发，没有语义改写（风险低，先挂上）。 */
         OBSERVE_ONLY,
 
+        /**
+         * 不 hook，直接走宿主真实服务。
+         *
+         * 对这几类服务来说这才是**正确行为**：容器与宿主共享同一张网卡、同一个蓝牙适配器，
+         * 伪造网络/蓝牙状态只会让应用判断错。代价是隔离不彻底（guest 看到的是宿主真实数据），
+         * 所以单独列出来，不能算作"已接管"。
+         */
+        NOT_HOOKED,
+
         /** 尚未实现。 */
         MISSING,
     }
@@ -43,6 +52,15 @@ object SystemServiceHooks {
         Entry("location", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入位置伪造）"),
         Entry("notification", Status.IMPLEMENTED, "engine.systemservice.NotificationBridge", "BinderTap + 重发到宿主通知栏"),
         Entry("telephony", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入设备/运营商伪造）"),
+
+        // ---- 以下 7 项：不 hook，走宿主真实服务 ----
+        Entry("connectivity", Status.NOT_HOOKED, "-", "透传宿主：容器与宿主共享同一张网卡，伪造网络状态会让判断出错"),
+        Entry("wifi", Status.NOT_HOOKED, "-", "透传宿主：同上（SSID/BSSID 会暴露真实网络，属隔离缺口）"),
+        Entry("bluetooth", Status.NOT_HOOKED, "-", "透传宿主：容器共享宿主蓝牙适配器"),
+        Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),
+        Entry("storage", Status.NOT_HOOKED, "-", "透传宿主：返回宿主存储统计（应为容器目录，属隔离缺口）"),
+        Entry("shortcut", Status.NOT_HOOKED, "-", "透传宿主：创建桌面快捷方式可能被系统拒绝，尚未验证"),
+        Entry("jobscheduler", Status.MISSING, "-", "待实现：guest 注册的后台任务归属宿主 uid，可能静默失败或抛异常"),
     )
 
     fun implemented(): List<Entry> = ENTRIES.filter { it.status == Status.IMPLEMENTED }
@@ -54,6 +72,9 @@ object SystemServiceHooks {
 
     /** 观察层目标服务名（供 [SystemServiceTapInstaller] 使用）。 */
     fun observeTargets(): List<String> = observeOnly().map { it.service }
+
+    /** 明确不 hook、走宿主真实服务的项。 */
+    fun notHooked(): List<Entry> = ENTRIES.filter { it.status == Status.NOT_HOOKED }
 
     /** (已语义实现, 已挂载合计, 总数) */
     fun coverageBreakdown(): Triple<Int, Int, Int> =
@@ -70,6 +91,19 @@ object SystemServiceHooks {
     /** 给设置页/日志用的一行摘要。 */
     fun summary(): String {
         val (done, total) = coverage()
-        return "系统服务 Hook：$done/$total（GBox 清单：${ENTRIES.joinToString("/") { it.service }}）"
+        val passthrough = notHooked().size
+        val missingList = missing()
+        return buildString {
+            append("系统服务 Hook：$done/$total")
+            if (passthrough > 0) {
+                append(" · 透传宿主 $passthrough 项（")
+                append(notHooked().joinToString(",") { it.service })
+                append("）")
+            }
+            if (missingList.isNotEmpty()) {
+                append(" · 待实现：")
+                append(missingList.joinToString(",") { it.service })
+            }
+        }
     }
 }
