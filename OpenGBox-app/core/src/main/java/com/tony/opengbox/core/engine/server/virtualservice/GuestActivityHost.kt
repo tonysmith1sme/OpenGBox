@@ -1215,23 +1215,31 @@ class GuestActivityHost(private val host: Activity) {
             if (v.javaClass.name.contains("Compose", ignoreCase = true) ||
                 v.javaClass.simpleName == "fij"
             ) {
-                // Compose 相关视图：把"组合有没有建起来"的证据打出来
-                val fields = listOf("mComposition", "composition", "mRecomposer", "windowRecomposer")
-                val detail = fields.joinToString(" ") { name ->
-                    val value = runCatching {
-                        var cls: Class<*>? = v.javaClass
-                        while (cls != null) {
-                            val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
-                            if (f != null) {
-                                f.isAccessible = true
-                                return@runCatching f.get(v)?.javaClass?.simpleName ?: "null"
+                // Compose 相关视图：把"组合有没有建起来"的证据打出来。
+                //
+                // Play Store 40 的 Compose 是 R8 混淆后的（宿主 View 叫 `fij`，
+                // 继承 ViewGroup 并实现 fft/eva/hig 三个接口），字段名全变，
+                // 所以按名字找 mComposition 一律拿到 "?"。这里改成"按类型"找：
+                // 只要某个字段的声明类型名里带 Composition / Recomposer 就打出来。
+                val detail = runCatching {
+                    val hits = ArrayList<String>(4)
+                    var cls: Class<*>? = v.javaClass
+                    var guard = 0
+                    while (cls != null && guard++ < 8) {
+                        for (f in cls.declaredFields) {
+                            val tn = f.type.name
+                            if (tn.contains("Composition") || tn.contains("Recomposer")) {
+                                runCatching {
+                                    f.isAccessible = true
+                                    hits += "${f.name}:${tn.substringAfterLast('.')}=" +
+                                        (if (f.get(v) == null) "null" else "set")
+                                }
                             }
-                            cls = cls.superclass
                         }
-                        "?"
-                    }.getOrDefault("!")
-                    "$name=$value"
-                }
+                        cls = cls.superclass
+                    }
+                    if (hits.isEmpty()) "无 Composition/Recomposer 字段（混淆）" else hits.joinToString(",")
+                }.getOrDefault("!")
                 sb.append(" {").append(detail).append(" attached=")
                     .append(v.isAttachedToWindow).append('}')
             }

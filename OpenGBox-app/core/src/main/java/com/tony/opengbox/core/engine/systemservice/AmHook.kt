@@ -312,6 +312,17 @@ class AmHook(
         // 于是 Play Store 自己的 gRPC play 端点永远起不来 —— 表现为"界面在、不联网、一直转圈"。
         if (name.startsWith("bindService")) {
             val intent = args.firstOrNull { it is Intent } as? Intent ?: return FORWARD
+            if (intent.action == GRPC_BIND_ACTION) {
+                // 实验开关：Play Store 的数据面走 FDL（grpc over binder）时，
+                // 它的端点服务是我们用反射 new 出来的一个空壳 Service —— gRPC 服务端
+                // 方法一个都没注册，每个请求都回 UNIMPLEMENTED，首页因此永远拿不到数据。
+                // 让它 bind 失败，客户端就会退回直连 Cronet（实测有效：01:45 那轮
+                // bind 抛 RuntimeException 的同时 fdfe/streamNode 请求成功）。
+                if (BYPASS_FDL_ENDPOINT) {
+                    if (bindCalls++ < 20) log("$label.$name FDL 端点放行（让客户端回退直连 Cronet）")
+                    return FORWARD
+                }
+            }
             // GMS 设备合规查询：microG 把它映射到 DummyService（未实现），Play Store 拿到
             // API_UNAVAILABLE 后拒绝进入非合规客户端流程，首页因此永远不初始化。
             // 这里直接给它一个"什么都能应答"的桩 Binder。
@@ -629,6 +640,24 @@ class AmHook(
          * 从 framework.jar 的 `IServiceConnection$Stub` 静态字段读出：值为 1。
          */
         const val TRANSACTION_SERVICE_CONNECTED = 1
+
+        /** Play Store 的 FDL（grpc over binder）端点绑定 action。 */
+        const val GRPC_BIND_ACTION = "grpc.io.action.BIND"
+
+        /**
+         * 是否放行 FDL 端点（= 让 bind 失败）。
+         *
+         * 实测结论（R15）：**两种做法都不通**。
+         * - 保 bind（false）：端点服务能连上，但它是我们用反射 new 出来的空壳，
+         *   一个 gRPC 方法都没注册 → 每个数据面请求 `UNIMPLEMENTED: Method not found`。
+         * - 放 bind（true）：gRPC 直接 `UNIMPLEMENTED: bindService(...) returned false`，
+         *   客户端**不会**回退到直连 Cronet。
+         *
+         * 真正的解法是容器要虚拟化 Play Store 的 `:background` 进程 —— 那个端点服务
+         * 的 gRPC server 注册只在真正的 background 进程里发生（依赖注入按进程装配）。
+         * 见 docs/41。
+         */
+        const val BYPASS_FDL_ENDPOINT = false
 
         /** 连接回调的接口简单名（`android.app.IServiceConnection` 的末段）。 */
         const val IServiceConnection = "IServiceConnection"
