@@ -616,6 +616,13 @@ class GuestActivityHost(private val host: Activity) {
                 val client = runCatching { activity.contentResolver.acquireContentProviderClient(uri) }
                 steps += "跨应用 provider 自检[gservices.client]：${client.getOrNull()?.let { "非空" } ?: client.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message?.take(60)}" } ?: "null"}"
                 client.getOrNull()?.close()
+                // GMS 的 config 读取走的是 **unstable** client，单独验一遍
+                val unstable = runCatching { activity.contentResolver.acquireUnstableContentProviderClient(uri) }
+                steps += "跨应用 provider 自检[gservices.unstable]：" +
+                    (unstable.getOrNull()?.let { "非空" }
+                        ?: unstable.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message?.take(60)}" }
+                        ?: "null")
+                unstable.getOrNull()?.close()
                 // GMS 的文件层判断"能否读凭据保护存储"，看它到底依赖哪个 API
                 runCatching {
                     val um = activity.getSystemService(android.os.UserManager::class.java)

@@ -226,6 +226,50 @@ class GuestContext(
     override fun getExternalFilesDir(type: String?): File? =
         storage?.ensure()?.let { File(it.external, type ?: "") } ?: super.getExternalFilesDir(type)
 
+    // ---- 直接启动（direct boot）语义 ----
+
+    /**
+     * 设备保护存储的 Context。
+     *
+     * GMS 的文件层有一段"能不能读凭据保护存储"的判断（`apaf.b`）：
+     * ```
+     * val deDir = aozk.g(ctx.createDeviceProtectedStorageContext()).parentFile.absolutePath
+     * if (!file.absolutePath.startsWith(deDir)) throw FileStorageUnavailableException(
+     *     "Cannot access credential-protected data from direct boot")
+     * ```
+     * 容器里所有数据都在同一个容器目录下，如果这里转发给宿主，宿主 de 目录是
+     * `/data/user_de/0/com.tony.opengbox`，而 guest 的文件路径是
+     * `/data/user/0/com.android.vending/...` —— 前缀对不上就直接抛异常，
+     * Play Store 的后台 Actor 因此崩溃。
+     *
+     * 所以：设备保护存储也映射到**同一套 guest 路径**（native IO 会把它们重定向到容器目录），
+     * 前缀自然一致，判断通过。
+     */
+    private inner class DeviceProtectedContext(base: Context) : ContextWrapper(base) {
+        // 直接返回**容器里的真实目录**：GMS 的判断是
+        //   file.absolutePath.startsWith(deCtx 某目录的 parent)
+        // 只有两边落在同一个真实前缀下才成立（guest 虚拟路径要经过 native IO 映射，
+        // 在这里给虚拟路径反而对不上）。
+        override fun getDataDir(): File = storage?.ensure()?.base ?: super.getDataDir()
+
+        override fun getFilesDir(): File = storage?.ensure()?.files ?: super.getFilesDir()
+
+        override fun getCacheDir(): File = storage?.ensure()?.cache ?: super.getCacheDir()
+
+        override fun isDeviceProtectedStorage(): Boolean = true
+
+        override fun createDeviceProtectedStorageContext(): Context = this
+
+    }
+
+    private val deviceProtectedContext: Context by lazy { DeviceProtectedContext(this) }
+
+    override fun createDeviceProtectedStorageContext(): Context = deviceProtectedContext
+
+
+    override fun isDeviceProtectedStorage(): Boolean = false
+
+
     // ---- T2.5：完整性服务拦截 ----
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
