@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  自更新安装包路径。
-  只暴露 cache/update（UpdateDownloader 的落盘目录），其余缓存不外露。
+  自更新安装包路径 + 容器剪贴板的 Uri 转存目录。
+  - update/     ：UpdateDownloader 的落盘目录（安装器读它）
+  - clipboard/  ：容器剪贴板里 content:// 内容转存后的缓存（容器内应用读它）
+  两者都在 cache 下，不暴露 files/ 里的私有数据。
 -->
 <paths>
     <cache-path name="updates" path="update/" />
+    <cache-path name="clipboard" path="clipboard/" />
 </paths>

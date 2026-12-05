@@ -206,7 +206,11 @@ object GuestAppRuntime {
         // 这样派生出来的 IMEI/IMSI 才是本包名的（多开才不撞车）。
         val spoofConfig = runCatching { engine.spoofConfig() }
             .getOrDefault(com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT)
-        com.tony.opengbox.core.engine.spoof.SpoofRuntime.activate(app.packageName, spoofConfig)
+        com.tony.opengbox.core.engine.spoof.SpoofRuntime.activate(
+            app.packageName,
+            spoofConfig,
+            app.instanceId,
+        )
         com.tony.opengbox.core.engine.spoof.SpoofRuntime.install(host.applicationContext ?: host, log)
         // 网络状态 / 剪贴板隔离：只在跑 guest 的进程里装（宿主主进程要保留真实实现）
         runCatching {

@@ -26,6 +26,10 @@ object SpoofRuntime {
     @Volatile
     private var config: SpoofConfig = SpoofConfig.DEFAULT
 
+    /** 当前容器实例号（多开用；剪贴板按实例分组）。 */
+    @Volatile
+    private var instanceId: Int = 1
+
     @Volatile
     private var location: LocationSpoofer? = null
 
@@ -51,10 +55,14 @@ object SpoofRuntime {
     private var installed: Boolean = false
 
     /** 哪个 guest 正在这个进程里跑（决定派生出来的 IMEI/IMSI）。 */
-    fun activate(pkg: String, cfg: SpoofConfig = config) {
+    fun activate(pkg: String, cfg: SpoofConfig = config, instance: Int = instanceId) {
         packageName = pkg
         config = cfg
+        instanceId = instance
     }
+
+    /** 当前实例号（剪贴板按实例分组，见 [ClipboardSpoofer]）。 */
+    fun currentInstance(): Int = instanceId
 
     fun currentPackage(): String = packageName
 
@@ -127,7 +135,12 @@ object SpoofRuntime {
             log(line)
             notes += line
         }
-        val clipboardSpoofer = ClipboardSpoofer(context, { config }) { line ->
+        val clipboardSpoofer = ClipboardSpoofer(
+            context = context,
+            config = { config },
+            // 多开分组：每个实例一份剪贴板（同一实例内的不同应用共享）
+            dirProvider = { java.io.File(context.filesDir, "clipboard/inst-$instanceId") },
+        ) { line ->
             log(line)
             notes += line
         }

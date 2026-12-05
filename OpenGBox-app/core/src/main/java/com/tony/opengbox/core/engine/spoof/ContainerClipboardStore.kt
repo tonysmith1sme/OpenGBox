@@ -95,14 +95,15 @@ class ContainerClipboardStore(
     /** 诊断：谁在什么时候写的（不打印正文）。 */
     @Synchronized
     fun describe(): String {
-        if (!file.isFile && !cache.has()) return "容器剪贴板：空"
+        val scope = "实例目录 ${dir.name}"
+        if (!file.isFile && !cache.has()) return "容器剪贴板：空（$scope）"
         val label = readLabel()
         val current = cache.get()
         val stamp = runCatching { metaFile.readLines().firstOrNull()?.toLongOrNull() }
             .getOrNull() ?: file.lastModified()
         return "容器剪贴板：${current?.javaClass?.simpleName ?: "未知"}" +
             (if (label.isBlank()) "" else "（$label）") +
-            "，更新于 $stamp（跨进程共享，不写宿主）"
+            "，更新于 $stamp（$scope，跨进程共享，不写宿主）"
     }
 
     /** 当前内容是不是「别的应用写进来的」（用于诊断跨进程共享是否生效）。 */
