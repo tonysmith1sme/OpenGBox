@@ -795,6 +795,18 @@ class GuestActivityHost(private val host: Activity) {
                 steps += "ViewTree owners 挂载失败: " + it.javaClass.simpleName
             }
             render.guestView = decor
+            // 绘制桥是 canvas 转发（宿主 onDraw 里 guest.draw(canvas)），只吃得下**软件绘制**。
+            // Compose / 部分自定义 View 默认走硬件加速（RenderNode），画面进不到我们的 canvas 里
+            // —— 表现就是"树里有节点、屏幕一片白"。这里给 guest 根视图强制软件图层，
+            // 并把窗口的硬件加速关掉，保证每一帧都落到我们的 canvas 上。
+            runCatching {
+                decor.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                activity.window?.setFlags(
+                    0,
+                    android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                )
+                steps += "绘制：guest 强制软件图层（canvas 桥可捕获）"
+            }.onFailure { steps += "绘制：软件图层设置失败 " + it.javaClass.simpleName }
             steps += "绘制桥已接管（宿主 canvas 转发 guest 视图）"
             // ---- 实验：真实窗口模式 ----
             // Play Store 40.x 首页是 Compose，Compose 的 WindowRecomposer 需要"真窗口"
