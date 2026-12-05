@@ -331,14 +331,23 @@ class GuestActivityHost(private val host: Activity) {
                     val clip = instance.context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                         as? android.content.ClipboardManager
                     if (clip != null) {
-                        val before = runCatching { clip.primaryClip?.itemCount ?: 0 }.getOrDefault(0)
+                        val beforeText = runCatching {
+                            clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                        }.getOrNull()
+                        val before = clip.primaryClip?.itemCount ?: 0
+                        val marker = "container-only:" + instance.app.packageName
                         runCatching {
                             clip.setPrimaryClip(
-                                android.content.ClipData.newPlainText("opengbox-probe", "container-only"),
+                                android.content.ClipData.newPlainText("opengbox-probe", marker),
                             )
                         }
-                        val after = runCatching { clip.primaryClip?.itemCount ?: 0 }.getOrDefault(0)
-                        steps += "剪贴板自检：容器内写入后读取=${if (after > 0) "成功" else "失败"}（写入前 $before 项）"
+                        val afterText = runCatching {
+                            clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                        }.getOrNull()
+                        steps += "剪贴板自检：写入后读取=${if (afterText == marker) "成功" else "失败"}（写入前 $before 项）"
+                        // 跨进程共享的判据：读到的内容不是本应用写的（说明是另一个槽位进程写的）
+                        val shared = !beforeText.isNullOrBlank() && beforeText != marker
+                        steps += "剪贴板自检：跨进程共享=${if (shared) "是（读到 $beforeText）" else "否（读不到其它容器应用的内容）"}"
                         steps += com.tony.opengbox.core.engine.spoof.SpoofRuntime.clipboardState()
                         // 服务层判据（Android 10+ 读剪贴板受前台限制，内容不可靠）：
                         // guest 进程里 clipboard 必须已经是本地代理，宿主进程才应该还是真实 binder

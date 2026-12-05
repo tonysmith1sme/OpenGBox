@@ -127,7 +127,7 @@ object SpoofRuntime {
             log(line)
             notes += line
         }
-        val clipboardSpoofer = ClipboardSpoofer({ config }) { line ->
+        val clipboardSpoofer = ClipboardSpoofer(context, { config }) { line ->
             log(line)
             notes += line
         }
@@ -143,6 +143,9 @@ object SpoofRuntime {
 
     /** 剪贴板状态（诊断用）。 */
     fun clipboardState(): String = clipboard?.containerState() ?: "剪贴板隔离：未初始化"
+
+    /** 容器剪贴板里的文本（供跨进程共享自检）。 */
+    fun clipboardText(): String? = clipboard?.peekText()
 
     /** 给 guest 用的管理器（没装成功时返回 null，调用方退回宿主实例）。 */
     fun locationManager(): LocationManager? = location?.manager()
