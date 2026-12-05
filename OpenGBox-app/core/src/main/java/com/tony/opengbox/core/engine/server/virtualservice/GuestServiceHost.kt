@@ -286,6 +286,39 @@ class GuestServiceHost(
 
     private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
         running[key(component)]?.let { return it }
+        // 真机上 Service 一定是在**主线程**创建的（ActivityThread.handleCreateService 会
+        // post 到主 looper）。我们之前是同步在"调用方所在的线程"里 new + onCreate，
+        // 于是 Play Store 的 BackgroundProcessEndpointService 在 `LightweightExecutor #1`
+        // 上构造 Handler 时直接抛：
+        //   RuntimeException: Can't create handler inside thread ... that has not called Looper.prepare()
+        // 服务建不起来 → Cronet 的网络端点永远就绪不了 → 首页一直转圈。
+        return if (Looper.myLooper() === Looper.getMainLooper()) {
+            ensureRunningOnMain(component, intent)
+        } else {
+            var result: Running? = null
+            var error: Throwable? = null
+            val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(Looper.getMainLooper()).post {
+                try {
+                    result = ensureRunningOnMain(component, intent)
+                } catch (t: Throwable) {
+                    error = t
+                } finally {
+                    latch.countDown()
+                }
+            }
+            // 主线程忙时最多等 10 秒（真机上是同步 IPC，这里等价的等待语义）
+            val done = runCatching { latch.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+                .getOrDefault(false)
+            error?.let { log("service 主线程创建异常：${it.javaClass.simpleName}: ${it.message}") }
+            if (!done) log("service 主线程创建超时：${component.flattenToShortString()}")
+            result
+        }
+    }
+
+    /** 真正干活的部分：必须在主线程调用。 */
+    private fun ensureRunningOnMain(component: ComponentName, intent: Intent): Running? {
+        running[key(component)]?.let { return it }
         val app = engine.registry.find(component.packageName) ?: run {
             log("service 目标不在容器库：${component.packageName}")
             return null
@@ -314,7 +347,17 @@ class GuestServiceHost(
                 log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
             }
         }.getOrElse { t ->
+            // 真实根因基本都在 cause 链里（反射调用包了一层 InvocationTargetException）。
+            // 之前只打 "InvocationTargetException: null"，等于什么都没说。
             log("service 创建失败 ${component.flattenToShortString()}：${t.javaClass.simpleName}: ${t.message}")
+            var cause = t.cause
+            var depth = 0
+            while (cause != null && depth < 4) {
+                log("  cause[$depth]: ${cause.javaClass.name}: ${cause.message}")
+                cause.stackTrace.take(6).forEachIndexed { i, f -> log("    cause[$depth] 栈[$i] $f") }
+                cause = cause.cause
+                depth++
+            }
             null
         }
     }
