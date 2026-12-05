@@ -313,6 +313,46 @@ class GuestActivityHost(private val host: Activity) {
                     } else {
                         steps += "存储自检：拿不到 StorageStatsManager"
                     }
+                    // 网络：SSID（extraInfo）应为空，网络枚举应收敛
+                    val cm = instance.context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+                        as? android.net.ConnectivityManager
+                    if (cm != null) {
+                        val info = runCatching { cm.activeNetworkInfo }.getOrNull()
+                        val extra = runCatching { info?.extraInfo }.getOrNull()
+                        val all = runCatching { cm.allNetworks?.size ?: -1 }.getOrDefault(-1)
+                        val active = runCatching { cm.activeNetwork != null }.getOrDefault(false)
+                        steps += "网络自检：connected=${info?.isConnected} type=${info?.typeName} " +
+                            "extraInfo=${if (extra.isNullOrBlank()) "空（已抹掉）" else "有值"} " +
+                            "网络数=$all 活动网络=$active"
+                    } else {
+                        steps += "网络自检：拿不到 ConnectivityManager"
+                    }
+                    // 剪贴板：容器内可写可读，且不落到宿主
+                    val clip = instance.context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager
+                    if (clip != null) {
+                        val before = runCatching { clip.primaryClip?.itemCount ?: 0 }.getOrDefault(0)
+                        runCatching {
+                            clip.setPrimaryClip(
+                                android.content.ClipData.newPlainText("opengbox-probe", "container-only"),
+                            )
+                        }
+                        val after = runCatching { clip.primaryClip?.itemCount ?: 0 }.getOrDefault(0)
+                        steps += "剪贴板自检：容器内写入后读取=${if (after > 0) "成功" else "失败"}（写入前 $before 项）"
+                        steps += com.tony.opengbox.core.engine.spoof.SpoofRuntime.clipboardState()
+                        // 服务层判据（Android 10+ 读剪贴板受前台限制，内容不可靠）：
+                        // guest 进程里 clipboard 必须已经是本地代理，宿主进程才应该还是真实 binder
+                        runCatching {
+                            val sm = Class.forName("android.os.ServiceManager")
+                            val binder = sm.getMethod("getService", String::class.java)
+                                .invoke(null, "clipboard") as? android.os.IBinder
+                            val local = binder?.queryLocalInterface("android.content.IClipboard")
+                            steps += "服务层自检[clipboard]：binder=${binder?.javaClass?.simpleName} " +
+                                "本地代理=${local != null}"
+                        }.onFailure { steps += "服务层自检[clipboard]失败：${it.javaClass.simpleName}" }
+                    } else {
+                        steps += "剪贴板自检：拿不到 ClipboardManager"
+                    }
                 }.onFailure { steps += "WiFi/存储自检失败：${it.javaClass.simpleName}" }
                 // 直接验"服务层代理"是否生效：绕过 TelephonyManager 自己的早退逻辑
                 // （getDeviceId→getImei→getDefaultDataSubscriptionId 在无数据卡时会先返回 null）。

@@ -65,6 +65,16 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean(KEY_SPOOF_STORAGE, true)
         set(value) = sp.edit().putBoolean(KEY_SPOOF_STORAGE, value).apply()
 
+    /** 网络状态隔离（抹掉 SSID、收敛网络枚举；不改在线状态）。 */
+    var spoofConnectivity: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_CONNECTIVITY, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_CONNECTIVITY, value).apply()
+
+    /** 剪贴板隔离（容器内独立剪贴板，不读写宿主）。 */
+    var spoofClipboard: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_CLIPBOARD, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_CLIPBOARD, value).apply()
+
     /** 假坐标（纬度）。 */
     var spoofLatitude: Float
         get() = sp.getFloat(KEY_SPOOF_LAT, 39.908722f)
@@ -89,5 +99,7 @@ class AppSettings(context: Context) {
         const val KEY_SPOOF_STORAGE = "spoof_storage"
         const val KEY_SPOOF_LAT = "spoof_latitude"
         const val KEY_SPOOF_LON = "spoof_longitude"
+        const val KEY_SPOOF_CONNECTIVITY = "spoof_connectivity"
+        const val KEY_SPOOF_CLIPBOARD = "spoof_clipboard"
     }
 }

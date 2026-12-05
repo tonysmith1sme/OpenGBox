@@ -39,6 +39,15 @@ object SpoofRuntime {
     private var storage: StorageSpoofer? = null
 
     @Volatile
+    private var connectivity: ConnectivitySpoofer? = null
+
+    @Volatile
+    private var clipboard: ClipboardSpoofer? = null
+
+    @Volatile
+    private var guestServicesInstalled = false
+
+    @Volatile
     private var installed: Boolean = false
 
     /** 哪个 guest 正在这个进程里跑（决定派生出来的 IMEI/IMSI）。 */
@@ -101,6 +110,40 @@ object SpoofRuntime {
 
     fun isInstalled(): Boolean = installed
 
+    /**
+     * **只在跑 guest 的进程里**安装的两项：网络状态隔离、剪贴板隔离。
+     *
+     * 为什么不能放进 [install]（那个会在所有进程里跑）：
+     * - 剪贴板必须保留宿主主进程的真实实现，否则应用自己的「复制」按钮就废了；
+     * - 宿主界面也要用真实的网络状态判断。
+     */
+    @Synchronized
+    fun installGuestServices(context: Context, log: (String) -> Unit): List<String> {
+        if (guestServicesInstalled) return emptyList()
+        guestServicesInstalled = true
+        val notes = ArrayList<String>()
+
+        val connectivitySpoofer = ConnectivitySpoofer({ config }) { line ->
+            log(line)
+            notes += line
+        }
+        val clipboardSpoofer = ClipboardSpoofer({ config }) { line ->
+            log(line)
+            notes += line
+        }
+        connectivity = connectivitySpoofer
+        clipboard = clipboardSpoofer
+
+        runCatching { connectivitySpoofer.install() }
+            .onFailure { notes += "网络隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { clipboardSpoofer.install() }
+            .onFailure { notes += "剪贴板隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        return notes
+    }
+
+    /** 剪贴板状态（诊断用）。 */
+    fun clipboardState(): String = clipboard?.containerState() ?: "剪贴板隔离：未初始化"
+
     /** 给 guest 用的管理器（没装成功时返回 null，调用方退回宿主实例）。 */
     fun locationManager(): LocationManager? = location?.manager()
 
@@ -114,5 +157,7 @@ object SpoofRuntime {
         if (config.fakeTelephony) add(telephony?.status() ?: "运营商伪造：未初始化")
         if (config.fakeWifi) add(wifi?.status() ?: "WiFi 隔离：未初始化")
         if (config.fakeStorage) add(storage?.status() ?: "存储伪造：未初始化")
+        if (config.fakeConnectivity) add(connectivity?.status() ?: "网络隔离：未初始化")
+        if (config.fakeClipboard) add(clipboard?.status() ?: "剪贴板隔离：未初始化")
     }
 }

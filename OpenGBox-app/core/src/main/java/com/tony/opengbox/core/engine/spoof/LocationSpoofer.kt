@@ -95,6 +95,7 @@ class LocationSpoofer(
         method: String,
         args: Array<Any?>?,
         returnType: Class<*>?,
+        forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? = when {
         method.startsWith("getLastLocation") || method.startsWith("getLastKnownLocation") ->
             ServiceBinderSpoofer.fabricated(fakeLocation(providerOf(args)))

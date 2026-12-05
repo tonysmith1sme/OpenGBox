@@ -208,6 +208,12 @@ object GuestAppRuntime {
             .getOrDefault(com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT)
         com.tony.opengbox.core.engine.spoof.SpoofRuntime.activate(app.packageName, spoofConfig)
         com.tony.opengbox.core.engine.spoof.SpoofRuntime.install(host.applicationContext ?: host, log)
+        // 网络状态 / 剪贴板隔离：只在跑 guest 的进程里装（宿主主进程要保留真实实现）
+        runCatching {
+            val notes = com.tony.opengbox.core.engine.spoof.SpoofRuntime
+                .installGuestServices(host.applicationContext ?: host, log)
+            if (notes.isNotEmpty()) log("guest 服务隔离：" + notes.joinToString("；"))
+        }.onFailure { log("guest 服务隔离安装失败：${it.javaClass.simpleName}") }
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
             guestPackage = app.packageName,

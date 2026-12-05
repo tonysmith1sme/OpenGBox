@@ -54,7 +54,7 @@ object SystemServiceHooks {
         Entry("telephony", Status.IMPLEMENTED, "engine.spoof.TelephonySpoofer", "ITelephony/IPhoneSubInfo 代理：运营商、IMEI/IMSI/ICCID/手机号"),
 
         // ---- 以下 7 项：不 hook，走宿主真实服务 ----
-        Entry("connectivity", Status.NOT_HOOKED, "-", "透传宿主：容器与宿主共享同一张网卡，伪造网络状态会让判断出错"),
+        Entry("connectivity", Status.IMPLEMENTED, "engine.spoof.ConnectivitySpoofer", "IConnectivityManager 代理：抹掉 extraInfo(SSID)、收敛网络枚举；在线状态不伪造"),
         Entry("wifi", Status.IMPLEMENTED, "engine.spoof.WifiSpoofer", "IWifiManager 代理：扫描结果/已保存网络返回空（SSID 仍来自宿主）"),
         Entry("bluetooth", Status.NOT_HOOKED, "-", "透传宿主：容器共享宿主蓝牙适配器"),
         Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),

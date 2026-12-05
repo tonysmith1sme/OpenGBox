@@ -90,6 +90,7 @@ class TelephonySpoofer(
         method: String,
         args: Array<Any?>?,
         returnType: Class<*>?,
+        forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? {
         for ((match, value) in rules) {
             if (match(method)) return ServiceBinderSpoofer.fabricated(value())

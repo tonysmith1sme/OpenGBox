@@ -12,6 +12,10 @@ data class SpoofConfig(
     val fakeTelephony: Boolean = true,
     val fakeWifi: Boolean = true,
     val fakeStorage: Boolean = true,
+    /** 网络状态隔离（抹掉 SSID、收敛网络枚举；不改在线状态）。 */
+    val fakeConnectivity: Boolean = true,
+    /** 剪贴板隔离（容器内独立剪贴板）。 */
+    val fakeClipboard: Boolean = true,
     val operator: OperatorInfo = OperatorInfo.DEFAULT,
     /** 假坐标（默认北京天安门附近，国内应用最常见的"默认位置"）。 */
     val latitude: Double = 39.908722,
@@ -27,6 +31,8 @@ data class SpoofConfig(
             fakeTelephony = false,
             fakeWifi = false,
             fakeStorage = false,
+            fakeConnectivity = false,
+            fakeClipboard = false,
         )
     }
 }

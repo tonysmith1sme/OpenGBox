@@ -91,8 +91,28 @@ class ProbeActivity : Activity() {
             runPendingIntentProbe(piPkg)
             return
         }
+        // 走真实启动路径（Slot 进程）打开容器应用，用于验证"进程相关的隔离"（剪贴板/网络）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.launchslot com.google.android.gms
+        val slotPkg = intent?.getStringExtra("probe.launchslot")
+        if (!slotPkg.isNullOrEmpty()) {
+            val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+            val app = engine.registry.find(slotPkg)
+            if (app == null) {
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.launchslot: 容器里没有 $slotPkg")
+            } else {
+                val result = engine.runtime.launch(app)
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.launchslot: $result")
+            }
+            finish()
+            return
+        }
         // 崩溃记录链路验证：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.crashrecord 1
+        val clipboardCmd = intent?.getStringExtra("probe.clipboard")
+        if (!clipboardCmd.isNullOrEmpty()) {
+            runClipboardProbe(clipboardCmd)
+            return
+        }
         if (intent?.getStringExtra("probe.crashrecord") != null) {
             com.tony.opengbox.core.diagnostics.CrashReporter.init(this)
             repeat(3) {
@@ -349,6 +369,39 @@ class ProbeActivity : Activity() {
             .getOrNull()
         com.tony.opengbox.core.engine.logger.Logger.i(
             "probe.pendingintent: 已创建 pi=${pi != null}（若改写生效，engine.log 里应出现 PendingIntent 改写 → 容器页）",
+        )
+        finish()
+    }
+
+    /**
+     * 剪贴板隔离的"宿主侧"验证：本页在**主进程**（没装剪贴板代理），读到的必须是真实剪贴板。
+     *
+     * 用法：
+     *   --es probe.clipboard set   → 写入 HOST-MARK 并打印
+     *   --es probe.clipboard read  → 只读并打印
+     * 配合容器页的自检（guest 侧写入 container-only），可以证明两边互不可见。
+     */
+    private fun runClipboardProbe(cmd: String) {
+        val cm = getSystemService(android.content.ClipboardManager::class.java)
+        if (cmd == "set") {
+            runCatching {
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("opengbox-probe", "HOST-MARK"))
+            }
+        }
+        val current = runCatching {
+            cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        }.getOrNull()
+        // Android 10+ 后台应用读剪贴板一律返回 null，所以"读到空"不能区分"没写"和"没权限读"。
+        // 真正可靠的判据是**服务有没有被换掉**：宿主进程必须是真实 BinderProxy。
+        val binderInfo = runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java)
+                .invoke(null, "clipboard") as? android.os.IBinder
+            val local = binder?.queryLocalInterface("android.content.IClipboard")
+            "binder=${binder?.javaClass?.simpleName} 本地代理=${local != null}"
+        }.getOrElse { "查询失败：${it.javaClass.simpleName}" }
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "probe.clipboard[${cmd}]: 宿主剪贴板=${current ?: "空"}；clipboard 服务 $binderInfo",
         )
         finish()
     }

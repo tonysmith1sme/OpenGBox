@@ -150,6 +150,8 @@ class ContainerEngine private constructor(context: Context) {
             fakeTelephony = settings.spoofTelephony,
             fakeWifi = settings.spoofWifi,
             fakeStorage = settings.spoofStorage,
+            fakeConnectivity = settings.spoofConnectivity,
+            fakeClipboard = settings.spoofClipboard,
             latitude = settings.spoofLatitude.toDouble(),
             longitude = settings.spoofLongitude.toDouble(),
         )

@@ -63,6 +63,7 @@ class WifiSpoofer(
         method: String,
         args: Array<Any?>?,
         returnType: Class<*>?,
+        forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? = when {
         method.startsWith("getScanResults") ||
             method.startsWith("getConfiguredNetworks") ||

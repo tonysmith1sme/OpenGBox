@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.InstallMobile
@@ -137,6 +138,8 @@ fun SettingsScreen(
     var spoofTelephony by remember { mutableStateOf(appSettings.spoofTelephony) }
     var spoofWifi by remember { mutableStateOf(appSettings.spoofWifi) }
     var spoofStorage by remember { mutableStateOf(appSettings.spoofStorage) }
+    var spoofConnectivity by remember { mutableStateOf(appSettings.spoofConnectivity) }
+    var spoofClipboard by remember { mutableStateOf(appSettings.spoofClipboard) }
     var spoofLat by remember { mutableStateOf(appSettings.spoofLatitude) }
     var spoofLon by remember { mutableStateOf(appSettings.spoofLongitude) }
     var showSpoofLocationDialog by remember { mutableStateOf(false) }
@@ -423,6 +426,42 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 spoofWifi = it
                                 appSettings.spoofWifi = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Wifi,
+                    title = "网络状态隔离",
+                    summary = if (spoofConnectivity) {
+                        "抹掉 SSID（extraInfo）、网络枚举只留活动网络；在线状态照实"
+                    } else {
+                        "已关闭：容器内应用能看到宿主的网络细节（含 WiFi SSID）"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofConnectivity,
+                            onCheckedChange = {
+                                spoofConnectivity = it
+                                appSettings.spoofConnectivity = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.ContentPaste,
+                    title = "剪贴板隔离",
+                    summary = if (spoofClipboard) {
+                        "容器内独立剪贴板：容器里复制的内容不会出现在宿主，也读不到宿主剪贴板"
+                    } else {
+                        "已关闭：容器与宿主共用系统剪贴板"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofClipboard,
+                            onCheckedChange = {
+                                spoofClipboard = it
+                                appSettings.spoofClipboard = it
                             },
                         )
                     },

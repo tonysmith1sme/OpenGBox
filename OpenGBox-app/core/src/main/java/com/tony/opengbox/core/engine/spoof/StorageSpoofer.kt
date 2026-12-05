@@ -64,6 +64,7 @@ class StorageSpoofer(
         method: String,
         args: Array<Any?>?,
         returnType: Class<*>?,
+        forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? = when {
         method.startsWith("getTotalBytes") -> ServiceBinderSpoofer.fabricated(quotaBytes())
         method.startsWith("getFreeBytes") ->
