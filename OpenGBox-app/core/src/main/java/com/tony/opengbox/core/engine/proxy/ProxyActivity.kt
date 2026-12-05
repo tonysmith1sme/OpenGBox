@@ -253,6 +253,13 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             lp.leftMargin = dp(60)
             lp.topMargin = dp(140)
             fakeGuestRoot.addView(surfaceView, lp)
+
+            // TextureView 也走同一条搬运路径（它的画面在硬件层里，软件 canvas 画不出来）
+            val textureView = android.view.TextureView(this)
+            val lp2 = android.widget.FrameLayout.LayoutParams(dp(360), dp(160))
+            lp2.leftMargin = dp(60)
+            lp2.topMargin = dp(380)
+            fakeGuestRoot.addView(textureView, lp2)
             val w = container.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
             val h = container.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
             fakeGuestRoot.measure(
@@ -281,6 +288,29 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
                     Logger.i("surfacetest: surfaceDestroyed")
                 }
             })
+
+            textureView.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(
+                    surfaceTexture: android.graphics.SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    Logger.i("surfacetest: TextureView onSurfaceTextureAvailable ${width}x$height")
+                    drawTextureFrames(android.view.Surface(surfaceTexture), width, height)
+                }
+
+                override fun onSurfaceTextureSizeChanged(
+                    surfaceTexture: android.graphics.SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    Logger.i("surfacetest: TextureView sizeChanged ${width}x$height")
+                }
+
+                override fun onSurfaceTextureDestroyed(surfaceTexture: android.graphics.SurfaceTexture): Boolean = true
+
+                override fun onSurfaceTextureUpdated(surfaceTexture: android.graphics.SurfaceTexture) = Unit
+            }
         }.onFailure { Logger.w("surfacetest 失败：${it.javaClass.simpleName}: ${it.message}") }
     }
 
@@ -304,6 +334,33 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
                 Thread.sleep(50)
             }
             Logger.i("surfacetest: 画帧结束 frame=$frame")
+        }
+        thread.isDaemon = true
+        thread.start()
+    }
+
+    /** TextureView：往它的 Surface 上逐帧画（证明硬件层真的在合成）。 */
+    private fun drawTextureFrames(surface: android.view.Surface, width: Int, height: Int) {
+        val thread = Thread {
+            var frame = 0
+            while (frame < 600 && !isFinishing) {
+                val canvas = runCatching { surface.lockCanvas(null) }.getOrNull() ?: break
+                runCatching {
+                    canvas.drawColor(0xFF2E7D32.toInt())
+                    canvas.drawRect(
+                        0f,
+                        0f,
+                        width.toFloat() * ((frame % 60) / 60f),
+                        height.toFloat(),
+                        android.graphics.Paint().apply { color = 0xFFE53935.toInt() },
+                    )
+                }
+                runCatching { surface.unlockCanvasAndPost(canvas) }
+                frame++
+                Thread.sleep(50)
+            }
+            runCatching { surface.release() }
+            Logger.i("surfacetest: TextureView 画帧结束 frame=$frame")
         }
         thread.isDaemon = true
         thread.start()
