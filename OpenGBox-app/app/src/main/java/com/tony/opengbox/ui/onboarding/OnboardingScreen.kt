@@ -1,5 +1,7 @@
 package com.tony.opengbox.ui.onboarding
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,8 +47,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.tony.opengbox.core.onboarding.PermissionCatalog
+import com.tony.opengbox.core.onboarding.PermissionItem
 import com.tony.opengbox.core.onboarding.StoreChannel
 import com.tony.opengbox.core.onboarding.StoreInstaller
 import com.tony.opengbox.core.storage.AppSettings
@@ -53,13 +61,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 /**
- * 首次使用引导（三步）。
+ * 首次使用引导（四步）。
  *
  * 1. 欢迎
- * 2. 一键装商店：左边 Play Store、右边 Aurora Store，点图标就地下载并装进容器；
+ * 2. 权限：运行时权限一键申请，特殊权限跳系统设置（**不阻塞**，可随时跳过）
+ * 3. 一键装商店：左边 Play Store、右边 Aurora Store，点图标就地下载并装进容器；
  *    中下部「自行导入」走系统文件选择器，最下面「跳过」。这一页没有"下一步" ——
  *    用户要么装、要么导入、要么跳过，三条路都能往下走。
- * 2. 大功告成 → 进入主界面。
+ * 4. 大功告成 → 进入主界面。
  *
  * 进度与结果都在页面内的状态区显示；一旦已经装成功，底部按钮文案从"跳过"变成"继续"。
  */
@@ -75,7 +84,46 @@ fun OnboardingScreen(
     val installer = remember { StoreInstaller(context) }
     val scope = rememberCoroutineScope()
 
-    val pager = rememberPagerState(pageCount = { 3 })
+    val pager = rememberPagerState(pageCount = { 4 })
+
+    // ---- 权限环节 ----
+    // 权限状态会因系统弹窗、设置页返回而变化，用一个计数触发重算（不用手写缓存失效逻辑）。
+    var permTick by remember { mutableIntStateOf(0) }
+    val permItems = remember(permTick) { PermissionCatalog.items() }
+    val permGranted = remember(permTick) {
+        permItems.associate { it.id to PermissionCatalog.isGranted(context, it) }
+    }
+    val runtimeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { permTick++ }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            // 从"设置页"回来（悬浮窗 / 安装未知应用 / 无障碍）要立刻反映真实状态
+            if (event == Lifecycle.Event.ON_RESUME) permTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requestRuntimePermissions() {
+        val missing = permItems
+            .filter { it.kind == PermissionItem.Kind.RUNTIME && permGranted[it.id] != true }
+            .flatMap { it.permissions }
+            .distinct()
+            .toTypedArray()
+        if (missing.isEmpty()) {
+            permTick++
+            return
+        }
+        runCatching { runtimeLauncher.launch(missing) }.onFailure { permTick++ }
+    }
+
+    fun openPermissionSettings(item: PermissionItem) {
+        val intent = PermissionCatalog.settingsIntent(context, item) ?: return
+        runCatching { context.startActivity(intent) }
+    }
 
     // 下载/安装状态
     var busy by remember { mutableStateOf<StoreChannel?>(null) }
@@ -154,6 +202,36 @@ fun OnboardingScreen(
                     ) { Text("下一步") }
 
                     1 -> {
+                        val grantedCount = permItems.count { permGranted[it.id] == true }
+                        val allGranted = grantedCount == permItems.size
+                        Button(
+                            onClick = {
+                                if (allGranted) {
+                                    scope.launch { pager.animateScrollToPage(2) }
+                                } else {
+                                    requestRuntimePermissions()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            Text(
+                                when {
+                                    allGranted -> "下一步"
+                                    grantedCount == 0 -> "一键授予运行时权限"
+                                    else -> "继续授予（已 $grantedCount/${permItems.size}）"
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { scope.launch { pager.animateScrollToPage(2) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("稍后再说") }
+                    }
+
+                    2 -> {
                         OutlinedButton(
                             onClick = onImportApk,
                             enabled = busy == null,
@@ -164,7 +242,7 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(4.dp))
                         TextButton(
                             onClick = {
-                                scope.launch { pager.animateScrollToPage(2) }
+                                scope.launch { pager.animateScrollToPage(3) }
                             },
                             enabled = busy == null,
                             modifier = Modifier.fillMaxWidth(),
@@ -196,7 +274,14 @@ fun OnboardingScreen(
             ) { page ->
                 when (page) {
                     0 -> WelcomePage()
-                    1 -> DownloadStorePage(
+                    1 -> PermissionsPage(
+                        items = permItems,
+                        granted = permGranted,
+                        onGrantRuntime = { requestRuntimePermissions() },
+                        onOpenSettings = { openPermissionSettings(it) },
+                    )
+
+                    2 -> DownloadStorePage(
                         busy = busy,
                         stage = stage,
                         percent = percent,
@@ -209,7 +294,7 @@ fun OnboardingScreen(
             }
 
             PageIndicator(
-                count = 3,
+                count = 4,
                 current = pager.currentPage,
                 modifier = Modifier
                     .fillMaxWidth()

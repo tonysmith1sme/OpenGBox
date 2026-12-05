@@ -30,7 +30,19 @@ cd OpenGBox-app && ./gradlew :app:assembleDebug
 产物：`OpenGBox-app/app/build/outputs/apk/debug/app-debug.apk`
 体积：不内置约 25 MB；内置后 debug 约 120 MB / release 约 97 MB。
 
-首次启动有三步引导：欢迎 → 选商店（Play Store / Aurora / 自行导入 / 跳过）→ 开始使用。
+首次启动有四步引导：欢迎 → **权限** → 选商店（Play Store / Aurora / 自行导入 / 跳过）→ 开始使用。
+
+权限这一步只做"提示 + 一键授予"，**不阻塞**：
+
+| 权限 | 类型 | 不给会怎样 |
+|---|---|---|
+| 读取账号（`GET_ACCOUNTS`） | 运行时弹窗 | 容器内应用看不到设备上已有的 Google 账号 |
+| 读取存储（`READ_EXTERNAL_STORAGE`，仅 API ≤ 32） | 运行时弹窗 | 只能走文件选择器导入 APK |
+| 悬浮窗（`SYSTEM_ALERT_WINDOW`） | 跳系统设置 | 悬浮球与 guest 悬浮窗不可用 |
+| 安装应用（`REQUEST_INSTALL_PACKAGES`） | 跳系统设置 | 应用内自更新无法拉起安装器 |
+| 无障碍服务 | 跳系统设置 | 容器内应用收不到无障碍事件 |
+
+从设置页返回时（`ON_RESUME`）会重新统计状态，已授予的项即时变绿；底部永远有「稍后再说」。
 
 ## 自更新
 
