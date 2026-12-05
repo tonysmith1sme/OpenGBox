@@ -159,22 +159,11 @@ object CrossAppProviderBootstrap {
             )
         }.getOrNull() ?: return 0
 
-        // 把 provider 的归属改成**当前请求方**（例如 Play Store）：框架的
-        // acquireExistingProvider 只认"自己这个包"的 provider，第三方包的 holder
-        // 在某些路径上会被拒（实测 Play Store 的 GMS config 读取就是这样）。
-        val requester = com.tony.opengbox.core.engine.spoof.SpoofRuntime.currentPackage()
-
         val before = GuestProviderRegistry.authorities().size
         // 复用同进程那套安装流程：它除了注册进我们的注册表，还会写
         // `ActivityThread.mProviderMap` —— 这一步很关键：只答 AMS 的话，
         // 首次解析仍可能拿到 null holder（实测 Play Store 就是这种情况）。
-        runCatching {
-            GuestProviderHost(hostContext, log).install(
-                app = app.copy(packageName = requester),
-                loader = loader,
-                context = providerContext,
-            )
-        }
+        runCatching { GuestProviderHost(hostContext, log).install(app, loader, providerContext) }
             .onFailure { log("跨应用 provider：安装异常 ${it.javaClass.simpleName}: ${it.message}") }
         val after = GuestProviderRegistry.authorities().size
         return (after - before).coerceAtLeast(0)

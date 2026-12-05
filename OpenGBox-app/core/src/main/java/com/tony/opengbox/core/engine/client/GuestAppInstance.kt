@@ -333,6 +333,17 @@ object GuestAppRuntime {
         // 真实顺序：attachBaseContext → ContentProvider.onCreate → Application.onCreate
         runCatching { onBeforeOnCreate(target) }
             .onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
+        // 门禁自检：Application.onCreate 之前 gservices 是否真的可读（区分"注册了"与"用得上"）
+        runCatching {
+            val r = ctx.contentResolver.call(
+                android.net.Uri.parse("content://com.google.android.gsf.gservices"),
+                "getString",
+                "android_id",
+                null,
+            )
+            log("门禁: gservices call=$r")
+        }.onFailure { log("门禁: gservices 失败 ${it.javaClass.simpleName}: ${it.message?.take(120)}") }
+
         runCatching { target.onCreate() }
             .onFailure { e ->
                 log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
