@@ -105,7 +105,7 @@ if (-not $KeyPassword) {
 
 # ---------------------------------------------------------------- sign
 
-$baseName = [IO.Path]::GetFileNameWithoutExtension($Apk) -replace '-unsigned$', ''
+$baseName = [IO.Path]::GetFileNameWithoutExtension($Apk) -replace '-unsigned', ''
 $signed = Join-Path $OutDir "$baseName-signed.apk"
 
 if (Test-Path -LiteralPath $signed) { Remove-Item -LiteralPath $signed -Force }

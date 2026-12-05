@@ -56,7 +56,7 @@ BUILD_TOOLS="$(ls -1d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n1
 APKSIGNER="$BUILD_TOOLS/apksigner"
 [ -x "$APKSIGNER" ] || die "apksigner not found in $BUILD_TOOLS"
 
-BASE="$(basename "$APK" .apk)"; BASE="${BASE%-unsigned}"
+BASE="$(basename "$APK" .apk)"; BASE="${BASE//-unsigned/}"
 SIGNED="$OUT_DIR/${BASE}-signed.apk"
 rm -f "$SIGNED"
 
