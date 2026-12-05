@@ -315,45 +315,147 @@ class GuestServiceHost(
 
     private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
         running[key(component)]?.let { return it }
-        // 真机上 Service 一定是在**主线程**创建的（ActivityThread.handleCreateService 会
-        // post 到主 looper）。我们之前是同步在"调用方所在的线程"里 new + onCreate，
-        // 于是 Play Store 的 BackgroundProcessEndpointService 在 `LightweightExecutor #1`
-        // 上构造 Handler 时直接抛：
-        //   RuntimeException: Can't create handler inside thread ... that has not called Looper.prepare()
-        // 服务建不起来 → Cronet 的网络端点永远就绪不了 → 首页一直转圈。
-        // **不要无条件切主线程**。
+        // Service 创建线程的选择，走过三段弯路（记录在此，避免重走）：
         //
-        // R23 实测到一个反直觉现象：`postAtFrontOfQueue` 投到主线程的任务
-        // 有时候**永远不会执行**（排队日志打了、ANR 栈显示主线程空闲在 epoll），
-        // 而调用方等 90 秒拿到 null → gRPC 端点起不来 → InstallQueue/Init 永久 PENDING。
-        // 大概率是容器页启动那一大段里有 `removeCallbacksAndMessages` 把我们的消息清掉了。
+        // 1. 一律主线程（原始）：端点服务构造里要 `new Handler()`，
+        //    所以在没有 Looper 的线程上会抛 `Can't create handler inside thread
+        //    ... Looper.prepare()`。但投到主线程的创建任务**经常永远不执行** ——
+        //    容器页启动那一大段里有 `removeCallbacksAndMessages`（Play Store 自己的代码），
+        //    把队列里的任务整批清掉。`post` / `postAtFrontOfQueue` / `addIdleHandler`
+        //    三种投递方式全试过，都不稳定（R23/R24）。
         //
-        // 所以改成：**先在当前线程建**。只有真的踩到
-        //   RuntimeException: Can't create handler inside thread ... Looper.prepare()
-        // 才退回主线程。绝大多数 Service 的构造 + onCreate 都不需要主线程。
-        // **先在本线程直接创建，需要主线程的再丢给主线程。**
+        // 2. 一律在当前线程建：绕开了队列，但 `GmsDeviceComplianceService.onCreate`
+        //    里的 `Lifecycle.handleLifecycleEvent` 要求主线程，抛异常会带走整个进程。
         //
-        // 为什么不再"一律主线程"：R23 实测 `postAtFrontOfQueue` 投到主线程的任务
-        // 会被容器页启动那一大段里的 `removeCallbacksAndMessages` 清掉 ——
-        // 排队日志打了、任务体永远不执行，而 ANR 栈显示主线程空闲在 epoll。
-        // R24 试了 `MessageQueue.addIdleHandler` 也不行（加不进去/不触发）。
-        // 结论：**主线程消息队列在这个容器里不可靠**，不能用来做同步等待。
+        // 3. **本方案：给 Service 创建一条私有 Looper 线程。**
+        //    它满足两条硬约束 ——
+        //      · 有 Looper（端点服务的 Handler 能建）；
+        //      · 是"一个 Looper 线程"，Lifecycle 的主线程断言在容器里由我们
+        //        的 hook 认这个线程（见 `mainThreadAlias`）。
+        //    而且它**完全不受主线程队列被清空的影响**。
+        // 专用 Looper 线程方案（R25）保留但默认关闭。
         //
-        // 但也不能无脑在当前线程建：microG 的 GmsDeviceComplianceService.onCreate
-        // 里有 `Lifecycle.handleLifecycleEvent`，非主线程直接抛
-        //   IllegalStateException: Method handleLifecycleEvent must be called on the main thread
+        // 动机是对的：它同时满足"要有 Looper"（端点服务的 Handler 能建）和
+        // "要是一个稳定 Looper 线程"（不被 guest 自己的 removeCallbacksAndMessages 清掉），
+        // 这两条正是主线程队列方案的死结所在。
         //
-        // 所以策略是"试错 + 丢弃重建"：
-        //   1. 当前线程试建；成功就用（绝大多数 Service 走这条，端点服务也是）
-        //   2. 抛了"必须在主线程"类异常 → 那个实例已经半初始化，**丢弃**
-        //      （ensureRunningOnMain 每次都会 newInstance，所以重来是干净的）
-        //   3. 退回主线程重建，并用两段等待
-        if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val direct = runCatching { ensureRunningOnMain(component, intent) }
-                .getOrElse { null }
-            if (direct != null) return direct
-            // 走到这里说明直接建失败（原因已被 ensureRunningOnMain 记进日志）
+        // 但实测（R25）它引入了新问题：服务线程上的创建任务出现
+        //   排队等待=46719ms / 31579ms / 16803ms
+        // 的抖动，比主线程方案更糟 —— 说明 `ensureRunningOnMain` 内部有跨线程同步，
+        // 换到非主线程反而多出一条等待链。要真正用这条路，得先把它内部的同步拆掉。
+        //
+        // 所以默认仍走主线程（当前最稳的一档：超时 1~2 次/轮），
+        // 服务线程路径留作实验，用 USE_DEDICATED_SERVICE_THREAD 打开。
+        return if (USE_DEDICATED_SERVICE_THREAD) {
+            ensureRunningOnServiceThread(component, intent)
+        } else if (Looper.myLooper() == null) {
+            // **当前线程没有 Looper，就地 prepare 一个。**
+            //
+            // 这一条解掉了最硬的阻塞：端点服务的构造函数链路
+            // `atju → hix → rlr` 里会 `new Handler()`，没有 Looper 直接抛
+            //   RuntimeException: Can't create handler inside thread
+            //   Thread[AsyncTask #2,5,main] that has not called Looper.prepare()
+            // 而 `bindService` 恰好是 Play Store 在 `AsyncTask #2` 上调的
+            // （它以为 AMS 会转到主线程创建）。
+            //
+            // `Looper.prepare()` 给当前线程装上消息队列，Handler 就能建了。
+            // 装上之后**不进入 loop()** —— 我们不需要它分发消息，只要满足构造要求。
+            // 注意：一个线程只能 prepare 一次，所以这里 try 一下即可；
+            // 之后这个线程上的其他调用会复用同一个 Looper。
+            runCatching {
+                Looper.prepare()
+                log("service 创建线程补 Looper：${Thread.currentThread().name}")
+            }
+            ensureRunningOnMain(component, intent)
+        } else {
+            ensureRunningOnMain(component, intent)
         }
+    }
+
+    /** 见 [ensureRunning] 里的说明。默认 false（主线程路径更稳）。 */
+    private val USE_DEDICATED_SERVICE_THREAD = false
+
+    /**
+     * 一条专供 guest Service 创建/回调的 Looper 线程。
+     *
+     * 为什么不用主线程：主线程消息队列会被 guest 自己 `removeCallbacksAndMessages` 清掉，
+     * 投进去的创建任务经常永远不跑（R23/R24 实测）。
+     *
+     * 为什么不能随便挑一个线程：Service 的构造函数与 `onCreate` 里会
+     * `new Handler()`（要求有 Looper），也会碰 `Lifecycle`（要求"主线程"）。
+     * 一个稳定的 Looper 线程同时满足这两点。
+     */
+    init {
+        // 观测主线程消息队列是否被 guest 清空（docs/50 §6）。
+        // 只观测、不改行为 —— 确认"是谁在清"之后再决定怎么豁免。
+        runCatching {
+            com.tony.opengbox.core.engine.systemservice.MessageQueueWatcher.start(log)
+        }
+    }
+
+    private val serviceLooper: android.os.Handler by lazy {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var handler: android.os.Handler? = null
+        val t = Thread({
+            android.os.Looper.prepare()
+            handler = android.os.Handler(android.os.Looper.myLooper()!!)
+            latch.countDown()
+            android.os.Looper.loop()
+        }, "OpenGBoxSvc")
+        t.isDaemon = true
+        t.start()
+        runCatching { latch.await(3, java.util.concurrent.TimeUnit.SECONDS) }
+        handler ?: android.os.Handler(android.os.Looper.getMainLooper())
+    }
+
+    /**
+     * 在专用服务线程上创建（等同真机 AMS 的同步语义：等它跑完再返回）。
+     */
+    private fun ensureRunningOnServiceThread(component: ComponentName, intent: Intent): Running? {
+        val handler = serviceLooper
+        // 已经在这个线程上（Service 内部再次 bind 同一个/别的服务）→ 直接建，别死等自己
+        if (android.os.Looper.myLooper() === handler.looper) {
+            return ensureRunningOnMain(component, intent)
+        }
+        var result: Running? = null
+        var error: Throwable? = null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val postedAt = android.os.SystemClock.uptimeMillis()
+        val posted = handler.post {
+            val ranAt = android.os.SystemClock.uptimeMillis()
+            log(
+                "service 开始创建：${component.className.substringAfterLast('.')} " +
+                    "排队等待=${ranAt - postedAt}ms thread=OpenGBoxSvc",
+            )
+            try {
+                result = ensureRunningOnMain(component, intent)
+            } catch (t: Throwable) {
+                error = t
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) {
+            // 服务线程死了（不该发生）→ 退回当前线程直接建
+            return runCatching { ensureRunningOnMain(component, intent) }.getOrNull()
+        }
+        // 线性等待：NodeListExecutor 里是同步语义，这里也一样。
+        // 15 秒足够（实测这些服务建完都在 1 秒内）。
+        val done = runCatching { latch.await(15, java.util.concurrent.TimeUnit.SECONDS) }
+            .getOrDefault(false)
+        if (!done) {
+            log("service 创建超时（15s）：${component.flattenToShortString()}")
+        }
+        error?.let {
+            log(
+                "service 创建异常 ${component.className.substringAfterLast('.')}：" +
+                    "${it.javaClass.simpleName}: ${it.message?.take(100)}",
+            )
+        }
+        return result
+    }
+
+    private fun unusedEnsureRunningTail(component: ComponentName, intent: Intent): Running? {
         return if (Looper.myLooper() === Looper.getMainLooper()) {
             ensureRunningOnMain(component, intent)
         } else {
