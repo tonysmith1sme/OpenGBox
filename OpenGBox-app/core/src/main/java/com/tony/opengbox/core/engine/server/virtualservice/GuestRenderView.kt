@@ -31,6 +31,31 @@ class GuestRenderView(context: Context) : View(context) {
     /** 上一帧的节点数：变化即打印，用于捕捉页面切换。 */
     private var lastNodes = -1
 
+    /**
+     * SurfaceView 的宿主 overlay（与渲染视图同尺寸、叠加在上方）。
+     *
+     * 由 `GuestActivityHost` 创建并注入：SurfaceView 的画面由 SurfaceFlinger 合成，
+     * 不在 `View.draw` 里，所以必须把它搬进真实窗口（见 [com.tony.opengbox.core.engine.render.SurfaceBridge]）。
+     */
+    var surfaceOverlay: android.view.ViewGroup? = null
+        set(value) {
+            bridge?.detachAll()
+            field = value
+            bridge = if (value is android.widget.FrameLayout) {
+                com.tony.opengbox.core.engine.render.SurfaceBridge(
+                    overlay = value,
+                    renderView = this,
+                ) { line -> com.tony.opengbox.core.engine.logger.Logger.i(line) }
+            } else {
+                null
+            }
+        }
+
+    private var bridge: com.tony.opengbox.core.engine.render.SurfaceBridge? = null
+
+    /** 供诊断：当前接管了几个 SurfaceView。 */
+    fun bridgedSurfaceCount(): Int = bridge?.bridgedCount() ?: 0
+
     var guestView: View? = null
         set(value) {
             field = value
@@ -73,6 +98,11 @@ class GuestRenderView(context: Context) : View(context) {
             guest.layout(0, 0, width, height)
         }
         frames++
+        // SurfaceView 图层同步：页面切换/滚动都会改变它的位置，但它的画面不经过本 canvas，
+        // 所以这里只负责"把它摆到正确的位置"。每 10 帧扫一次，避免大树上每帧遍历。
+        if (frames % 10 == 1) {
+            runCatching { bridge?.sync(guest) }
+        }
         // 每 30 帧统计一次：页面切换（Fragment/新 Activity）只看 600 帧节流会漏掉，
         // 而尺寸/可见性是判断"树在但画不出来"的唯一线索。
         if (frames <= 2 || frames % 30 == 0) {

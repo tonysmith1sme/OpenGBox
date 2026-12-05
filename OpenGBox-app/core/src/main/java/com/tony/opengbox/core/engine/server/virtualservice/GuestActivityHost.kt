@@ -60,6 +60,9 @@ class GuestActivityHost(private val host: Activity) {
     private var guest: Activity? = null
     private var guestContext: GuestContext? = null
     private var guestApplication: android.app.Application? = null
+
+    /** 当前页的渲染视图（SurfaceView 桥需要它来定位图层）。 */
+    private var renderView: GuestRenderView? = null
     private val steps = mutableListOf<String>()
 
     /** 供代理页实时展示的日志（bindService/startActivity/策略命中）。 */
@@ -618,6 +621,34 @@ class GuestActivityHost(private val host: Activity) {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
             }
+
+            // SurfaceView 的宿主图层：与渲染视图同位置同尺寸，叠在它上面。
+            // guest 的 SurfaceView 会被搬到这里（见 SurfaceBridge），从而拿到真实图层。
+            val surfaceOverlay = android.widget.FrameLayout(host).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // 必须可点击才会收到事件；收到后原样转发给渲染视图（两者坐标一致）
+                isClickable = true
+                setOnTouchListener { _, event -> render.dispatchTouchEvent(event) }
+            }
+            if (floating) {
+                container.addView(
+                    surfaceOverlay,
+                    android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.CENTER,
+                    ),
+                )
+            } else {
+                container.addView(
+                    surfaceOverlay,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            }
+            render.surfaceOverlay = surfaceOverlay
+            renderView = render
+            steps += "Surface 桥：宿主图层已就绪"
             // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
             // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
@@ -645,6 +676,12 @@ class GuestActivityHost(private val host: Activity) {
                     val dh = decor.measuredHeight.coerceIn(1, maxH)
                     decor.layout(0, 0, dw, dh)
                     render.layoutParams = android.widget.FrameLayout.LayoutParams(
+                        dw,
+                        dh,
+                        android.view.Gravity.CENTER,
+                    )
+                    // overlay 必须跟着渲染视图一起缩放（否则 Surface 图层会盖住整屏）
+                    surfaceOverlay.layoutParams = android.widget.FrameLayout.LayoutParams(
                         dw,
                         dh,
                         android.view.Gravity.CENTER,
@@ -778,6 +815,11 @@ class GuestActivityHost(private val host: Activity) {
     fun stop() = guard { guest?.let { invokeLifecycle(it, "onStop") } }
 
     fun destroy() = guard {
+        // 先把搬进宿主窗口的 SurfaceView 摘掉，再销毁页面（避免图层/引用留给下一页）
+        runCatching {
+            renderView?.surfaceOverlay = null
+            renderView = null
+        }
         guest?.let {
             invokeLifecycle(it, "onDestroy")
             (it.window?.decorView?.parent as? ViewGroup)?.removeView(it.window?.decorView)

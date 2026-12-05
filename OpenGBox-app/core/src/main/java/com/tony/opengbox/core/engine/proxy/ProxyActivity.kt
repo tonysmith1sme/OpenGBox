@@ -222,6 +222,91 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
                 pipTarget.enterPip(null)
             }, 1500)
         }
+
+        // SurfaceView 桥自检（调试用）：`--ez opengbox.extra.test_surface true`
+        // 造一个"guest 根 + SurfaceView"，走一遍 SurfaceBridge：验证搬家后能拿到真实
+        // Surface、能 lockCanvas 画帧、位置映射正确。日志里能看到 surfaceCreated=true。
+        if (intent.getBooleanExtra(EXTRA_TEST_SURFACE, false)) {
+            window.decorView.postDelayed({ runSurfaceBridgeSelfTest(root) }, 1200)
+        }
+    }
+
+    /**
+     * 自检：造一棵"假的 guest 树"（FrameLayout + SurfaceView），跑 SurfaceBridge，
+     * 然后往 Surface 上画帧。用来证明「搬进宿主窗口 → 真实图层 → 可见」这条链路成立。
+     */
+    private fun runSurfaceBridgeSelfTest(container: android.view.ViewGroup) {
+        runCatching {
+            val overlay = android.widget.FrameLayout(this).apply {
+                isClickable = true
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+            container.addView(
+                overlay,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+
+            val fakeGuestRoot = android.widget.FrameLayout(this)
+            val surfaceView = android.view.SurfaceView(this)
+            val lp = android.widget.FrameLayout.LayoutParams(dp(360), dp(200))
+            lp.leftMargin = dp(60)
+            lp.topMargin = dp(140)
+            fakeGuestRoot.addView(surfaceView, lp)
+            val w = container.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val h = container.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+            fakeGuestRoot.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
+            )
+            fakeGuestRoot.layout(0, 0, w, h)
+
+            val bridge = com.tony.opengbox.core.engine.render.SurfaceBridge(overlay, fakeGuestRoot) {
+                Logger.i("surfacetest: $it")
+            }
+            bridge.sync(fakeGuestRoot)
+            Logger.i("surfacetest: bridged=${bridge.bridgedCount()} 子视图数=${fakeGuestRoot.childCount}")
+
+            surfaceView.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                    Logger.i("surfacetest: surfaceCreated=true（图层已由系统创建）")
+                    drawFrames(holder)
+                }
+
+                override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                    Logger.i("surfacetest: surfaceChanged ${width}x$height")
+                }
+
+                override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                    Logger.i("surfacetest: surfaceDestroyed")
+                }
+            })
+        }.onFailure { Logger.w("surfacetest 失败：${it.javaClass.simpleName}: ${it.message}") }
+    }
+
+    private fun drawFrames(holder: android.view.SurfaceHolder) {
+        val thread = Thread {
+            var frame = 0
+            while (frame < 600 && !isFinishing) {
+                val canvas = runCatching { holder.lockCanvas() }.getOrNull() ?: break
+                runCatching {
+                    canvas.drawColor(0xFF1565C0.toInt())
+                    canvas.drawRect(
+                        0f,
+                        0f,
+                        canvas.width.toFloat() * ((frame % 60) / 60f),
+                        canvas.height.toFloat(),
+                        android.graphics.Paint().apply { color = 0xFFFFC107.toInt() },
+                    )
+                }
+                runCatching { holder.unlockCanvasAndPost(canvas) }
+                frame++
+                Thread.sleep(50)
+            }
+            Logger.i("surfacetest: 画帧结束 frame=$frame")
+        }
+        thread.isDaemon = true
+        thread.start()
     }
 
     private fun hookLine(hook: com.tony.opengbox.core.engine.systemservice.AmHook.Result?): String = when {
@@ -346,5 +431,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
          * 原 Intent 通过 [EXTRA_ORIGINAL_URI] 带进来；这个标记只用于日志与诊断。
          */
         const val EXTRA_FROM_PENDING_INTENT = "opengbox.extra.from_pending_intent"
+
+        /** SurfaceView 桥自检（调试用）。 */
+        const val EXTRA_TEST_SURFACE = "opengbox.extra.test_surface"
     }
 }
