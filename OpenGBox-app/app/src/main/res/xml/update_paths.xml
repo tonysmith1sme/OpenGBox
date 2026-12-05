@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  自更新安装包路径。
+  只暴露 cache/update（UpdateDownloader 的落盘目录），其余缓存不外露。
+-->
+<paths>
+    <cache-path name="updates" path="update/" />
+</paths>

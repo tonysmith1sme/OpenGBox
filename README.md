@@ -32,6 +32,25 @@ cd OpenGBox-app && ./gradlew :app:assembleDebug
 
 首次启动有三步引导：欢迎 → 选商店（Play Store / Aurora / 自行导入 / 跳过）→ 开始使用。
 
+## 自更新
+
+「设置 → 关于 → 版本更新 → 检查更新」直接查 GitHub Release：
+
+```
+GET https://api.github.com/repos/tonysmith1sme/OpenGBox/releases/latest
+  → 比 tag 与本地 versionName（按数字段比较，v 前缀/预发布后缀不影响）
+  → 有新版本：下载 assets 里的 APK（按本机 ABI 挑包）→ sha256/size 校验
+  → 交给系统安装器（FileProvider content:// + REQUEST_INSTALL_PACKAGES）
+```
+
+几个刻意的取舍：
+
+- **`/releases/latest` 只给正式版**。仓库还没有任何 Release 时它会返回 404 —— 这时再查 `/releases?per_page=5`：
+  列表为空就如实回答「还没有发布任何 Release」，非空则用最新一条并标注是**预发布**版。
+- **未认证 API 限流**（60 次/小时/IP）命中 403 时提示"稍后再试"，不伪装成"已是最新"。
+- 首次安装需要系统允许"安装未知应用"：界面给「去授权」按钮，从设置页回来会自动续上安装。
+- 下载落在 `cache/update/`（FileProvider 只暴露这一个目录），装完可点「清除安装包」回收。
+
 ## 怎么实现的
 
 一句话：**不在系统里改任何东西，只在边界上逐条应答。**
