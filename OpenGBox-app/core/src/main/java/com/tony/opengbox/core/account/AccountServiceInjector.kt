@@ -87,6 +87,8 @@ class AccountServiceInjector(
     /** 观察到的未接管 transaction code（排查 Play Store 登录流程用）。 */
     private val observedCodes = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
+    private var authRequests = 0
+
     /** 尝试用 AIDL 生成的 `getTransactionName` 反查方法名（API 33+ 才有）。 */
     private fun transactionName(code: Int): String = runCatching {
         val stub = Class.forName("android.accounts.IAccountManager\$Stub")
@@ -173,6 +175,101 @@ class AccountServiceInjector(
      * `AidlParcel.strings16` 扫出来的是真实字符串序列，顺序与 AIDL 参数一致：
      * 描述符 → Account.name → Account.type → 其余参数。
      */
+    /**
+     * 处理"要账号 / 要 token"的请求。
+     *
+     * `getAuthToken` 的契约是：结果通过第一个参数 `IAccountManagerResponse` 异步回传，
+     * Bundle 里要么是 `KEY_AUTHTOKEN`，要么是 `KEY_INTENT`（需要用户交互时）。
+     */
+    private fun handleAuthRequest(code: Int, data: Parcel, args: List<String>) {
+        val response = firstBinder(data)
+        val type = args.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "com.google"
+        val tokenType = args.getOrNull(2).orEmpty()
+        authRequests++
+        if (authRequests <= 6) log("account: auth 请求参数=$args（共 ${authRequests} 次）")
+
+        val account = store?.list()?.firstOrNull { it.type == type }
+        // tokenType 为空时（Play Store 的 startAddAccountSession 就是这样）用账号唯一的 token
+        val token = account?.let {
+            store?.peekToken(it, tokenType)
+                ?: if (tokenType.isBlank()) store?.singleToken(it)?.second else null
+        }
+
+        val bundle = android.os.Bundle()
+        if (account != null && !token.isNullOrBlank()) {
+            bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, account.name)
+            bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, account.type)
+            bundle.putString(android.accounts.AccountManager.KEY_AUTHTOKEN, token)
+            log("account: getAuthToken($tokenType) → 容器账号 ${account.name} 的已有 token")
+        } else {
+            val intent = loginIntent()
+            if (intent != null) {
+                bundle.putParcelable(android.accounts.AccountManager.KEY_INTENT, intent)
+            }
+            account?.let {
+                bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, it.name)
+                bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, it.type)
+            }
+            log(
+                "account: ${if (code == 42) "startAddAccountSession" else "getAuthToken"}" +
+                    "(tokenType='$tokenType') → 回 KEY_INTENT（账号=${account?.name ?: "无"}）",
+            )
+        }
+
+        if (response != null) {
+            respond(response, bundle)
+        } else {
+            // 拿不到回调通道（签名变化）：退回"自己拉起登录页"
+            launchMicrogLogin(args)
+        }
+    }
+
+    /**
+     * 取出 AIDL 调用里的第一个 strong binder（`IAccountManagerResponse`）。
+     *
+     * `readInterfaceToken` 不在公开 SDK 里，改用"从偏移 0 开始扫 strong binder"：
+     * 描述符是字符串（不是 binder），所以第一次 readStrongBinder 拿到的就是第一个参数。
+     */
+    private fun firstBinder(data: Parcel): IBinder? = runCatching {
+        data.setDataPosition(0)
+        // 跳过 interface token：写死的 4 字节长度 + 字符串 + 2 个 NUL
+        val tokenLen = data.readInt()
+        if (tokenLen in 1..512) {
+            data.setDataPosition(Math.min(tokenLen * 2 + 4, data.dataSize()))
+        }
+        data.readStrongBinder()
+    }.getOrNull()
+
+    /** 通过隐藏的 `IAccountManagerResponse.Stub.asInterface(...)` 回调结果。 */
+    private fun respond(binder: IBinder, bundle: android.os.Bundle) {
+        runCatching {
+            val stub = Class.forName("android.accounts.IAccountManagerResponse\$Stub")
+            val iface = stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+                ?: return
+            iface.javaClass.getMethod("onResult", android.os.Bundle::class.java)
+                .invoke(iface, bundle)
+        }.onFailure {
+            log("account: 回包失败 ${it.javaClass.simpleName}: ${it.message}")
+        }
+    }
+
+    /** 容器里的 microG 登录页 Intent（交给调用方去 startActivity）。 */
+    private fun loginIntent(): android.content.Intent? {
+        val ctx = context ?: return null
+        return android.content.Intent().apply {
+            setClassName(ctx, "com.tony.opengbox.core.engine.proxy.ProxyActivity")
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(
+                com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE,
+                MICROG_PACKAGE,
+            )
+            putExtra(
+                com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT,
+                "$MICROG_PACKAGE/$MICROG_LOGIN_ACTIVITY",
+            )
+        }
+    }
+
     /** 拉起容器里的 microG 登录页（org.microg.gms.auth.login.LoginActivity）。 */
     private fun launchMicrogLogin(args: List<String>) {
         val ctx = context ?: return
@@ -214,10 +311,12 @@ class AccountServiceInjector(
         if (reply == null) return false
         val args = stringArgs(data)
         val account = accountOf(args)
-        // 「添加账号 / 取 token」：系统侧没有 com.google 的 authenticator，必然失败。
-        // 直接把容器里的 microG 登录页拉起来，账号写入由 microG 自己完成（写路径我们已经接管）。
-        if (method == "addAccount" || code == 42 || code == 22) {
-            launchMicrogLogin(args)
+        // 「添加账号 / 取 token」：系统侧没有 com.google 的 authenticator。
+        // 正确做法是像真的 authenticator 一样**通过 response 回调**回包：
+        // - 容器里有账号且该 token 类型已有值 → 直接把 token 交给调用方；
+        // - 否则回 `KEY_INTENT`（容器里的 microG 登录页），由调用方自己拉起来。
+        if (code == 42 || code == 22 || method == "addAccount" || method == "getAuthToken") {
+            handleAuthRequest(code, data, args)
             reply.writeNoException()
             return true
         }

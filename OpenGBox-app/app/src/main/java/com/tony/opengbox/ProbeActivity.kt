@@ -59,6 +59,60 @@ class ProbeActivity : Activity() {
             runAddAccount(addAccount)
             return
         }
+        // 走一遍真实的 AccountManager.getAuthToken（验证我们回的 token 能被系统侧拿到）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity \
+        //     --es probe.getToken "test@example.com|com.google|oauth2:https://www.googleapis.com/auth/googleplay"
+        val getToken = intent?.getStringExtra("probe.getToken")
+        if (!getToken.isNullOrEmpty()) {
+            val parts = getToken.split('|')
+            if (parts.size >= 3) {
+                val account = android.accounts.Account(parts[0], parts[1])
+                val manager = android.accounts.AccountManager.get(this)
+                manager.getAuthToken(
+                    account,
+                    parts[2],
+                    null,
+                    true,
+                    object : android.accounts.AccountManagerCallback<android.os.Bundle> {
+                        override fun run(accountManagerFuture: android.accounts.AccountManagerFuture<android.os.Bundle>) {
+                            val result = runCatching { accountManagerFuture.result }.getOrNull()
+                            val token = result?.getString(android.accounts.AccountManager.KEY_AUTHTOKEN)
+                            val intent = result?.getParcelable<android.content.Intent>(
+                                android.accounts.AccountManager.KEY_INTENT,
+                            )
+                            com.tony.opengbox.core.engine.logger.Logger.i(
+                                "probe.getToken: token=${token ?: "null"} " +
+                                    "intent=${intent?.component?.flattenToShortString() ?: "null"}",
+                            )
+                        }
+                    },
+                    null,
+                )
+            } else {
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.getToken: 参数格式应为 name|type|tokenType")
+            }
+            finish()
+            return
+        }
+        // 给容器账号写一个 token（验证 getAuthToken 的"有 token 就直接回"分支）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity \
+        //     --es probe.setToken "test@example.com|com.google|oauth2:scope|ya29.fake"
+        val setToken = intent?.getStringExtra("probe.setToken")
+        if (!setToken.isNullOrEmpty()) {
+            val parts = setToken.split('|')
+            if (parts.size >= 4) {
+                val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+                val account = android.accounts.Account(parts[0], parts[1])
+                engine.containerAccounts.setToken(account, parts[2], parts[3])
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "probe.setToken: ${parts[0]}/${parts[1]} ${parts[2]} → ${parts[3].take(8)}…",
+                )
+            } else {
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.setToken: 参数格式应为 name|type|tokenType|token")
+            }
+            finish()
+            return
+        }
         // 账号读路径闭环验证：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.listAccounts 1
         if (intent?.getStringExtra("probe.listAccounts") != null) {

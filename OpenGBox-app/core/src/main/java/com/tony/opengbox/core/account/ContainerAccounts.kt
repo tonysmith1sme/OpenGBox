@@ -146,6 +146,20 @@ class ContainerAccounts(context: Context) {
         entries[key(account.name, account.type)]?.tokens?.get(tokenType)
     }
 
+    /**
+     * 该账号唯一的 token（`tokenType` 为空时用）。
+     *
+     * 容器里 Play Store 有些调用不带 tokenType（实测 `startAddAccountSession` 就是空串），
+     * 这时候把账号现有的 token 交出去比"回一个需要登录的 Intent"更接近真实行为。
+     *
+     * @return tokenType to token，没有或有多个时返回 null（多个时不猜）
+     */
+    fun singleToken(account: Account): Pair<String, String>? = synchronized(lock) {
+        val entry = entries[key(account.name, account.type)] ?: return null
+        if (entry.tokens.size != 1) return null
+        entry.tokens.entries.firstOrNull()?.let { it.key to it.value }
+    }
+
     fun setUserData(account: Account, key: String, value: String?) = synchronized(lock) {
         val entry = entries[key(account.name, account.type)] ?: return
         if (value.isNullOrEmpty()) entry.userData.remove(key) else entry.userData[key] = value
