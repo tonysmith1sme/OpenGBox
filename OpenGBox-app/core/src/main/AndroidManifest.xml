@@ -1342,8 +1342,12 @@
         <provider android:name="com.tony.opengbox.core.engine.proxy.ComponentProxyStubs$ContentProvider63" android:exported="false" android:authorities="com.tony.opengbox.stub.p63" android:process=":g35" />
         <provider android:name="com.tony.opengbox.core.engine.proxy.ComponentProxyStubs$ContentProvider64" android:exported="false" android:authorities="com.tony.opengbox.stub.p64" android:process=":g36" />
 
-        <!-- 跨进程 Service 中转站（宿主主进程） -->
-        <service android:name=".runtime.crossproc.ContainerBrokerService" android:exported="false" />
+        <!-- 跨进程 Service 中转站（宿主主进程）。
+             **必须写全限定名**：core 模块的 namespace 是 com.tony.opengbox.core，
+             带前导点的相对名会解析成 com.tony.opengbox.core.core.engine... 之类的错误路径，
+             系统直接回 "Unable to start service ... not found"，bindService 返回 false，
+             跨进程服务全线不可用（Play Store 连不上 microG 的 checkin/auth，首页永远转圈）。 -->
+        <service android:name="com.tony.opengbox.core.engine.servicehook.ContainerBrokerService" android:exported="false" />
 
         <!-- 悬浮球（宿主 SYSTEM_ALERT_WINDOW） -->
         <service android:name=".overlay.FloatingDockService" android:exported="false" android:foregroundServiceType="specialUse" />

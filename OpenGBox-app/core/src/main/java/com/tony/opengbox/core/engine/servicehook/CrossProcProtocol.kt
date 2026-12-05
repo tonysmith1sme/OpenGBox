@@ -142,15 +142,22 @@ class SelfServiceConnector(
             override fun onServiceDisconnected(name: ComponentName?) = Unit
         }
 
+        var bindError: Throwable? = null
         val started = runCatching {
             context.bindService(
                 Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 conn,
                 Context.BIND_AUTO_CREATE,
             )
-        }.getOrDefault(false)
+        }.onFailure { bindError = it }.getOrDefault(false)
 
-        if (!started) return Result(null, "bindService 被拒绝：$component")
+        if (!started) {
+            return Result(
+                null,
+                "bindService 被拒绝：$component" +
+                    (bindError?.let { "（${it.javaClass.simpleName}: ${it.message}）" } ?: ""),
+            )
+        }
 
         val ok = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
         return if (ok && binder != null) {
