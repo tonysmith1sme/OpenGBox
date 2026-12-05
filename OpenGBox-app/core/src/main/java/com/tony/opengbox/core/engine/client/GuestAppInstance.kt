@@ -104,12 +104,18 @@ object GuestAppRuntime {
             parent = ClassLoader.getSystemClassLoader().parent,
         )
 
-        // 3) 独立 Resources + 设备环境（Locale）
+        // 3) 独立 Resources + 设备环境（Locale / 机型）
         val resources = buildResources(apks, host, log)
         val profile = engine.deviceProfile()
         if (DeviceEnvInjector.applyLocale(resources, profile)) {
             log("设备环境：Locale=${profile.locale}")
         }
+        // 机型模板 → Build.*（只改本进程；SDK_INT/RELEASE 不动）
+        runCatching {
+            val build = DeviceEnvInjector.applyBuild(profile)
+            log("设备环境：${build.note}")
+        }.onFailure { log("设备环境：机型注入失败（${it.javaClass.simpleName}）") }
+        com.tony.opengbox.core.diagnostics.CrashReporter.init(host)
 
         // 4) uid 伪造：数据面（ApplicationInfo.uid）先做，native 的 getuid hook 随后叠加
         val fakeUid = com.tony.opengbox.core.engine.jni.FakeUid.of(
