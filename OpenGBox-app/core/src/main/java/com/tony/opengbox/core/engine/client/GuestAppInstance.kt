@@ -449,53 +449,56 @@ object GuestAppRuntime {
      * `mqo` 类还没被触摸，我们先加载它并覆写标志，之后它读到的就是 false。
      */
     private fun forceCronetHttpStack(target: android.app.Application, guestLoader: ClassLoader) {
-        // 关键：必须用 **guest 的 DexClassLoader**，不能用 target.javaClass.classLoader。
-        // Play Store 有 6 个 dex，`ClassicApplication` 由父加载器加载，
-        // 而 `Lmqo` 定义在 classes2.dex —— 父加载器看不见它（实测报"没有 Lmqo"）。
-        // `loader` 是本实例构造时创建的 GuestLoader（能看见 APK 全部 dex）。
-        val mqo = runCatching { guestLoader.loadClass("Lmqo") }.getOrNull()
-        if (mqo == null) {
-            // 诊断：把 loader 的真实形态和一次探测结果打出来
-            val probe = runCatching {
-                val c = guestLoader.loadClass("com.google.android.finsky.application.classic.ClassicApplication")
-                "ClassicApplication=OK"
-            }.getOrElse { "probe=${it.javaClass.simpleName}" }
-            com.tony.opengbox.core.engine.logger.Logger.i(
-                "Cronet 强制开关：loadClass(Lmqo) 失败（${target.javaClass.name}）" +
-                    " loader=${guestLoader.javaClass.simpleName} $probe err=" +
-                    runCatching { guestLoader.loadClass("Lmqo") }.exceptionOrNull()
-                        ?.javaClass?.simpleName,
-            )
+        // 把 Play Store 的 `finsky.enable_cronet` 置 false，让 HttpStack 选择器
+        // `mtp.a()` 直接返回 Cronet 栈（`bcyr`）而不是 FDL 栈（`bcyw`）。
+        // 完整逆向见 docs/44 §5。
+        //
+        // **关键坑（R19 → R20 实测纠正）**：
+        // dexdump 显示的类型描述符是 `Lmqo;`，但运行期 `loadClass("Lmqo")` 必然 CNFE ——
+        // Java 类名不带你 `L...;` 这层包装，正确写法是 `mqo`。
+        // 实测（同一个 DexClassLoader）：
+        //   mqo=OK  mtp=OK  apya=OK   |   Lmqo=X Lmtp=X Lapya=X
+        val holder = runCatching { guestLoader.loadClass("mqo") }.getOrNull()
+        if (holder == null) {
+            // 不是 Play Store（其它应用没有这个类），静默跳过
             return
         }
-        com.tony.opengbox.core.engine.logger.Logger.i(
-            "Cronet 强制开关：Lmqo 已加载 ${mqo.name} fields=${mqo.declaredFields.map { it.name }}",
-        )
-        val field = runCatching { mqo.getDeclaredField("G") }.getOrNull()
+        // 必须先**触发类初始化**：只 loadClass 的话 `mqo.<clinit>` 还没跑，
+        // 静态字段 G 仍是 null（实测第一次就卡在这里：a() 返回 null）。
+        // Class.forName(name, true, loader) 的第二个参数就是要不要 initialize。
+        runCatching { Class.forName(holder.name, true, guestLoader) }
+            .onFailure {
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "Cronet 强制开关：初始化 mqo 失败 ${it.javaClass.simpleName}: ${it.message?.take(80)}",
+                )
+            }
+        val field = runCatching { holder.getDeclaredField("G") }.getOrNull()
         if (field == null) {
-            com.tony.opengbox.core.engine.logger.Logger.i("Cronet 强制开关：Lmqo 里没有字段 G，跳过")
+            com.tony.opengbox.core.engine.logger.Logger.i("Cronet 强制开关：mqo 里没有字段 G，跳过")
             return
         }
         field.isAccessible = true
         val flag = runCatching { field.get(null) }.getOrNull()
         if (flag == null) {
-            com.tony.opengbox.core.engine.logger.Logger.i(
-                "Cronet 强制开关：Lmqo.G 尚未初始化（null），跳过",
-            )
+            com.tony.opengbox.core.engine.logger.Logger.i("Cronet 强制开关：mqo.G 尚未初始化，跳过")
             return
         }
+        // a() 走的是「向配置源查询」，在 Application.onCreate 之前配置源还没建立，
+        // 所以 before 一定是 null —— 不能拿它当"已经是 false"的判据，必须无条件 override。
+        val before = runCatching { flag.javaClass.getMethod("a").invoke(flag) }.getOrNull()
         val override = runCatching {
             flag.javaClass.getMethod("override", Any::class.java)
         }.getOrNull()
         if (override == null) {
-            com.tony.opengbox.core.engine.logger.Logger.i("Cronet 强制开关：找不到 Lapya.override，跳过（${flag.javaClass.name}）")
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "Cronet 强制开关：找不到 override(Object)（${flag.javaClass.name}）",
+            )
             return
         }
-        override.invoke(flag, java.lang.Boolean.FALSE)
-        // 校验：再读一次，确认已经变成 false
-        val after = runCatching {
-            flag.javaClass.getMethod("a").invoke(flag) as? java.lang.Boolean
-        }.getOrNull()
-        com.tony.opengbox.core.engine.logger.Logger.i("Cronet 强制开关：finsky.enable_cronet → $after（Lmtp.a() 将选 Cronet 栈）")
+        runCatching { override.invoke(flag, java.lang.Boolean.FALSE) }
+        val after = runCatching { flag.javaClass.getMethod("a").invoke(flag) }.getOrNull()
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "Cronet 强制开关：finsky.enable_cronet $before → $after（mtp.a() 应选 Cronet 栈）",
+        )
     }
 }
