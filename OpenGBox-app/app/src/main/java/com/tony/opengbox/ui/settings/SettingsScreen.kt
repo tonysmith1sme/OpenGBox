@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,26 +18,33 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shop
+import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.tony.opengbox.core.engine.model.DeviceProfileCatalog
 import com.tony.opengbox.core.engine.model.GmsStatus
 import com.tony.opengbox.core.engine.utils.formatSize
 import com.tony.opengbox.core.storage.AppSettings
@@ -117,6 +129,37 @@ fun SettingsScreen(
     }
     var accessibilityEnabled by remember {
         mutableStateOf(com.tony.opengbox.core.engine.extension.access.AccessibilitySupport.isEnabled(context))
+    }
+
+    // ---- 容器行为（伪造开关 / 坐标 / 安装权限）----
+    val appSettings = remember { AppSettings(context) }
+    var spoofLocation by remember { mutableStateOf(appSettings.spoofLocation) }
+    var spoofTelephony by remember { mutableStateOf(appSettings.spoofTelephony) }
+    var spoofWifi by remember { mutableStateOf(appSettings.spoofWifi) }
+    var spoofStorage by remember { mutableStateOf(appSettings.spoofStorage) }
+    var spoofLat by remember { mutableStateOf(appSettings.spoofLatitude) }
+    var spoofLon by remember { mutableStateOf(appSettings.spoofLongitude) }
+    var showSpoofLocationDialog by remember { mutableStateOf(false) }
+    var installUnknownAllowed by remember {
+        mutableStateOf(com.tony.opengbox.core.update.UpdateInstaller(context).canInstallPackages())
+    }
+
+    // 从系统设置页回来（悬浮窗 / 安装未知应用 / 无障碍）要立刻反映真实状态
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner, permTick) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                overlayGranted =
+                    com.tony.opengbox.core.engine.extension.overlay.OverlaySupport.status(context).granted
+                accessibilityEnabled =
+                    com.tony.opengbox.core.engine.extension.access.AccessibilitySupport.isEnabled(context)
+                installUnknownAllowed =
+                    com.tony.opengbox.core.update.UpdateInstaller(context).canInstallPackages()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val hookLine = when {
@@ -304,6 +347,113 @@ fun SettingsScreen(
                     onClick = onAccessibilityClick,
                 )
 
+                SettingsItem(
+                    icon = Icons.Outlined.InstallMobile,
+                    title = "安装未知应用",
+                    summary = if (installUnknownAllowed) {
+                        "已允许：应用内自更新可以直接拉起系统安装器"
+                    } else {
+                        "未允许：自更新下载完成后需要先授权（点一下去设置）"
+                    },
+                    trailing = if (installUnknownAllowed) null else {
+                        {
+                            TextButton(onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                                            .setData(Uri.parse("package:${context.packageName}")),
+                                    )
+                                }
+                            }) { Text("去授权") }
+                        }
+                    },
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                // ---- 容器行为：伪造开关 ----
+                SectionTitle("容器内伪造")
+                SettingsItem(
+                    icon = Icons.Outlined.Place,
+                    title = "位置伪造",
+                    summary = if (spoofLocation) {
+                        "容器内应用拿到的是下面的假坐标（下次进入容器生效）"
+                    } else {
+                        "已关闭：容器内应用会看到宿主的真实位置"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofLocation,
+                            onCheckedChange = {
+                                spoofLocation = it
+                                appSettings.spoofLocation = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.SimCard,
+                    title = "运营商伪造",
+                    summary = if (spoofTelephony) {
+                        "运营商/IMEI/IMSI 按包名派生（无 SIM 设备也能给出合法值）"
+                    } else {
+                        "已关闭：容器内应用看到宿主真实的运营商与设备号"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofTelephony,
+                            onCheckedChange = {
+                                spoofTelephony = it
+                                appSettings.spoofTelephony = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Wifi,
+                    title = "WiFi 隔离",
+                    summary = if (spoofWifi) {
+                        "扫描结果与已保存网络返回空（SSID 仍来自宿主）"
+                    } else {
+                        "已关闭：容器内应用能看到真实的周边网络列表"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofWifi,
+                            onCheckedChange = {
+                                spoofWifi = it
+                                appSettings.spoofWifi = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Storage,
+                    title = "存储容量伪造",
+                    summary = if (spoofStorage) {
+                        "按容器配额报容量（StatFs 类查询仍是真实磁盘）"
+                    } else {
+                        "已关闭：容器内应用看到整机的总容量与剩余"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = spoofStorage,
+                            onCheckedChange = {
+                                spoofStorage = it
+                                appSettings.spoofStorage = it
+                            },
+                        )
+                    },
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Place,
+                    title = "假坐标",
+                    summary = "%.6f, %.6f".format(spoofLat, spoofLon),
+                    chevron = true,
+                    onClick = { showSpoofLocationDialog = true },
+                )
+                Note("伪造在容器进程启动时安装；切换开关后重新进入容器内的应用即生效。")
+
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                 // ---- 设备 ----
@@ -374,6 +524,67 @@ fun SettingsScreen(
         )
     }
 
+    if (showSpoofLocationDialog) {
+        var latDraft by remember(spoofLat) { mutableStateOf(spoofLat.toString()) }
+        var lonDraft by remember(spoofLon) { mutableStateOf(spoofLon.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showSpoofLocationDialog = false },
+            title = { Text("假坐标") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = latDraft,
+                        onValueChange = { latDraft = it },
+                        singleLine = true,
+                        label = { Text("纬度（-90 ~ 90）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = lonDraft,
+                        onValueChange = { lonDraft = it },
+                        singleLine = true,
+                        label = { Text("经度（-180 ~ 180）") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                    Row(modifier = Modifier.padding(top = 4.dp)) {
+                        listOf(
+                            "北京" to (39.908722f to 116.397499f),
+                            "上海" to (31.230416f to 121.473701f),
+                            "深圳" to (22.543099f to 114.057868f),
+                        ).forEach { (label, coords) ->
+                            TextButton(onClick = {
+                                latDraft = coords.first.toString()
+                                lonDraft = coords.second.toString()
+                            }) { Text(label) }
+                        }
+                    }
+                    Text(
+                        text = "默认北京。改完重新进入容器内的应用生效；容器内应用读到的 provider 一律为已启用。",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val lat = latDraft.trim().toFloatOrNull()?.coerceIn(-90f, 90f) ?: spoofLat
+                    val lon = lonDraft.trim().toFloatOrNull()?.coerceIn(-180f, 180f) ?: spoofLon
+                    spoofLat = lat
+                    spoofLon = lon
+                    appSettings.spoofLatitude = lat
+                    appSettings.spoofLongitude = lon
+                    showSpoofLocationDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSpoofLocationDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
     if (showProfileDialog) {
         var modelDraft by remember(deviceProfile.model) { mutableStateOf(deviceProfile.model) }
         var localeDraft by remember(deviceProfile.locale) { mutableStateOf(deviceProfile.locale) }
@@ -383,6 +594,67 @@ fun SettingsScreen(
             title = { Text("机型 / 地区") },
             text = {
                 Column {
+                    Text(
+                        text = "内置机型模板（写入容器进程的 Build.*）",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                    )
+                    Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                        DeviceProfileCatalog.PRESETS.forEach { preset ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSaveProfile(preset)
+                                        showProfileDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                RadioButton(
+                                    selected = deviceProfile.id == preset.id,
+                                    onClick = {
+                                        onSaveProfile(preset)
+                                        showProfileDialog = false
+                                    },
+                                )
+                                Column(modifier = Modifier.padding(start = 8.dp)) {
+                                    Text(preset.label, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "${preset.brand} ${preset.model} · Android ${preset.release}",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSaveProfile(
+                                        com.tony.opengbox.core.engine.model.DeviceProfile.default(),
+                                    )
+                                    showProfileDialog = false
+                                }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            RadioButton(
+                                selected = deviceProfile.id == "default",
+                                onClick = {
+                                    onSaveProfile(com.tony.opengbox.core.engine.model.DeviceProfile.default())
+                                    showProfileDialog = false
+                                },
+                            )
+                            Text("跟随本机（不伪装机型）", modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+
+                    Text(
+                        text = "或手填：",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                     OutlinedTextField(
                         value = modelDraft,
                         onValueChange = { modelDraft = it },

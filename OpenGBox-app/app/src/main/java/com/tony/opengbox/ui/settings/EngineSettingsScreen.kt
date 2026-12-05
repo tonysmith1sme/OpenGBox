@@ -47,6 +47,10 @@ internal fun EngineSettingsScreen(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
 ) {
+    // 崩溃记录存在文件里，用计数触发重新读取
+    val crashTick = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -128,6 +132,41 @@ internal fun EngineSettingsScreen(
                 summary = engine.diagnosticsSnapshot(),
             )
             Note("长按可复制（部分机型需先开启文本选择）。这一项只读，供反馈问题时附上。")
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            // ---- 崩溃治理：按签名聚类的 TopN ----
+            SectionTitle("崩溃记录")
+            val crashes = androidx.compose.runtime.remember(crashTick.intValue) {
+                com.tony.opengbox.core.diagnostics.CrashReporter.clusters(5)
+            }
+            val crashTotal = androidx.compose.runtime.remember(crashTick.intValue) {
+                com.tony.opengbox.core.diagnostics.CrashReporter.total()
+            }
+            SettingsItem(
+                icon = Icons.Outlined.Security,
+                title = "Top ${crashes.size} · 共 $crashTotal 条",
+                summary = if (crashes.isEmpty()) {
+                    "暂无记录：容器里被容忍的异常与未捕获异常都会记在这里"
+                } else {
+                    crashes.mapIndexed { index, cluster ->
+                        val frames = cluster.frames.joinToString(" ← ")
+                        "${index + 1}. ${cluster.exceptionClass.substringAfterLast('.')} ×${cluster.count}" +
+                            (if (cluster.message.isBlank()) "" else "：" + cluster.message.take(60)) +
+                            "\n    $frames"
+                    }.joinToString("\n")
+                },
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+                androidx.compose.material3.TextButton(onClick = { crashTick.intValue++ }) { Text("刷新") }
+                androidx.compose.material3.TextButton(onClick = {
+                    com.tony.opengbox.core.diagnostics.CrashReporter.clear()
+                    crashTick.intValue++
+                }) { Text("清除记录") }
+            }
+            Note("按「异常类 + 前两帧」聚簇：同一问题的不同栈变体归到一簇，避免 TopN 被稀释。")
 
             Spacer(Modifier.height(24.dp))
         }
