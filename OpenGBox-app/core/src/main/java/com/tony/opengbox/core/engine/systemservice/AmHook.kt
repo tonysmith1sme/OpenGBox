@@ -273,6 +273,7 @@ class AmHook(
 
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
+
         // ---- 需要系统权限的"诊断类"查询：容器里一律答复空 ----
         // Play Store 在 Application.onCreate 里就调 getHistoricalProcessExitReasons，
         // 这个接口要求 android.permission.DUMP，而 guest 用的是宿主 uid，
@@ -296,13 +297,6 @@ class AmHook(
             // 当 authority，结果一直在查 "com.tony.opengbox"，真正的 authority 被转发给系统，
             // 于是 Play Store 读 GServices 永远 "Unknown authority"。
             val authority = contentProviderAuthority(method, args)
-            // 诊断：Play Store 的 GServices 查询到底有没有走到这里
-            if (providerLookups < 60) {
-                log(
-                    "$label.${method.name} 探测：authority=$authority " +
-                        "strings=${args.filterIsInstance<String>()} name=${method.name}",
-                )
-            }
             var holder = authority?.let {
                 com.tony.opengbox.core.engine.server.virtualservice
                     .GuestProviderRegistry.holderFor(it)
