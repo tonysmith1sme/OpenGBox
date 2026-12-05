@@ -110,6 +110,43 @@ class UpdateCheckTest {
         assertEquals(null, UpdateAssetSelector.pick(emptyList(), "arm64-v8a"))
     }
 
+    @Test
+    fun `排除未签名包，优先 release 而不是 debug`() {
+        // 真实 Release 的资产顺序就是上传顺序（debug 在前），所以这条规则必须显式实现
+        val assets = listOf(
+            asset("OpenGBox-0.1.0-debug-648747a.apk"),
+            asset("OpenGBox-0.1.0-release-unsigned-648747a.apk"),
+            asset("SHA256SUMS.txt"),
+        )
+        // 未签名包装不上：有 debug 可选时挑 debug
+        assertEquals(
+            "OpenGBox-0.1.0-debug-648747a.apk",
+            UpdateAssetSelector.pick(assets, "arm64-v8a")?.name,
+        )
+    }
+
+    @Test
+    fun `同一发布里 debug 与已签名 release 同时存在时挑 release`() {
+        val assets = listOf(
+            asset("OpenGBox-0.2.0-debug-ab12cd3.apk"),
+            asset("OpenGBox-0.2.0-release-ab12cd3.apk"),
+        )
+        // 两者签名不同，用 debug 覆盖已装的 release 会被系统拒绝
+        assertEquals(
+            "OpenGBox-0.2.0-release-ab12cd3.apk",
+            UpdateAssetSelector.pick(assets, "arm64-v8a")?.name,
+        )
+    }
+
+    @Test
+    fun `只有未签名包时仍然返回它（好过什么都不给）`() {
+        val assets = listOf(asset("OpenGBox-0.2.0-release-unsigned-ab12cd3.apk"))
+        assertEquals(
+            "OpenGBox-0.2.0-release-unsigned-ab12cd3.apk",
+            UpdateAssetSelector.pick(assets, "arm64-v8a")?.name,
+        )
+    }
+
     // ---------------------------------------------------------------- 检查更新分支
 
     @Test

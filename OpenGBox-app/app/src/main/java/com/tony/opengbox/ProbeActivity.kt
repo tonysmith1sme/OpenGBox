@@ -144,6 +144,12 @@ class ProbeActivity : Activity() {
             }, 12_000)
             return
         }
+        // 自更新链路验证（真打 GitHub API）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.update 1
+        if (intent?.hasExtra("probe.update") == true) {
+            runUpdateProbe()
+            return
+        }
         // PendingIntent 分流验证（通知按钮的后台语义）：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.pidispatch com.google.android.gms
         val piDispatchPkg = intent?.getStringExtra("probe.pidispatch")
@@ -490,6 +496,28 @@ class ProbeActivity : Activity() {
             "probe.channel: 已按渠道发通知 posted=$posted（宿主侧应出现 g:$pkg:$channelId）",
         )
         finish()
+    }
+
+    /**
+     * 自更新链路验证：真打 `/releases/latest`，把结果打进 engine.log。
+     *
+     * 发布之后这条才有意义 —— 用来确认"Release 资产名 → 选包规则 → 校验和"确实对得上。
+     */
+    private fun runUpdateProbe() {
+        Thread {
+            val result = runCatching {
+                com.tony.opengbox.core.update.GitHubUpdateClient(
+                    owner = "tonysmith1sme",
+                    repo = "OpenGBox",
+                ).check(
+                    localVersion = packageManager
+                        .getPackageInfo(packageName, 0).versionName.orEmpty(),
+                    abiHint = android.os.Build.SUPPORTED_ABIS.firstOrNull(),
+                )
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.update: ${result.getOrNull() ?: result.exceptionOrNull()}")
+            runOnUiThread { finish() }
+        }.start()
     }
 
     /**

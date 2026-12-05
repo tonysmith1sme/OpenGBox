@@ -174,11 +174,22 @@ object UpdateAssetSelector {
 
     fun pick(assets: List<ReleaseAsset>, abiHint: String? = null): ReleaseAsset? {
         if (assets.isEmpty()) return null
+
+        // 只认 .apk（Release 里常混着校验和、changelog、.apk.zip 之类的资产）
+        val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }.ifEmpty { assets }
+
+        // 未签名的包根本装不上：只要有别的选择就排除它们。
+        val installable = apks.filterNot { it.name.contains("unsigned", ignoreCase = true) }
+            .ifEmpty { apks }
+
         if (abiHint != null) {
-            assets.firstOrNull { it.name.contains(abiHint, ignoreCase = true) }?.let { return it }
+            installable.firstOrNull { it.name.contains(abiHint, ignoreCase = true) }?.let { return it }
         }
-        assets.firstOrNull { it.name.contains("universal", ignoreCase = true) }?.let { return it }
-        assets.firstOrNull { it.name.contains("all", ignoreCase = true) }?.let { return it }
-        return assets.firstOrNull()
+        installable.firstOrNull { it.name.contains("universal", ignoreCase = true) }?.let { return it }
+        installable.firstOrNull { it.name.contains("all", ignoreCase = true) }?.let { return it }
+        // 同一发布里 debug 与 release 都挂着时优先 release：
+        // 两者签名不同，用 debug 包覆盖已安装的 release 会被系统拒绝（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
+        installable.firstOrNull { !it.name.contains("debug", ignoreCase = true) }?.let { return it }
+        return installable.firstOrNull()
     }
 }
