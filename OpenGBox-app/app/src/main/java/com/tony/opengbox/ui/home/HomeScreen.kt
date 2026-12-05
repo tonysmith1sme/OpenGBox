@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -100,8 +101,18 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddClick) {
-                Icon(Icons.Outlined.Add, contentDescription = "添加应用")
+            FloatingActionButton(
+                onClick = { if (!state.installing) onAddClick() },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                if (state.installing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Outlined.Add, contentDescription = "添加应用")
+                }
             }
         },
     ) { padding ->
@@ -109,11 +120,19 @@ fun HomeScreen(
             when {
                 state.loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
 
+                // 安装中且列表还是空的时候，必须显示进度 —— 否则用户看到的是"还没有应用"，
+                // 以为点了没反应（这正是首次导入 Play Store 时的现场）。
+                state.installing && state.visibleApps.isEmpty() -> InstallingState(
+                    label = state.installingLabel,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
                 state.visibleApps.isEmpty() -> EmptyState(
                     icon = Icons.Outlined.Apps,
                     title = if (state.query.isBlank()) "还没有应用" else "没有匹配的应用",
                     description = if (state.query.isBlank()) {
-                        "点击右下角按钮，把 APK 添加到 GBox 库中；添加后由容器运行时负责启动。"
+                        "点击右下角按钮添加 APK（支持 APK / APKS / XAPK / APKM，带 OBB 也行）。" +
+                            "添加后会出现在这里，点图标即可启动。"
                     } else {
                         "换个关键词试试，或清空搜索。"
                     },
@@ -124,6 +143,8 @@ fun HomeScreen(
 
                 else -> AppGrid(
                     apps = state.visibleApps,
+                    bundledFlags = state.visibleBundledFlags,
+                    installingLabel = state.installingLabel.takeIf { state.installing },
                     showGmsHint = state.gms?.kind == com.tony.opengbox.core.engine.model.GmsStatus.Kind.NONE,
                     bundledAvailable = state.bundledAvailable,
                     provision = state.provision,
@@ -133,6 +154,29 @@ fun HomeScreen(
                 )
             }
         }
+    }
+}
+
+/** 安装中的占位：转圈 + "正在安装 X"。 */
+@Composable
+private fun InstallingState(label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator()
+        Text(
+            text = if (label.isBlank()) "正在安装…" else "正在安装「$label」…",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "解包并复制到容器目录，大包可能要十几秒",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -185,6 +229,8 @@ private fun ProvisionBanner(
 @Composable
 private fun AppGrid(
     apps: List<InstalledApp>,
+    bundledFlags: Map<String, Boolean>,
+    installingLabel: String?,
     showGmsHint: Boolean,
     bundledAvailable: Boolean,
     provision: com.tony.opengbox.ui.home.ProvisionUi,
@@ -198,6 +244,11 @@ private fun AppGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (installingLabel != null) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                InstallingBanner(label = installingLabel)
+            }
+        }
         if (provision.visible || (provision.percent in 1..99)) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 ProvisionBanner(provision = provision, onRetry = onRetryProvision)
@@ -213,14 +264,43 @@ private fun AppGrid(
             }
         }
         items(apps, key = { it.instanceKey }) { app ->
-            AppTile(app = app, onClick = { onAppClick(app) })
+            AppTile(
+                app = app,
+                bundled = bundledFlags[app.instanceKey] == true,
+                onClick = { onAppClick(app) },
+            )
+        }
+    }
+}
+
+/** 列表顶部的"正在安装"条：安装期间一直可见，不需要用户猜。 */
+@Composable
+private fun InstallingBanner(label: String) {
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (label.isBlank()) "正在安装…" else "正在安装「$label」…",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "解包并复制到容器目录，完成前请勿退出",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(app: InstalledApp, onClick: () -> Unit) {
+private fun AppTile(app: InstalledApp, bundled: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -248,6 +328,13 @@ private fun AppTile(app: InstalledApp, onClick: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (bundled) {
+            Text(
+                text = "内置",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

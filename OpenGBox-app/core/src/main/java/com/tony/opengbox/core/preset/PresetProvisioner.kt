@@ -90,7 +90,10 @@ class PresetProvisioner(
                 val overall = ((index * 100) + progress.percent) / todo.size
                 onProgress(progress.stage, overall)
             }
-            result.onSuccess { done += it }
+            result.onSuccess {
+                done += it
+                markProvisioned(preset.packageName)
+            }
                 .onFailure { failed += preset.displayName to (it.message ?: it.javaClass.simpleName) }
         }
 
@@ -105,6 +108,21 @@ class PresetProvisioner(
     /** 最近一次成功准备对应的内置版本标签。 */
     fun provisionedTag(): String? = prefs.getString(KEY_PROVISIONED_TAG, null)
 
+    /**
+     * 由**内置资产**装进容器的包名集合（不是"预设目录全集"）。
+     *
+     * 首页拿它来决定"标成内置组件"，而不是拿来过滤列表 —— 之前直接按
+     * `PresetCatalog.ALL` 过滤，导致用户自己导入的 Play Store（`com.android.vending`）
+     * 明明装成功了却在列表里看不见。
+     */
+    fun provisionedPackages(): Set<String> =
+        prefs.getStringSet(KEY_PROVISIONED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+
+    private fun markProvisioned(packageName: String) {
+        val marks = provisionedPackages().toMutableSet().apply { add(packageName) }
+        prefs.edit().putStringSet(KEY_PROVISIONED_PACKAGES, marks).apply()
+    }
+
     private fun installedVersions(bundled: List<BundledPreset>): Map<String, Long> =
         bundled.mapNotNull { preset ->
             registry.find(preset.packageName)?.let { preset.packageName to it.versionCode }
@@ -112,5 +130,6 @@ class PresetProvisioner(
 
     companion object {
         private const val KEY_PROVISIONED_TAG = "provisioned_tag"
+        private const val KEY_PROVISIONED_PACKAGES = "provisioned_packages"
     }
 }

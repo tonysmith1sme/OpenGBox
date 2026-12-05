@@ -105,6 +105,21 @@ class ContainerEngine private constructor(context: Context) {
         com.tony.opengbox.core.preset.PresetCatalog.ALL.forEach { add(it.packageName) }
         runCatching { presets.bundledPresets().forEach { add(it.packageName) } }
     }
+
+    /** 真正由内置资产装进来的包（用来在列表里打「内置」标记，**不要**拿来过滤列表）。 */
+    fun provisionedPackages(): Set<String> = buildSet {
+        addAll(provisioner.provisionedPackages())
+        // 兼容旧安装：老版本只记了 tag、没记包名。这时只认"容器里装的正是内置资产那个版本"，
+        // 用户自己导入了同包名的其它版本不算内置。
+        if (isEmpty()) {
+            runCatching {
+                presets.bundledPresets().forEach { preset ->
+                    val installed = registry.find(preset.packageName) ?: return@forEach
+                    if (installed.versionCode == preset.versionCode) add(preset.packageName)
+                }
+            }
+        }
+    }
     val accounts by lazy { com.tony.opengbox.core.account.AccountBridge(appContext) }
 
     /** 容器自己的账号存储：登录成功后 guest 写进来，读路径也由它应答。 */

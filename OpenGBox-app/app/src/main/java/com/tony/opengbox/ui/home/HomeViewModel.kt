@@ -34,6 +34,10 @@ data class HomeUiState(
     val query: String = "",
     val loading: Boolean = true,
     val installing: Boolean = false,
+    /** 正在安装的应用名（安装期间给用户看的，避免"点了没反应"）。 */
+    val installingLabel: String = "",
+    /** 由内置资产装进来的包：列表里打「内置」标记，但**不过滤**。 */
+    val bundledPackages: Set<String> = emptySet(),
     val hostApps: List<com.tony.opengbox.core.installer.HostApp> = emptyList(),
     val loadingHostApps: Boolean = false,
     val integrityReport: com.tony.opengbox.core.engine.gms.proxy.IntegrityReport? = null,
@@ -42,10 +46,21 @@ data class HomeUiState(
     val message: String? = null,
 ) {
     val visibleApps: List<InstalledApp>
-        get() = if (query.isBlank()) apps else apps.filter {
-            it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
+        get() {
+            val matched = if (query.isBlank()) apps else apps.filter {
+                it.label.contains(query, ignoreCase = true) ||
+                    it.packageName.contains(query, ignoreCase = true)
+            }
+            return com.tony.opengbox.core.engine.model.AppListOrder
+                .arrange(matched, bundledPackages)
+                .map { it.app }
         }
+
+    /** 与 [visibleApps] 同序的「内置」标记，供列表打徽章。 */
+    val visibleBundledFlags: Map<String, Boolean>
+        get() = com.tony.opengbox.core.engine.model.AppListOrder
+            .arrange(visibleApps, bundledPackages)
+            .associate { it.app.instanceKey to it.bundled }
 }
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -105,27 +120,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private data class Snapshot(
         val apps: List<InstalledApp>,
+        val bundledPackages: Set<String>,
         val gms: GmsStatus,
         val used: Long,
-        val bundled: Boolean,
+        val available: Boolean,
     )
 
     fun refresh() {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
-                val hidden = engine.presetPackages()
                 Snapshot(
-                    apps = engine.apps().filter { it.packageName !in hidden },
+                    // 不过滤：装成功就必须看得到（内置的只做标记，排在后面）
+                    apps = engine.apps(),
+                    bundledPackages = runCatching { engine.provisionedPackages() }
+                        .getOrDefault(emptySet()),
                     gms = engine.gmsStatus(),
                     used = engine.usedBytes(),
-                    bundled = runCatching { engine.presets.bundledAvailable() }.getOrDefault(false),
+                    available = runCatching { engine.presets.bundledAvailable() }.getOrDefault(false),
                 )
             }
             _state.value = _state.value.copy(
                 apps = snap.apps,
+                bundledPackages = snap.bundledPackages,
                 gms = snap.gms,
                 usedBytes = snap.used,
-                bundledAvailable = snap.bundled,
+                bundledAvailable = snap.available,
                 loading = false,
             )
         }
@@ -137,21 +156,36 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun install(uri: Uri) {
         viewModelScope.launch {
-            _state.value = _state.value.copy(installing = true, message = null)
+            _state.value = _state.value.copy(
+                installing = true,
+                installingLabel = guessLabel(uri),
+                message = null,
+            )
             when (val r = engine.installer.install(uri)) {
                 is InstallOutcome.Success -> {
                     refresh()
                     _state.value = _state.value.copy(
                         installing = false,
+                        installingLabel = "",
                         message = if (r.reinstalled) "已覆盖安装 ${r.app.label}" else "已添加 ${r.app.label}",
                     )
                 }
 
                 is InstallOutcome.Failure -> {
-                    _state.value = _state.value.copy(installing = false, message = "安装失败：${r.reason}")
+                    _state.value = _state.value.copy(
+                        installing = false,
+                        installingLabel = "",
+                        message = "安装失败：${r.reason}",
+                    )
                 }
             }
         }
+    }
+
+    /** 安装期间先给个名字（真正解析在安装流程里），避免横幅空着。 */
+    private fun guessLabel(uri: Uri): String {
+        val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+        return name.removeSuffix(".apk").takeIf { it.isNotBlank() } ?: "所选安装包"
     }
 
     fun uninstall(app: InstalledApp, onDone: () -> Unit) {
@@ -166,18 +200,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** 多开：为已有应用创建独立实例（独立数据目录/槽位/uid）。 */
     fun cloneInstance(app: InstalledApp) {
         viewModelScope.launch {
-            _state.value = _state.value.copy(installing = true, message = null)
+            _state.value = _state.value.copy(
+                installing = true,
+                installingLabel = app.label,
+                message = null,
+            )
             when (val r = engine.installer.createInstance(app)) {
                 is InstallOutcome.Success -> {
                     refresh()
                     _state.value = _state.value.copy(
                         installing = false,
+                        installingLabel = "",
                         message = "已创建多开：${r.app.displayLabel}",
                     )
                 }
 
                 is InstallOutcome.Failure -> {
-                    _state.value = _state.value.copy(installing = false, message = "多开失败：${r.reason}")
+                    _state.value = _state.value.copy(
+                        installing = false,
+                        installingLabel = "",
+                        message = "多开失败：${r.reason}",
+                    )
                 }
             }
         }
