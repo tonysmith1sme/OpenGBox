@@ -814,7 +814,7 @@ class GuestActivityHost(private val host: Activity) {
             // 对 Compose 不成立 —— ComposeView 永远 0x0。这里把 guest decor 直接挂到
             // 宿主的 WindowManager 上（TYPE_APPLICATION 子窗口），让系统替我们管布局与绘制。
             var realWindowAttached = false
-            if (com.tony.opengbox.core.engine.server.virtualservice.GuestActivityHost.REAL_WINDOW_MODE) {
+            if (usesRealWindow(app.packageName)) {
                 realWindowAttached = runCatching {
                     // 不用 Presentation：默认显示器上会被 WindowManager 直接拒绝
                     // （"Attempted to add presentation window to a non-suitable display"）。
@@ -1530,7 +1530,10 @@ class GuestActivityHost(private val host: Activity) {
          * 由系统创建真 ViewRootImpl —— Compose 的 WindowRecomposer 需要这个；
          * `false`：走原来的 canvas 转发（经典 View 够用，Compose 会停在 0x0）。
          */
-        const val REAL_WINDOW_MODE = false
+        /** 真实窗口包名单：Compose 页面必须有真 windowToken，否则 windowRecomposer 解析不出来。 */
+        val REAL_WINDOW_PACKAGES = setOf("com.tony.opengbox.probe")
+
+        fun usesRealWindow(pkg: String): Boolean = pkg in REAL_WINDOW_PACKAGES
     }
 
 }
