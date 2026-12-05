@@ -331,7 +331,12 @@ class AmHook(
         // 于是 Play Store 自己的 gRPC play 端点永远起不来 —— 表现为"界面在、不联网、一直转圈"。
         if (name.startsWith("bindService")) {
             val intent = args.firstOrNull { it is Intent } as? Intent ?: return FORWARD
-            if (intent.action == GRPC_BIND_ACTION) {
+            // 判据不能只看 action：gRPC 的 binder 通道有时用
+            // `setComponent(...)` 而不设 action（Intent.setComponent 之后 action 仍是 null），
+            // 只看 action 会漏掉。组件名同样可靠：FDL 端点就是这三个 EndpointService。
+            val isFdl = intent.action == GRPC_BIND_ACTION ||
+                intent.component?.className?.endsWith("ProcessEndpointService") == true
+            if (isFdl) {
                 // 实验开关：Play Store 的数据面走 FDL（grpc over binder）时，
                 // 它的端点服务是我们用反射 new 出来的一个空壳 Service —— gRPC 服务端
                 // 方法一个都没注册，每个请求都回 UNIMPLEMENTED，首页因此永远拿不到数据。
@@ -499,42 +504,32 @@ class AmHook(
     private fun buildRunningProcesses(label: String): Any? = runCatching {
         val cls = Class.forName("android.app.ActivityManager\$RunningAppProcessInfo")
         val info = cls.getDeclaredConstructor().newInstance()
-        val targets = containerPackages()
-        // 优先用"当前正在跑的那个 guest 包"；拿不到就退回列表第一个
-        val pkg = activeGuestPackage() ?: targets.firstOrNull() ?: hostPackage
+        // 关键：`pkgList` 要放**全部容器包**，而不是某一个。
+        //
+        // microG 的 `PackageUtils.getAndCheckPackage` 拿 `pkgList[0]` 当"这个 pid 属于谁"，
+        // 然后与请求里的 packageName 比对，不等就抛 SecurityException。
+        // 容器里所有 guest 共享同一个 pid（宿主进程），"这个 pid 属于谁"本质上没有唯一答案，
+        // 所以这里必须把整组都报上去 —— 真机的 RunningAppProcessInfo.pkgList 本来就允许多个
+        // （共享 uid 的多个包）。
+        //
+        // 之前只报一个（还挑错过成 com.google.android.gms 或 vending.mgc），
+        // 于是 Play Store 调 GMS 服务时随机失败。
+        val targets = containerPackages().toList().sorted()
+        val all = if (targets.isEmpty()) arrayOf(hostPackage) else targets.toTypedArray()
         cls.getField("pid").setInt(info, android.os.Process.myPid())
         cls.getField("uid").setInt(info, android.os.Process.myUid())
-        cls.getField("processName").set(info, pkg)
-        cls.getField("pkgList").set(info, arrayOf(pkg))
+        cls.getField("processName").set(info, all.first())
+        cls.getField("pkgList").set(info, all)
         cls.getField("importance").setInt(info, 100) // FOREGROUND
         if (runningProcessCalls++ < 10) {
-            log("$label.getRunningAppProcesses 改判为本进程（$pkg，pid=${android.os.Process.myPid()}）")
+            log("$label.getRunningAppProcesses 改判为本进程（pkgList=$all）")
         }
         arrayListOf(info)
     }.onFailure {
         log("$label.getRunningAppProcesses 伪造失败：${it.javaClass.simpleName}: ${it.message}")
     }.getOrNull()
 
-    /**
-     * 当前进程里"正在跑的 guest 包"。
-     *
-     * 优先用**本进程真正承载的那个包**（`GuestProviderRegistry` 里登记过这个进程
-     * 承载了哪些容器包的 provider）。注意不能随便取一个：注册表里可能混着
-     * `com.android.vending.mgc`（GBox 的商店壳）之类，拿错就还是对不上。
-     *
-     * 兜底顺序：本进程 provider → 调用栈里出现的容器包 → 列表第一个。
-     */
-    private fun activeGuestPackage(): String? = runCatching {
-        val reg = com.tony.opengbox.core.engine.server.virtualservice.GuestProviderRegistry
-        val pkgs = reg.authorities().mapNotNull { reg.infoOf(it)?.packageName }.toSet()
-        // 用调用栈判断"当前是谁在问我"：容器里每个 guest 的类都带包名的路径特征
-        val stack = Throwable().stackTrace.joinToString(" ") { it.className }
-        pkgs.firstOrNull { p ->
-            stack.contains(p.replace('.', '/')) || stack.contains(p)
-        } ?: pkgs.firstOrNull()
-    }.getOrNull()
-
-    private fun contentProviderAuthority(method: Method, args: Array<Any?>): String? {
+private fun contentProviderAuthority(method: Method, args: Array<Any?>): String? {
         val strings = args.withIndex().filter { it.value is String }
         // 签名里第 3 个参数（下标 2）是 name；两个 String 相邻时取后一个
         val params = method.parameterTypes

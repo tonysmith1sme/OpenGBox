@@ -336,10 +336,6 @@ class GuestContext(
         return super.bindService(service, flags, executor, trace(conn, service))
     }
 
-    /** GBox 的 `com.android.vending.mgc` 与 microG 之间还可能走别的 action，一并放行。 */    private val FDL_ACTIONS = setOf(
-        "grpc.io.action.BIND",
-    )
-
     /**
      * FDL（grpc over binder）端点强制失败。
      *
@@ -359,9 +355,19 @@ class GuestContext(
      * 所以只在 AmHook 里拦，槽进程/新进程里的调用会漏过去。
      */
     private fun interceptFdlEndpoint(service: Intent, conn: ServiceConnection): Boolean {
-        val action = service.action ?: return false
-        if (action !in FDL_ACTIONS) return false
-        onLog("FDL 端点强制失败（回退直连 Cronet）：${service.component?.flattenToShortString()}")
+        // 判据不能只看 action：gRPC 的 binder 通道有时只 setComponent 不设 action，
+        // 那样 service.action 是 null，只看 action 会整条漏掉（实测就是漏了）。
+        val isFdl = service.action == FDL_BIND_ACTION ||
+            service.component?.className?.endsWith("ProcessEndpointService") == true
+        if (!isFdl) return false
+        // 必须直接进 engine.log，不能走 onLog ——
+        // onLog 在容器页那条链路上是往 `steps` 列表里塞，只有 attach 结束时才刷一次；
+        // 而 FDL 的 bind 发生在运行期（首页加载时），那条日志会永远看不到。
+        // 之前排查这个问题时就被这一点误导过。
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "FDL 端点强制失败（回退直连 Cronet）：${service.component?.flattenToShortString()}" +
+                " action=${service.action} pkg=${service.`package`}",
+        )
         throw IllegalStateException(
             "grpc endpoint unavailable in container: ${service.component?.flattenToShortString()}",
         )
@@ -733,5 +739,10 @@ class GuestContext(
     override fun unregisterReceiver(receiver: BroadcastReceiver?) {
         if (receiver != null) receivers.unregister(receiver)
         runCatching { super.unregisterReceiver(receiver) }
+    }
+
+    private companion object {
+        /** FDL（grpc over binder）端点的绑定 action。 */
+        const val FDL_BIND_ACTION = "grpc.io.action.BIND"
     }
 }
