@@ -33,6 +33,45 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     private var guestInstanceKey: String = ""
 
     /**
+     * 画中画承接点（见 [GuestPipBridge]）。
+     *
+     * guest 的 Activity 没有系统 token，`enterPictureInPictureMode()` 必然失败；
+     * 唯一能进 PiP 的是本页这个真实 Activity，所以 guest 的请求在 ATMS 代理里
+     * 被改投到这里。
+     */
+    private val pipTarget = object : com.tony.opengbox.core.engine.systemservice.GuestPipBridge.Target {
+        override fun enterPip(params: android.app.PictureInPictureParams?): Boolean {
+            val p = params ?: android.app.PictureInPictureParams.Builder().build()
+            runOnUiThread {
+                runCatching {
+                    setPictureInPictureParams(p)
+                    if (!enterPictureInPictureMode(p)) {
+                        Logger.w("画中画进入被系统拒绝（可能是 manifest 未声明 supportsPictureInPicture）")
+                    }
+                }.onFailure { Logger.w("画中画进入失败：${it.javaClass.simpleName}: ${it.message}") }
+            }
+            return true
+        }
+
+        override fun updatePipParams(params: android.app.PictureInPictureParams?): Boolean {
+            val p = params ?: return false
+            runOnUiThread { runCatching { setPictureInPictureParams(p) } }
+            return true
+        }
+    }
+
+    /** guest 的画中画状态变化转发（宿主窗口尺寸/可见性由系统接管）。 */
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Logger.i("画中画状态：$isInPictureInPictureMode")
+        runCatching { guestHost?.dispatchPipModeChanged(isInPictureInPictureMode, newConfig) }
+            .onFailure { Logger.w("画中画状态转发失败：${it.message}") }
+    }
+
+    /**
      * 系统回调 → guest 的结果回传（R25）。
      *
      * `requestCode` 是 R24 编码过的全局号；解出后交给发起它的 guest 实例。
@@ -97,6 +136,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        com.tony.opengbox.core.engine.systemservice.GuestPipBridge.register(pipTarget)
+
         // 装框架 Hook（幂等）：guest 的 Activity.startActivity 从这里被接管
         val hook = runCatching { ContainerEngine.get(this).installFrameworkHooks() }.getOrNull()
 
@@ -152,6 +193,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             container = root,
             componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
             originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
+            // 对话框自检：guest 里没有 dialog 主题的页面时，用它验证"居中卡片 + 遮罩"这条路
+            forceFloating = intent.getBooleanExtra(EXTRA_TEST_DIALOG, false),
         )
         Logger.i("start outcome ok=" + outcome.ok + " msg=" + outcome.message)
         outcome.steps.forEach { Logger.i("  step: " + it) }
@@ -161,6 +204,16 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
                 message = outcome.message + hookLine(hook),
                 steps = outcome.steps,
             )
+        }
+
+        // 画中画自检（调试用）：`--ez opengbox.extra.test_pip true` 启动后 1.5s 自动进小窗。
+        // 存在的理由：guest 自己触发画中画需要特定应用，验收时用它确认
+        // 「manifest 声明 + 宿主页进 PiP + 状态回传」这条路是通的。
+        if (intent.getBooleanExtra(EXTRA_TEST_PIP, false)) {
+            window.decorView.postDelayed({
+                Logger.i("画中画自检：请求进入画中画")
+                pipTarget.enterPip(null)
+            }, 1500)
         }
     }
 
@@ -200,6 +253,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }
 
     override fun onDestroy() {
+        com.tony.opengbox.core.engine.systemservice.GuestPipBridge.unregister(pipTarget)
         guestHost?.destroy()
         guestHost = null
         super.onDestroy()
@@ -271,5 +325,11 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         /** 多开实例号（1 = 原实例）。 */
         const val EXTRA_INSTANCE = "opengbox.extra.instance"
+
+        /** 画中画自检（调试用；guest 侧要触发 PiP 需要特定应用）。 */
+        const val EXTRA_TEST_PIP = "opengbox.extra.test_pip"
+
+        /** 对话框形态自检（调试用；guest 里没有 dialog 主题页面时验证布局分支）。 */
+        const val EXTRA_TEST_DIALOG = "opengbox.extra.test_dialog"
     }
 }

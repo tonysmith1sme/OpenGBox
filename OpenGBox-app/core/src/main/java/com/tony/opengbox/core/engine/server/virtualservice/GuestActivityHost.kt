@@ -121,6 +121,54 @@ class GuestActivityHost(private val host: Activity) {
             .getOrDefault(false)
     }
 
+    /** 是否对话框形态（`android:windowIsFloating=true`，`Theme.Dialog` 家族都带）。 */
+    private fun isFloatingTheme(activity: android.app.Activity): Boolean = runCatching {
+        val attrs = intArrayOf(android.R.attr.windowIsFloating)
+        val ta = activity.theme.obtainStyledAttributes(attrs)
+        try {
+            ta.getBoolean(0, false)
+        } finally {
+            ta.recycle()
+        }
+    }.getOrDefault(false)
+
+    /**
+     * 画中画状态变化 → guest 的 `onPictureInPictureModeChanged`。
+     *
+     * guest 拿不到系统回调（它的窗口不在 WMS 里），只能由宿主页转达；
+     * 应用通常在这里切"小窗 UI"/暂停视频控件。
+     */
+    fun dispatchPipModeChanged(isInPip: Boolean, newConfig: android.content.res.Configuration): Boolean {
+        val activity = guest ?: return false
+        return runCatching {
+            val method = android.app.Activity::class.java.declaredMethods.firstOrNull {
+                it.name == "onPictureInPictureModeChanged" && it.parameterTypes.size == 2
+            }
+            if (method != null) {
+                method.isAccessible = true
+                val args = method.parameterTypes.map { type ->
+                    when {
+                        type == Boolean::class.javaPrimitiveType -> isInPip
+                        type == android.content.res.Configuration::class.java -> newConfig
+                        else -> null
+                    }
+                }.toTypedArray()
+                method.invoke(activity, *args)
+            } else {
+                // 旧版本只有单参重载
+                val single = android.app.Activity::class.java.declaredMethods.firstOrNull {
+                    it.name == "onPictureInPictureModeChanged" && it.parameterTypes.size == 1
+                }
+                single?.isAccessible = true
+                single?.invoke(activity, isInPip)
+            }
+            activity.window?.decorView?.requestLayout()
+            logLine("onPictureInPictureModeChanged($isInPip)")
+            true
+        }.onFailure { logLine("onPictureInPictureModeChanged 失败：${it.javaClass.simpleName}") }
+            .getOrDefault(false)
+    }
+
     /** 把新 Intent 交给 guest 的 `onNewIntent`（launchMode 复用路径）。 */
     fun dispatchNewIntent(intent: android.content.Intent): Boolean {
         val activity = guest ?: return false
@@ -164,6 +212,8 @@ class GuestActivityHost(private val host: Activity) {
         container: ViewGroup,
         componentOverride: String? = null,
         originalIntentUri: String? = null,
+        /** 强制按"对话框"形态布局（调试自检用；正常由 guest 主题的 windowIsFloating 决定）。 */
+        forceFloating: Boolean = false,
     ): Outcome {
         steps.clear()
         val apk = File(app.apkPath)
@@ -501,12 +551,34 @@ class GuestActivityHost(private val host: Activity) {
             (decor.parent as? ViewGroup)?.removeView(decor)
 
             // 绘制桥：由宿主驱动 guest 视图绘制（ViewRootImpl 遍历无法跨窗口驱动）
+            // 对话框形态（Theme.Dialog / windowIsFloating）：guest 期望的是"浮在中间的小窗"，
+            // 按全屏铺开会让它变成一页奇怪的界面 —— 这里改成居中卡片 + 半透明遮罩。
+            val floating = forceFloating || isFloatingTheme(activity)
+            steps += if (floating) "窗口形态：对话框（floating theme）" else "窗口形态：全屏"
             val render = GuestRenderView(host)
-            container.addView(
-                render,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+            if (floating) {
+                container.addView(
+                    android.view.View(host).apply { setBackgroundColor(0x66000000) },
+                    android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                container.addView(
+                    render,
+                    android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.CENTER,
+                    ),
+                )
+            } else {
+                container.addView(
+                    render,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            }
             // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
             // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
@@ -522,12 +594,33 @@ class GuestActivityHost(private val host: Activity) {
             runCatching {
                 val w = container.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
                 val h = container.height.takeIf { it > 0 } ?: host.resources.displayMetrics.heightPixels
-                decor.measure(
-                    android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
-                    android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
-                )
-                decor.layout(0, 0, w, h)
-                decor.invalidate()
+                if (floating) {
+                    // 对话框：按内容测量，居中放置（最大 92% 宽 / 90% 高）
+                    val maxW = (w * 0.92f).toInt().coerceAtLeast(1)
+                    val maxH = (h * 0.90f).toInt().coerceAtLeast(1)
+                    decor.measure(
+                        android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
+                        android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST),
+                    )
+                    val dw = decor.measuredWidth.coerceIn((w * 0.4f).toInt(), maxW)
+                    val dh = decor.measuredHeight.coerceIn(1, maxH)
+                    decor.layout(0, 0, dw, dh)
+                    render.layoutParams = android.widget.FrameLayout.LayoutParams(
+                        dw,
+                        dh,
+                        android.view.Gravity.CENTER,
+                    )
+                    render.requestLayout()
+                    decor.invalidate()
+                    steps += "对话框尺寸 ${dw}x${dh}（容器 ${w}x${h}）"
+                } else {
+                    decor.measure(
+                        android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
+                    )
+                    decor.layout(0, 0, w, h)
+                    decor.invalidate()
+                }
 
                 // 关键：decorView 必须挂到**宿主的 AttachInfo** 上才会真正被绘制，
                 // 否则尺寸/可见性都对但屏幕全黑（真机实测）。

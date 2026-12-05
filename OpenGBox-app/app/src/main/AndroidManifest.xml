@@ -64,7 +64,7 @@
             android:name="com.tony.opengbox.core.engine.proxy.ProxyActivity"
             android:exported="true"
             android:theme="@style/Theme.OpenGBox"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode|navigation" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode|navigation" android:supportsPictureInPicture="true" android:resizeableActivity="true" />
     </application>
 
 </manifest>
