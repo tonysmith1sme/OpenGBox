@@ -162,7 +162,11 @@ class ProbeActivity : Activity() {
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")
-            runGuestLaunch(launchPkg, component)
+            // probe.data：把 data URI 一并送进容器页。
+            // 用途：microG 的商店跳板 com.android.vending.mgc 只看 getIntent().getData()，
+            // 没有 data 就只拉起 microG 设置；带 data 才会转发到真正的商店界面。
+            //   --es probe.data 'https://play.google.com/store/apps'
+            runGuestLaunch(launchPkg, component, intent?.getStringExtra("probe.data"))
             return
         }
         // PendingIntent 改写验证（通知点击/按钮能回容器的前提）：
@@ -931,7 +935,7 @@ class ProbeActivity : Activity() {
         finish()
     }
 
-    private fun runGuestLaunch(pkg: String, component: String? = null) {
+    private fun runGuestLaunch(pkg: String, component: String? = null, data: String? = null) {
         val engine = com.tony.opengbox.core.ContainerEngine.get(this)
         val app = engine.registry.find(pkg)
         if (app == null) {
@@ -945,9 +949,21 @@ class ProbeActivity : Activity() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, pkg)
                 putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, component)
+                // 有 data 时把整条 intent 编码成 URI 走 EXTRA_ORIGINAL_URI 通道，
+                // 容器页会用它还原出带 data 的原始 Intent（和 PendingIntent 进来时同一条路）。
+                if (!data.isNullOrEmpty()) {
+                    val original = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(data))
+                        .setClassName(pkg, component)
+                    putExtra(
+                        com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_ORIGINAL_URI,
+                        original.toUri(Intent.URI_INTENT_SCHEME),
+                    )
+                }
             }
             val r = runCatching { startActivity(intent) }
-            com.tony.opengbox.core.engine.logger.Logger.i("probe.launch: $pkg/$component → $r")
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.launch: $pkg/$component data=$data → $r",
+            )
             finish()
             return
         }
