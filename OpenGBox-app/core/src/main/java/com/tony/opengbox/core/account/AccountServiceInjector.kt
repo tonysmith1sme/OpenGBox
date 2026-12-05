@@ -27,6 +27,8 @@ class AccountServiceInjector(
     private val log: (String) -> Unit = {},
     /** 容器自己的账号存储：登录成功后由 guest 写入，之后由本注入器读出来给它自己看。 */
     private val store: ContainerAccounts? = null,
+    /** 拉起 microG 登录页需要它。 */
+    private val context: android.content.Context? = null,
 ) {
 
     data class Result(val installed: Boolean, val note: String, val methods: Int = 0)
@@ -36,6 +38,9 @@ class AccountServiceInjector(
      * 具体 code 在运行期从 `IAccountManager$Stub` 的 `TRANSACTION_*` 静态字段读取，
      * 因此不同 Android 版本不需要改代码。
      */
+    private val MICROG_PACKAGE = "com.google.android.gms"
+    private val MICROG_LOGIN_ACTIVITY = "org.microg.gms.auth.login.LoginActivity"
+
     private val handledMethods = listOf(
         "getAccountsAsUser",
         "getAccountsForPackage",
@@ -79,6 +84,20 @@ class AccountServiceInjector(
         28 to "getAuthTokenLabel",
     )
 
+    /** 观察到的未接管 transaction code（排查 Play Store 登录流程用）。 */
+    private val observedCodes = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+
+    /** 尝试用 AIDL 生成的 `getTransactionName` 反查方法名（API 33+ 才有）。 */
+    private fun transactionName(code: Int): String = runCatching {
+        val stub = Class.forName("android.accounts.IAccountManager\$Stub")
+        val m = stub.getMethod("getTransactionName", Int::class.javaPrimitiveType)
+        m.invoke(null, code) as? String
+    }.getOrNull() ?: "?"
+
+    fun observedSummary(): String =
+        observedCodes.entries.sortedByDescending { it.value }.take(12)
+            .joinToString(" ") { "c${it.key}×${it.value}" }
+
     fun install(): Result {
         val mode = HiddenApi.status
         if (!mode.usable) return Result(false, "字段访问不可用：${mode.note}")
@@ -113,10 +132,34 @@ class AccountServiceInjector(
         val real = realBinder(serviceManager)
         if (real == null) return Result(false, "拿不到真实 account 服务，无法透传")
 
-        val handlers = codes.mapValues { (_, name) ->
-            { data: Parcel, reply: Parcel? -> handle(name, data, reply) }
+        val handlers = codes.mapValues { (code, name) ->
+            { data: Parcel, reply: Parcel? -> handle(code, name, data, reply) }
         }
-        val tap = BinderTap(real, DESCRIPTOR, handlers, "account", log = log)
+        // Play Store 点「登录」时走的是 startAddAccountSession / getAuthToken（实测 code 42 / 22），
+        // 这两个方法需要和真正的 Authenticator 交互，我们接不了 —— 直接把 microG 的登录页拉起来。
+        val addAccountCodes = setOf(42, 22)
+        // 观察未接管的 code：Play Store 点「登录」时到底调了哪个账号方法
+        val allHandlers = HashMap<Int, (Parcel, Parcel?) -> Boolean>(handlers)
+        addAccountCodes.forEach { code ->
+            allHandlers[code] = { data: Parcel, reply: Parcel? ->
+                handle(code, "addAccount", data, reply)
+            }
+        }
+        val tap = BinderTap(
+            real,
+            DESCRIPTOR,
+            allHandlers,
+            "account",
+            log = log,
+            observer = { code ->
+                if (code !in codes) {
+                    observedCodes.merge(code, 1, Int::plus)
+                    if (observedCodes.size <= 20) {
+                        log("account ← 未接管 code=$code（${transactionName(code)}）")
+                    }
+                }
+            },
+        )
         cache[ACCOUNT_SERVICE] = tap
         log("account 服务已注入：${codes.values.joinToString(",")}")
         return Result(true, "已接管 ${codes.size} 个账号查询方法", codes.size)
@@ -130,6 +173,28 @@ class AccountServiceInjector(
      * `AidlParcel.strings16` 扫出来的是真实字符串序列，顺序与 AIDL 参数一致：
      * 描述符 → Account.name → Account.type → 其余参数。
      */
+    /** 拉起容器里的 microG 登录页（org.microg.gms.auth.login.LoginActivity）。 */
+    private fun launchMicrogLogin(args: List<String>) {
+        val ctx = context ?: return
+        val type = args.getOrNull(1) ?: ""
+        log("account: 拉起 microG 登录页（账号类型='$type'）")
+        runCatching {
+            val intent = android.content.Intent().apply {
+                setClassName(ctx, "com.tony.opengbox.core.engine.proxy.ProxyActivity")
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(
+                    com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE,
+                    MICROG_PACKAGE,
+                )
+                putExtra(
+                    com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT,
+                    "$MICROG_PACKAGE/$MICROG_LOGIN_ACTIVITY",
+                )
+            }
+            ctx.startActivity(intent)
+        }.onFailure { log("account: 拉起 microG 登录页失败 ${it.javaClass.simpleName}: ${it.message}") }
+    }
+
     private fun stringArgs(data: Parcel): List<String> {
         val bytes = runCatching { data.marshall() }.getOrNull() ?: return emptyList()
         val strings = AidlParcel.strings16(bytes).map { it.value }
@@ -145,10 +210,17 @@ class AccountServiceInjector(
         return android.accounts.Account(name, type)
     }
 
-    private fun handle(method: String, data: Parcel, reply: Parcel?): Boolean {
+    private fun handle(code: Int, method: String, data: Parcel, reply: Parcel?): Boolean {
         if (reply == null) return false
         val args = stringArgs(data)
         val account = accountOf(args)
+        // 「添加账号 / 取 token」：系统侧没有 com.google 的 authenticator，必然失败。
+        // 直接把容器里的 microG 登录页拉起来，账号写入由 microG 自己完成（写路径我们已经接管）。
+        if (method == "addAccount" || code == 42 || code == 22) {
+            launchMicrogLogin(args)
+            reply.writeNoException()
+            return true
+        }
         return when (method) {
             "addAccountExplicitly" -> {
                 val password = args.getOrNull(2)

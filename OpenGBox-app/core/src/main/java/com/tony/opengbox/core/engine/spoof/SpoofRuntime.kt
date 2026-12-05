@@ -64,6 +64,9 @@ object SpoofRuntime {
     private var devicePolicy: DevicePolicySpoofer? = null
 
     @Volatile
+    private var networkManagement: NetworkManagementSpoofer? = null
+
+    @Volatile
     private var clipboard: ClipboardSpoofer? = null
 
     @Volatile
@@ -123,6 +126,12 @@ object SpoofRuntime {
         wifi = wifiSpoofer
         storage = storageSpoofer
 
+        val networkManagementSpoofer = NetworkManagementSpoofer { line ->
+            log(line)
+            notes += line
+        }
+        networkManagement = networkManagementSpoofer
+
         val devicePolicySpoofer = DevicePolicySpoofer { line ->
             log(line)
             notes += line
@@ -171,6 +180,8 @@ object SpoofRuntime {
         val evicted = com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.evictAll(context)
         notes += "系统服务缓存：${if (evicted) "已清空（下次 getSystemService 会拿到代理）" else "清理失败（${com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.lastNote}）"}"
 
+        runCatching { networkManagementSpoofer.install() }
+            .onFailure { notes += "网络管理应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { devicePolicySpoofer.install() }
             .onFailure { notes += "设备管理应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { activityServiceSpoofer.install() }
@@ -251,5 +262,6 @@ object SpoofRuntime {
         add(packageService?.status() ?: "包管理应答：未初始化")
         add(activityService?.status() ?: "activity 直连应答：未初始化")
         add(devicePolicy?.status() ?: "设备管理应答：未初始化")
+        add(networkManagement?.status() ?: "网络管理应答：未初始化")
     }
 }

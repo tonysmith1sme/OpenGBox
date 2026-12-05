@@ -216,10 +216,25 @@ class AmHook(
             }
             changed++
         }
-        if (changed == 0) return FORWARD
+        // guest 会以**自己的包名**创建 PendingIntent（例如 Play Store 的 "as package
+        // com.android.vending"），系统按真实 uid 校验直接拒：
+        //   SecurityException: Permission Denial: getIntentSender() from pid=…, uid=…
+        //   is not allowed to send as package com.android.vending
+        // 把 callingPackage 换成宿主包名。这一步与"有没有改写 Intent"无关 ——
+        // 就算 Intent 不需要改写（changed=0），包名也必须换，否则照样被拒。
+        var pkgRewritten = false
+        for (i in args.indices) {
+            val v = args[i]
+            if (v is String && v in containers) {
+                args[i] = hostPackage
+                pkgRewritten = true
+            }
+        }
+
+        if (changed == 0) return if (pkgRewritten) null else FORWARD
         pendingIntents++
         if (pendingIntents <= 20) {
-            log("$label.${method.name} PendingIntent 改写 → 容器页（$changed 条）")
+            log("$label.${method.name} PendingIntent 改写 → 容器页（$changed 条，callingPackage→$hostPackage）")
         }
         return null
     }

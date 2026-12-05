@@ -383,6 +383,17 @@ class GuestServiceHost(
             ?: error("找不到 Service.attach")
 
         val thread = ActivityThreadCompat.current()
+        // API 31+ 的 attach 多了一个 IActivityManager 参数：传 null 的话
+        // `Service.startForeground()` 里就是 `mActivityManager.setServiceForeground(...)`
+        // 直接 NPE（Play Store 登录流程起前台服务时踩到）。
+        // 用 ActivityManager.getService() 拿到的就是我们的 AM 代理，前台服务由它接管。
+        val activityManager = runCatching {
+            android.app.ActivityManager::class.java
+                .getDeclaredMethod("getService")
+                .apply { isAccessible = true }
+                .invoke(null)
+        }.getOrNull()
+
         val args = method.parameterTypes.map { type ->
             when {
                 type == Context::class.java -> instance.context
@@ -390,10 +401,17 @@ class GuestServiceHost(
                 type == String::class.java -> info.name
                 type == IBinder::class.java -> null
                 type == android.app.Application::class.java -> instance.application
+                type.name.contains("IActivityManager") -> activityManager
+                // API 31+ 的签名最后一个是 `Object activityManager`（不是 IActivityManager！）
+                type == Any::class.java || type == java.lang.Object::class.java -> activityManager
                 else -> null
             }
         }.toTypedArray()
 
+        log(
+            "Service.attach 签名：${method.parameterTypes.joinToString(",") { it.simpleName }} " +
+                "activityManager=${activityManager != null}",
+        )
         method.isAccessible = true
         try {
             method.invoke(service, *args)

@@ -287,6 +287,7 @@ class ContainerEngine private constructor(context: Context) {
                     accounts.accounts().map { android.accounts.Account(it.name, it.type) }
                 },
                 store = containerAccounts,
+                context = appContext,
                 log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             ).install()
         }.getOrElse {
