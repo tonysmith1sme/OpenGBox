@@ -20,8 +20,8 @@ android {
         minSdk = 26
         // 与 GBox 保持一致：targetSdk 28 以放宽 hidden API 访问（Activity.attach 等）
         targetSdk = 28
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
 
         // 只打包容器支持的 ABI（compose 自带的 x86 版 libandroidx.graphics.path.so 会被剔除）。
         // x86_64 是为了在模拟器上验证 JNI 绑定：该 ABI 的 libopengbox-io 走降级后端
