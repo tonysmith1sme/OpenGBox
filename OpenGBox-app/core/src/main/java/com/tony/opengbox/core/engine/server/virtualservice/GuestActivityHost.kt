@@ -103,6 +103,24 @@ class GuestActivityHost(private val host: Activity) {
         return true
     }
 
+    /**
+     * 把配置变更（横竖屏、密度、语言…）交给 guest 的 `onConfigurationChanged`。
+     *
+     * 之前 ProxyActivity 没有声明 `configChanges`，转屏会重建 Activity，
+     * guest 页面整体重置；现在由宿主接住配置变更再转发给 guest。
+     */
+    fun dispatchConfigurationChanged(newConfig: android.content.res.Configuration): Boolean {
+        val activity = guest ?: return false
+        return runCatching {
+            activity.onConfigurationChanged(newConfig)
+            // guest 的视图树也要重新测量，否则会沿用旧尺寸
+            activity.window?.decorView?.requestLayout()
+            logLine("onConfigurationChanged(orientation=${newConfig.orientation})")
+            true
+        }.onFailure { logLine("onConfigurationChanged 失败：${it.javaClass.simpleName}") }
+            .getOrDefault(false)
+    }
+
     /** 把新 Intent 交给 guest 的 `onNewIntent`（launchMode 复用路径）。 */
     fun dispatchNewIntent(intent: android.content.Intent): Boolean {
         val activity = guest ?: return false
@@ -372,6 +390,27 @@ class GuestActivityHost(private val host: Activity) {
                 steps += "proc 伪造：cmdline 伪装前='$before' 下发=$set 伪装后='$after'"
                 steps += "frida 隐藏：开关=${com.tony.opengbox.core.engine.jni.NativeIo.isFridaHide()}"
             }.onFailure { steps += "proc 伪造：自检失败（${it.javaClass.simpleName}）" }
+
+            // 权限应答自检：容器内应当一律授予（短信/通话类透传宿主）
+            runCatching {
+                @Suppress("DEPRECATION")
+                val perms = listOf(
+                    "android.permission.CAMERA",
+                    "android.permission.ACCESS_FINE_LOCATION",
+                    "android.permission.POST_NOTIFICATIONS",
+                    "android.permission.READ_CONTACTS",
+                    "android.permission.READ_EXTERNAL_STORAGE",
+                    "android.permission.RECORD_AUDIO",
+                    "android.permission.SEND_SMS",
+                )
+                val line = perms.joinToString(" ") { p ->
+                    val ok = activity.checkSelfPermission(p) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val short = p.substringAfterLast('.')
+                    "$short=${if (ok) "Y" else "N"}"
+                }
+                steps += "权限应答：$line"
+            }.onFailure { steps += "权限应答：自检失败（${it.javaClass.simpleName}）" }
 
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {

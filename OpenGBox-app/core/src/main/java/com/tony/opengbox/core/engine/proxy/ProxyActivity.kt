@@ -54,6 +54,19 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         }.onFailure { Logger.w("结果回传失败：${it.javaClass.simpleName}: ${it.message}") }
     }
 
+    /**
+     * 配置变更（横竖屏 / 密度 / 语言）转发给 guest。
+     *
+     * 配合 manifest 上的 `android:configChanges`：不加这两半的话，转屏会重建本页，
+     * guest 的页面状态、滚动位置、播放进度全部丢失。
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val host = guestHost ?: return
+        runCatching { host.dispatchConfigurationChanged(newConfig) }
+            .onFailure { Logger.w("配置变更分发失败：${it.message}") }
+    }
+
     /** 系统回调 → guest 的 onNewIntent（launchMode 复用时走这里）。 */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

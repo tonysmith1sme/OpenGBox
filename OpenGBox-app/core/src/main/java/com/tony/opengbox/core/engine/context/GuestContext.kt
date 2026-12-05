@@ -131,6 +131,27 @@ class GuestContext(
 
     override fun getApplicationContext(): Context = this
 
+    // ---- 运行时权限应答（见 PermissionPolicy）----
+    // 不覆盖的话 guest 拿到的是宿主的授权状态：宿主没申请过的权限一律 DENIED，
+    // 相机/定位/通知/联系人在容器里就都用不了。
+
+    override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+        PermissionPolicy.check(permission, baseContext)
+
+    override fun checkCallingPermission(permission: String): Int =
+        PermissionPolicy.check(permission, baseContext)
+
+    override fun checkCallingOrSelfPermission(permission: String): Int =
+        PermissionPolicy.check(permission, baseContext)
+
+    override fun checkSelfPermission(permission: String): Int =
+        PermissionPolicy.check(permission, baseContext)
+
+    // 注意：ContextWrapper 的 enforcePermission / enforceCalling*Permission 不可覆盖
+    //（编译器报 overrides nothing）。实际调用面里绝大多数是 checkSelfPermission /
+    // checkPermission，上面四个已覆盖；enforce* 若走到宿主会按宿主状态抛异常，
+    // 这条链路留给后续用 PackageManager 应答补齐。
+
     override fun getPackageManager(): PackageManager = packageManagerOverride ?: baseContext.packageManager
 
     /**
