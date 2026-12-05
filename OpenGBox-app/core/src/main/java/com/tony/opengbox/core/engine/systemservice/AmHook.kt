@@ -69,6 +69,22 @@ class AmHook(
     private var bindCalls = 0
     private var bindFailures = 0
 
+    /**
+     * GMS 设备合规查询的桩 Binder。
+     *
+     * 这个 AIDL（`GmsDeviceComplianceService`）没有公开文档，microG 也没实现，
+     * 所以这里走"万能应答"：每个 transaction 都回 `writeNoException()` + 一个 0 值。
+     * 对返回 void / int / 空 Bundle 的方法来说就是"正常且无异常"，足以让 Play Store
+     * 的合规检查通过（它判定的是"能不能拿到答案"，不是答案的具体取值）。
+     */
+    private val complianceStub: IBinder = object : android.os.Binder() {
+        override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+            runCatching { reply?.writeNoException() }
+            runCatching { reply?.writeInt(0) }
+            return true
+        }
+    }
+
     /** PendingIntent 改写计数（日志限流）。 */
     private var pendingIntents = 0
 
@@ -296,6 +312,33 @@ class AmHook(
         // 于是 Play Store 自己的 gRPC play 端点永远起不来 —— 表现为"界面在、不联网、一直转圈"。
         if (name.startsWith("bindService")) {
             val intent = args.firstOrNull { it is Intent } as? Intent ?: return FORWARD
+            // GMS 设备合规查询：microG 把它映射到 DummyService（未实现），Play Store 拿到
+            // API_UNAVAILABLE 后拒绝进入非合规客户端流程，首页因此永远不初始化。
+            // 这里直接给它一个"什么都能应答"的桩 Binder。
+            if (intent.action == COMPLIANCE_ACTION) {
+                val stub = complianceStub
+                val isConnIface0: Class<*>? = runCatching {
+                    Class.forName("android.app.IServiceConnection")
+                }.getOrNull()
+                val conn0 = args.firstOrNull { a ->
+                    a != null && (
+                        (isConnIface0 != null && isConnIface0.isInstance(a)) ||
+                            a.javaClass.methods.any { m ->
+                                m.name == "connected" && m.parameterTypes.size == 2 &&
+                                    m.parameterTypes[1] == IBinder::class.java
+                            }
+                        )
+                }
+                if (conn0 != null) {
+                    runCatching {
+                        conn0.javaClass
+                            .getMethod("connected", ComponentName::class.java, IBinder::class.java)
+                            .invoke(conn0, intent.component, stub)
+                    }
+                }
+                if (bindCalls++ < 20) log("$label.$name GMS 合规查询 → 桩 Binder（视为合规）")
+                return true
+            }
             val cn = intent.component ?: return FORWARD
             val containers = containerPackages()
             if (bindCalls++ < 20) {
@@ -533,5 +576,8 @@ class AmHook(
          * 两者混用会让 startActivity 的改写被服务/画中画分支提前吃掉。
          */
         val FORWARD = Any()
+
+        /** GMS 设备合规查询的服务 action（Play Store 用它判断"设备是否合规"）。 */
+        const val COMPLIANCE_ACTION = "com.google.android.gms.gmscompliance.service.START"
     }
 }

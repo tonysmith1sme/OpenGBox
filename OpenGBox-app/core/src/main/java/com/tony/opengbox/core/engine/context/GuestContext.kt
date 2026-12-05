@@ -271,6 +271,14 @@ class GuestContext(
     // ---- T2.5：完整性服务拦截 ----
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
+        if (bindLogCount < 12) {
+            bindLogCount++
+            onLog(
+                "bindService: action=${service.action} comp=${service.component?.flattenToShortString()} " +
+                    "pkg=${service.`package`}",
+            )
+        }
+        if (interceptComplianceBind(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
@@ -315,8 +323,49 @@ class GuestContext(
         return super.bindService(service, flags, executor, trace(conn, service))
     }
 
-    private fun routeOf(service: Intent): ServiceRoute.Kind {
-        val target = service.component?.packageName ?: service.`package`
+    /**
+     * GMS 设备合规查询（`com.google.android.gms.gmscompliance.service.START`）。
+     *
+     * microG 把这条 action 路由到 `org.microg.gms.DummyService`（空实现），Play Store 拿到
+     * `API_UNAVAILABLE` 后拒绝进入非合规客户端流程 —— 首页因此永远不初始化。
+     * 这里直接回一个"什么都能应答"的桩 Binder，让合规检查通过。
+     */
+    private fun interceptComplianceBind(service: Intent, conn: ServiceConnection): Boolean {
+        if (service.action != "com.google.android.gms.gmscompliance.service.START") return false
+        val stub = complianceStub ?: return false
+        runCatching {
+            val cn = service.component ?: ComponentName(
+                "com.google.android.gms",
+                "com.google.android.gms.gmscompliance.GmsDeviceComplianceService",
+            )
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { conn.onServiceConnected(cn, stub) }
+                    .onFailure { onLog("合规查询：回调失败 ${it.javaClass.simpleName}") }
+            }
+        }.onFailure { onLog("合规查询：拦截失败 ${it.javaClass.simpleName}") }
+        onLog("合规查询：已用桩 Binder 应答（视为合规）")
+        return true
+    }
+
+    /** 万能应答桩：每次 transaction 都回"无异常 + 0"。 */
+    private var bindLogCount = 0
+
+    private val complianceStub: android.os.IBinder by lazy {
+        object : android.os.Binder() {
+            override fun onTransact(
+                code: Int,
+                data: android.os.Parcel,
+                reply: android.os.Parcel?,
+                flags: Int,
+            ): Boolean {
+                runCatching { reply?.writeNoException() }
+                runCatching { reply?.writeInt(0) }
+                return true
+            }
+        }
+    }
+
+    private fun routeOf(service: Intent): ServiceRoute.Kind {        val target = service.component?.packageName ?: service.`package`
         return ServiceRoute.decide(target, guestPackage, containerPackages())
     }
 
