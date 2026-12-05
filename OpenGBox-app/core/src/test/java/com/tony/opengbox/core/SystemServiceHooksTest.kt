@@ -36,13 +36,27 @@ class SystemServiceHooksTest {
     }
 
     @Test
-    fun `观察层目标就是 package user location telephony`() {
+    fun `观察层只剩 package 与 user`() {
+        // location / telephony 已从"观察层"升级为语义实现（engine.spoof.*），
+        // 因此观察层只剩真正没有语义改写的两项。
         assertEquals(
-            listOf("package", "user", "location", "telephony"),
+            listOf("package", "user"),
             SystemServiceHooks.observeTargets(),
         )
         SystemServiceHooks.observeOnly().forEach {
             assertTrue("${it.service} 缺少归属", it.owner.contains("SystemServiceTapInstaller"))
+        }
+    }
+
+    @Test
+    fun `位置与运营商伪造已接管`() {
+        // 这两项是"容器里能不能正常用"的分水岭：模拟器上定位链路常不通、
+        // 无 SIM 设备上 telephony 全是空值，所以它们必须是 IMPLEMENTED。
+        listOf("location" to "LocationSpoofer", "telephony" to "TelephonySpoofer").forEach { (service, owner) ->
+            val entry = SystemServiceHooks.find(service)
+            assertNotNull("$service 应列在清单里", entry)
+            assertEquals("$service 应为已实现", SystemServiceHooks.Status.IMPLEMENTED, entry!!.status)
+            assertTrue("$service 的归属应指向 $owner：${entry.owner}", entry.owner.contains(owner))
         }
     }
 

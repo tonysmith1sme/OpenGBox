@@ -49,9 +49,9 @@ object SystemServiceHooks {
         Entry("activity", Status.IMPLEMENTED, "engine.systemservice.AmHook", "AM/ATMS 代理 + 槽位路由"),
         Entry("package", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（转发+计数）；语义应答由 GuestPackageManager 负责"),
         Entry("user", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（多开/多用户查询计数）"),
-        Entry("location", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入位置伪造）"),
+        Entry("location", Status.IMPLEMENTED, "engine.spoof.LocationSpoofer", "ILocationManager 代理：假坐标 + provider 应答（详见 spoof 包）"),
         Entry("notification", Status.IMPLEMENTED, "engine.systemservice.NotificationBridge", "BinderTap + 重发到宿主通知栏"),
-        Entry("telephony", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（后续接入设备/运营商伪造）"),
+        Entry("telephony", Status.IMPLEMENTED, "engine.spoof.TelephonySpoofer", "ITelephony/IPhoneSubInfo 代理：运营商、IMEI/IMSI/ICCID/手机号"),
 
         // ---- 以下 7 项：不 hook，走宿主真实服务 ----
         Entry("connectivity", Status.NOT_HOOKED, "-", "透传宿主：容器与宿主共享同一张网卡，伪造网络状态会让判断出错"),

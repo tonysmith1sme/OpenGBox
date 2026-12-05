@@ -194,6 +194,54 @@ class GuestActivityHost(private val host: Activity) {
             // Service 宿主：让 guest 的 Context.bindService 能打到容器内的 microG 等服务
             instance.context.serviceHost = engine.services
 
+            // 位置 / 运营商伪造自检：**站在 guest 的 Context 上**读一遍，
+            // 结果直接进容器页诊断信息与 engine.log（不用真机跑定位应用也能看到接管与否）。
+            runCatching {
+                instance.context.spoofStatus().forEach { steps += it }
+                val lm = instance.context.getSystemService(Context.LOCATION_SERVICE)
+                    as? android.location.LocationManager
+                if (lm != null) {
+                    val provider = android.location.LocationManager.GPS_PROVIDER
+                    val last = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+                    steps += "位置自检：gps enabled=${runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)} " +
+                        "last=${last?.latitude},${last?.longitude}"
+                } else {
+                    steps += "位置自检：拿不到 LocationManager"
+                }
+                val tm = instance.context.getSystemService(Context.TELEPHONY_SERVICE)
+                    as? android.telephony.TelephonyManager
+                if (tm != null) {
+                    @Suppress("DEPRECATION", "HardwareIds")
+                    val imei = runCatching { tm.deviceId }.getOrNull()
+                    @Suppress("DEPRECATION", "HardwareIds")
+                    val imsi = runCatching { tm.subscriberId }.getOrNull()
+                    @Suppress("DEPRECATION")
+                    val state = runCatching { tm.simState }.getOrDefault(-1)
+                    steps += "运营商自检：numeric=${tm.networkOperator} name=${tm.networkOperatorName} " +
+                        "sim=$state imei=$imei imsi=$imsi"
+                } else {
+                    steps += "运营商自检：拿不到 TelephonyManager"
+                }
+                // 直接验"服务层代理"是否生效：绕过 TelephonyManager 自己的早退逻辑
+                // （getDeviceId→getImei→getDefaultDataSubscriptionId 在无数据卡时会先返回 null）。
+                runCatching {
+                    val sm = Class.forName("android.os.ServiceManager")
+                    val get = sm.getMethod("getService", String::class.java)
+                    listOf("phone" to "com.android.internal.telephony.ITelephony").forEach { (svc, desc) ->
+                        val binder = get.invoke(null, svc) as? android.os.IBinder
+                        val local = binder?.queryLocalInterface(desc)
+                        steps += "服务层自检[$svc]：binder=${binder?.javaClass?.simpleName} 本地接口=${local != null}"
+                        if (local != null) {
+                            val method = local.javaClass.methods.firstOrNull {
+                                it.name == "getDeviceId" && it.parameterTypes.size == 1
+                            }
+                            val value = runCatching { method?.invoke(local, "com.google.android.gms") }.getOrNull()
+                            steps += "  ITelephony.getDeviceId()=$value"
+                        }
+                    }
+                }.onFailure { steps += "服务层自检失败：${it.javaClass.simpleName}" }
+            }.onFailure { steps += "伪造自检失败：${it.javaClass.simpleName}: ${it.message}" }
+
             val clazz = instance.loader.loadClass(cn.className)
             logLine("已加载 ${cn.className}")
 

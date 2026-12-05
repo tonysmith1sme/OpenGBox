@@ -1,0 +1,25 @@
+package com.tony.opengbox.core.engine.spoof
+
+/**
+ * 容器内服务的伪造配置（位置 / 运营商 / 设备标识）。
+ *
+ * 默认全开：
+ * - 位置——容器里不该泄露宿主的真实位置（且模拟器上常常根本没有定位源）；
+ * - 运营商——模拟器/无 SIM 设备上 `telephony` 服务几乎全是空值，应用会当成异常环境。
+ */
+data class SpoofConfig(
+    val fakeLocation: Boolean = true,
+    val fakeTelephony: Boolean = true,
+    val operator: OperatorInfo = OperatorInfo.DEFAULT,
+    /** 假坐标（默认北京天安门附近，国内应用最常见的"默认位置"）。 */
+    val latitude: Double = 39.908722,
+    val longitude: Double = 116.397499,
+    val accuracyMeters: Float = 20f,
+) {
+    companion object {
+        val DEFAULT = SpoofConfig()
+
+        /** 全部关闭（宿主真实数据）。 */
+        val OFF = SpoofConfig(fakeLocation = false, fakeTelephony = false)
+    }
+}

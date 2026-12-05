@@ -53,6 +53,14 @@ class GuestContext(
     private val traceSink: com.tony.opengbox.core.engine.trace.TraceSink? = null,
     /** 容器库里的包名集合（用于判断一次 bind 是本进程还是跨进程）。 */
     private val containerPackages: () -> Set<String> = { emptySet() },
+    /**
+     * 位置 / 运营商 / 设备标识伪造配置。
+     *
+     * 默认全开：容器里不该泄露宿主真实位置，且无 SIM 设备上 telephony 全是空值，
+     * 应用会把它当成异常环境。
+     */
+    private val spoof: com.tony.opengbox.core.engine.spoof.SpoofConfig =
+        com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT,
     private val onLog: (String) -> Unit = {},
 ) : ContextWrapper(hostContext) {
 
@@ -81,6 +89,12 @@ class GuestContext(
 
     private val guestInflater: LayoutInflater by lazy {
         LayoutInflater.from(baseContext).cloneInContext(this)
+    }
+
+    /** 位置 / 运营商伪造状态（诊断用；伪造本身在进程级 [SpoofRuntime] 里）。 */
+    fun spoofStatus(): List<String> = buildList {
+        if (spoof.fakeLocation) add(com.tony.opengbox.core.engine.spoof.SpoofRuntime.status().getOrNull(0) ?: "位置伪造：未初始化")
+        if (spoof.fakeTelephony) add(com.tony.opengbox.core.engine.spoof.SpoofRuntime.status().getOrNull(1) ?: "运营商伪造：未初始化")
     }
 
     /** window 服务请求计数（诊断日志限流）。 */
@@ -162,6 +176,13 @@ class GuestContext(
      */
     override fun getSystemService(name: String): Any? {
         val service = super.getSystemService(name)
+        // 位置 / 运营商：用进程级的伪造实例（真实实例不动，宿主不受影响）
+        if (name == Context.LOCATION_SERVICE && spoof.fakeLocation) {
+            com.tony.opengbox.core.engine.spoof.SpoofRuntime.locationManager()?.let { return it }
+        }
+        if (name == Context.TELEPHONY_SERVICE && spoof.fakeTelephony) {
+            com.tony.opengbox.core.engine.spoof.SpoofRuntime.telephonyManager()?.let { return it }
+        }
         if (name == android.content.Context.WINDOW_SERVICE) {
             val toast = isToastPresenterCaller()
             windowProbe++

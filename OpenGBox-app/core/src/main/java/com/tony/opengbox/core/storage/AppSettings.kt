@@ -41,6 +41,20 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean(KEY_HOSTING, false)
         set(value) = sp.edit().putBoolean(KEY_HOSTING, value).apply()
 
+    /**
+     * 容器内的位置伪造（默认开）。
+     *
+     * 关掉就退回宿主真实定位：真实位置会泄露给容器内的应用。
+     */
+    var spoofLocation: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_LOCATION, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_LOCATION, value).apply()
+
+    /** 容器内的运营商 / 设备标识伪造（默认开；无 SIM 设备上关掉只剩空值）。 */
+    var spoofTelephony: Boolean
+        get() = sp.getBoolean(KEY_SPOOF_TELEPHONY, true)
+        set(value) = sp.edit().putBoolean(KEY_SPOOF_TELEPHONY, value).apply()
+
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     private companion object {
@@ -49,5 +63,7 @@ class AppSettings(context: Context) {
         const val KEY_TERMS = "accepted_terms"
         const val KEY_ONBOARDING = "onboarding_completed"
         const val KEY_HOSTING = "activity_thread_hosting"
+        const val KEY_SPOOF_LOCATION = "spoof_location"
+        const val KEY_SPOOF_TELEPHONY = "spoof_telephony"
     }
 }

@@ -138,6 +138,18 @@ class ContainerEngine private constructor(context: Context) {
     /** 当前容器的设备信息模板（默认 = 本机真实值）。 */
     fun deviceProfile(): com.tony.opengbox.core.engine.model.DeviceProfile = profileStore.load()
 
+    /**
+     * 位置 / 运营商伪造配置。
+     *
+     * 坐标与运营商暂不跟"设备模板"绑定（模板只覆盖 Build 字段），先用内置默认值；
+     * 将来模板化时把 [com.tony.opengbox.core.engine.model.DeviceProfile] 扩成带 SIM 信息即可。
+     */
+    fun spoofConfig(): com.tony.opengbox.core.engine.spoof.SpoofConfig =
+        com.tony.opengbox.core.engine.spoof.SpoofConfig(
+            fakeLocation = settings.spoofLocation,
+            fakeTelephony = settings.spoofTelephony,
+        )
+
     fun saveDeviceProfile(profile: com.tony.opengbox.core.engine.model.DeviceProfile) = profileStore.save(profile)
 
     fun apps(): List<InstalledApp> =
@@ -296,6 +308,19 @@ class ContainerEngine private constructor(context: Context) {
      * 调用，对应 GBox 由 SDK Provider 自动初始化的方式。
      */
     fun installObserveTaps(): com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result {
+        // 位置 / 运营商伪造必须赶在任何 guest 代码取系统服务之前：
+        // 管理器在**构造时**就抓住服务 Binder，晚一步就会出现"接管了但仍是真实值"。
+        runCatching {
+            val notes = com.tony.opengbox.core.engine.spoof.SpoofRuntime.install(appContext) {
+                com.tony.opengbox.core.engine.logger.Logger.i("spoof: $it")
+            }
+            if (notes.isNotEmpty()) {
+                com.tony.opengbox.core.engine.logger.Logger.i("位置/运营商伪造：" + notes.joinToString("；"))
+            }
+        }.onFailure {
+            com.tony.opengbox.core.engine.logger.Logger.w("位置/运营商伪造安装失败：${it.javaClass.simpleName}: ${it.message}")
+        }
+
         val result = runCatching {
             com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller(
                 appContext,

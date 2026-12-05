@@ -196,6 +196,12 @@ object GuestAppRuntime {
         }.onFailure { log("签名伪装：解析 APK 声明失败（${it.javaClass.simpleName}）") }
 
         val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState(), fakeUid)
+        // 位置 / 运营商伪造：先登记"这个进程现在跑哪个 guest"再建 Context，
+        // 这样派生出来的 IMEI/IMSI 才是本包名的（多开才不撞车）。
+        val spoofConfig = runCatching { engine.spoofConfig() }
+            .getOrDefault(com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT)
+        com.tony.opengbox.core.engine.spoof.SpoofRuntime.activate(app.packageName, spoofConfig)
+        com.tony.opengbox.core.engine.spoof.SpoofRuntime.install(host.applicationContext ?: host, log)
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
             guestPackage = app.packageName,
@@ -209,6 +215,8 @@ object GuestAppRuntime {
             containerPackages = {
                 runCatching { engine.registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet())
             },
+            spoof = runCatching { engine.spoofConfig() }
+                .getOrDefault(com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT),
             onLog = log,
         )
 
