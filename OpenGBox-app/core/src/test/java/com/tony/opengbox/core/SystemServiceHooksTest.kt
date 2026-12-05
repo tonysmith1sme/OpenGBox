@@ -60,8 +60,27 @@ class SystemServiceHooksTest {
     }
 
     @Test
-    fun `摘要包含全部服务名`() {
+    fun `摘要区分已接管与透传`() {
         val summary = SystemServiceHooks.summary()
-        SystemServiceHooks.ENTRIES.forEach { assertTrue(summary.contains(it.service)) }
+        val (done, total) = SystemServiceHooks.coverage()
+        // 计数用 "已接管/总数" 表达，不再罗列全部服务名
+        assertTrue("摘要应含 $done/$total：$summary", summary.contains("$done/$total"))
+        // 透传宿主的项必须逐个列出 —— 这些是「功能可用但不隔离」的部分，要让人看见
+        SystemServiceHooks.notHooked().forEach {
+            assertTrue("摘要应列出透传项 ${it.service}：$summary", summary.contains(it.service))
+        }
+        // 待实现的项也要点名
+        SystemServiceHooks.missing().forEach {
+            assertTrue("摘要应列出待实现项 ${it.service}：$summary", summary.contains(it.service))
+        }
+    }
+
+    @Test
+    fun `透传项不计入已接管`() {
+        // NOT_HOOKED 不能被算成接管，否则覆盖率虚高
+        val (impl, hooked, total) = SystemServiceHooks.coverageBreakdown()
+        val notHooked = SystemServiceHooks.notHooked().size
+        assertEquals(total, hooked + notHooked + SystemServiceHooks.missing().size)
+        assertEquals(impl + SystemServiceHooks.observeOnly().size, hooked)
     }
 }
