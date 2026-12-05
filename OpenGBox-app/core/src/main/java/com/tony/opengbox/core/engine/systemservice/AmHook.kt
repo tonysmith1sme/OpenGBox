@@ -762,7 +762,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
          *    01:45 那轮 fdfe/streamNode 真的发出来了，当时正是
          *    `RuntimeException from bindService` 把 FDL 通道打断的状态。
          */
-        const val BYPASS_FDL_ENDPOINT = true
+        const val BYPASS_FDL_ENDPOINT = false
 
         /** 连接回调的接口简单名（`android.app.IServiceConnection` 的末段）。 */
         const val IServiceConnection = "IServiceConnection"

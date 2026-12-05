@@ -363,6 +363,23 @@ object GuestAppRuntime {
         // `Lapya.override(Object)` 是公开方法，反射调一次即可，不需要改 Phenotype 协议。
         runCatching { forceCronetHttpStack(target, loader) }
             .onFailure { log("Cronet 强制开关跳过：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+        // 接管系统 Settings 的写入路径。
+        //
+        // guest 跑在宿主进程里，Play Store 写 Settings.Global/Secure 带的是宿主真实 uid，
+        // 系统 SettingsProvider 按 WRITE_SECURE_SETTINGS 拒掉，抛 SecurityException。
+        // 真机上它是特权应用、写一定成功。而这个失败**恰好是 Play Store 每轮启动约
+        // 60 秒后的最后一次主动活动** —— 之后彻底静默、不再发任何网络请求
+        // （cr_UrlRequest 全程 0，见 docs/46）。
+        //
+        // R21 试过在 AmHook.getContentProvider 里接管，不生效（Play Store 用的是
+        // ContentResolver 里已缓存的 IContentProvider）。这里改从 NameValueCache 的
+        // mProviderHolder.mContentProvider 下手，把那三个缓存里的 binder 换成包装。
+        runCatching {
+            com.tony.opengbox.core.engine.server.virtualservice.SettingsWriteGuard
+                .install(target) { log(it) }
+        }.onFailure {
+            log("Settings 写入口接管失败：${it.javaClass.simpleName}: ${it.message?.take(100)}")
+        }
         // 门禁自检：Application.onCreate 之前 gservices 是否真的可读（区分"注册了"与"用得上"）
         runCatching {
             val r = ctx.contentResolver.call(

@@ -339,7 +339,6 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
-        if (interceptFdlEndpoint(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
@@ -377,7 +376,6 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
-        if (interceptFdlEndpoint(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->

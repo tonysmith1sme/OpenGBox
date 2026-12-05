@@ -115,8 +115,17 @@ object GuestCrashGuard {
                         emit("容错网：看门狗异常 ${t.javaClass.simpleName}: ${t.message}")
                     }
                 }
+                // **间隔要够长**。
+                //
+                // 这个循环体里每一次都调 `Thread.getAllStackTraces()` —— 那会
+                // suspend 所有线程再逐个取栈，是极重的操作。原来 150ms 一次，
+                // 实测把容器主线程的消息处理严重拖慢：
+                //   `postAtFrontOfQueue` 投递的 Service 创建任务 90 秒都没轮到执行，
+                //   于是 gRPC 端点起不来、InstallQueue/Init 永久 PENDING、首页一直转圈。
+                // 改成 3 秒一次：接管新线程的时机稍晚，但代价可以忽略，
+                // 而主线程的实时性回来了。
                 try {
-                    Thread.sleep(150)
+                    Thread.sleep(3000)
                 } catch (ignored: InterruptedException) {
                     // 被中断也要继续：容错网不能因为一次中断就永久失效
                 }

@@ -298,7 +298,18 @@ class GuestServiceHost(
             var result: Running? = null
             var error: Throwable? = null
             val latch = java.util.concurrent.CountDownLatch(1)
-            android.os.Handler(Looper.getMainLooper()).post {
+            // **必须以高优先级插到主线程队首**。
+            //
+            // 容器里的主线程极其繁忙：UI 帧、Compose 测量、容错网线程接管、
+            // 以及一堆 guest Service 的 onCreate 都排在那里。用普通 post 时，
+            // 端点服务实测要等 10 秒以上才轮到 —— 而 `await` 超时就直接放弃了，
+            // 于是 `bindAndGet` 返回 null、gRPC 端点起不来、
+            // `InstallQueue/Init` 永久 PENDING，首页永远转圈（见 docs/47）。
+            //
+            // 真机上 Service 创建是 AMS 同步调度，不会被"前面还有 200 条消息"拖住，
+            // 所以这里用 postAtFrontOfQueue 模拟同样的优先权。
+            val main = android.os.Handler(Looper.getMainLooper())
+            main.postAtFrontOfQueue {
                 try {
                     result = ensureRunningOnMain(component, intent)
                 } catch (t: Throwable) {
@@ -307,11 +318,20 @@ class GuestServiceHost(
                     latch.countDown()
                 }
             }
-            // 主线程忙时最多等 10 秒（真机上是同步 IPC，这里等价的等待语义）
-            val done = runCatching { latch.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+            // 等待窗口给足 30 秒（真机上 bindService 也不会 10 秒就失败）。
+            // 超时不再"直接放弃"，而是继续等到创建完成为止 —— 因为调用方
+            // （gRPC 的 bindAndGet）拿到 null 就是硬失败，宁可多等也不要给 null。
+            var done = runCatching { latch.await(30, java.util.concurrent.TimeUnit.SECONDS) }
                 .getOrDefault(false)
+            if (!done) {
+                log("service 主线程创建超时（30s），继续等待：${component.flattenToShortString()}")
+                done = runCatching { latch.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+                    .getOrDefault(false)
+                if (!done) {
+                    log("service 创建彻底超时（90s）：${component.flattenToShortString()}")
+                }
+            }
             error?.let { log("service 主线程创建异常：${it.javaClass.simpleName}: ${it.message}") }
-            if (!done) log("service 主线程创建超时：${component.flattenToShortString()}")
             result
         }
     }
