@@ -106,6 +106,44 @@ class ProbeActivity : Activity() {
             finish()
             return
         }
+        // 通知渠道透传验证：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.channel com.google.android.gms \
+        //       --es probe.channelId chat --es probe.importance 4 --es probe.channelName "消息"
+        val channelPkg = intent?.getStringExtra("probe.channel")
+        if (!channelPkg.isNullOrEmpty()) {
+            runChannelProbe(
+                pkg = channelPkg,
+                channelId = intent?.getStringExtra("probe.channelId") ?: "probe",
+                importance = intent?.getStringExtra("probe.importance")?.toIntOrNull() ?: 3,
+                name = intent?.getStringExtra("probe.channelName") ?: "探针渠道",
+            )
+            return
+        }
+        // 跨进程剪贴板验证（依次打开两个容器应用，第二个应能读到第一个写的内容）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.clipboardflow 1
+        if (intent?.getStringExtra("probe.clipboardflow") != null) {
+            val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+            val first = engine.registry.find("com.google.android.gms")
+            val second = engine.registry.find("com.android.vending")
+            if (first == null || second == null) {
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.clipboardflow: 容器里缺测试应用")
+                finish()
+                return
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.clipboardflow: 先开 ${first.packageName}（:g${first.slot}）",
+            )
+            val r1 = engine.runtime.launch(first)
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.clipboardflow: 第一个结果 $r1")
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                com.tony.opengbox.core.engine.logger.Logger.i(
+                    "probe.clipboardflow: 再开 ${second.packageName}（:g${second.slot}）",
+                )
+                val r2 = engine.runtime.launch(second)
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.clipboardflow: 第二个结果 $r2")
+            }, 12_000)
+            return
+        }
         // 崩溃记录链路验证：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.crashrecord 1
         val clipboardCmd = intent?.getStringExtra("probe.clipboard")
@@ -402,6 +440,47 @@ class ProbeActivity : Activity() {
         }.getOrElse { "查询失败：${it.javaClass.simpleName}" }
         com.tony.opengbox.core.engine.logger.Logger.i(
             "probe.clipboard[${cmd}]: 宿主剪贴板=${current ?: "空"}；clipboard 服务 $binderInfo",
+        )
+        finish()
+    }
+
+    /**
+     * 通知渠道透传验证。
+     *
+     * 合成一次"guest 的 createNotificationChannel"调用（未知 code，靠 parcel 内容识别），
+     * 再按该渠道发一条通知，最后看宿主侧是否重建出 `g:<pkg>:<id>` 渠道。
+     */
+    private fun runChannelProbe(pkg: String, channelId: String, importance: Int, name: String) {
+        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+        runCatching { engine.installFrameworkHooks() }
+        val sent = runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java)
+                .invoke(null, "notification") as? android.os.IBinder
+                ?: return@runCatching false
+            val data = android.os.Parcel.obtain()
+            val reply = android.os.Parcel.obtain()
+            try {
+                data.writeInterfaceToken("android.app.INotificationManager")
+                data.writeString(pkg)
+                data.writeString(pkg)
+                android.app.NotificationChannel(channelId, name, importance).writeToParcel(data, 0)
+                data.writeInt(0)
+                // 注意：这里刻意不写本应用包名，否则会被"宿主自己的调用"判定放行
+                data.writeString(pkg)
+                // code 随意：识别是按 parcel 内容做的
+                binder.transact(999, data, reply, 0)
+                true
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }.getOrDefault(false)
+        com.tony.opengbox.core.engine.logger.Logger.i("probe.channel: 合成创建调用 sent=$sent")
+
+        val posted = engine.debugPostNotification(pkg, channelId, name)
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "probe.channel: 已按渠道发通知 posted=$posted（宿主侧应出现 g:$pkg:$channelId）",
         )
         finish()
     }
