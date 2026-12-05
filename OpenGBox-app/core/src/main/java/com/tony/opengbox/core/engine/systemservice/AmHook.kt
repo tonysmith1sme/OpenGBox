@@ -44,6 +44,7 @@ class AmHook(
 
     /** getContentProvider 调用计数（日志限流）。 */
     private var providerLookups = 0
+    private var exitReasons = 0
 
     /** 前台服务调用计数（日志限流）。 */
     private var foregroundCalls = 0
@@ -245,6 +246,20 @@ class AmHook(
 
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
+        // ---- 需要系统权限的"诊断类"查询：容器里一律答复空 ----
+        // Play Store 在 Application.onCreate 里就调 getHistoricalProcessExitReasons，
+        // 这个接口要求 android.permission.DUMP，而 guest 用的是宿主 uid，
+        // 于是 SecurityException 直接把应用打死（真机日志第 24 步）。
+        if (method.name.startsWith("getHistoricalProcessExitReasons") ||
+            method.name.startsWith("getProcessesInErrorState")
+        ) {
+            exitReasons++
+            if (exitReasons <= 3) {
+                log("$label.${method.name} 容器应答：空列表（该查询需要 DUMP 权限）")
+            }
+            return emptyList<Any>()
+        }
+
         // 容器内 ContentProvider 的首次解析：系统没有安装 guest 包，AMS 只会回答
         // "Failed to find provider info"，guest 拿到 null cursor。
         // 这里直接把容器里已经 onCreate 的 provider 作为 holder 返回。

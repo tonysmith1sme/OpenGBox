@@ -142,7 +142,19 @@ class GuestContext(
         return ResourceOverrideContext(this, res)
     }
 
-    override fun getApplicationContext(): Context = this
+    override fun getApplicationContext(): Context = guestApplication ?: this
+
+    /**
+     * guest 自己的 Application 实例（`attach` 到本 Context 上）。
+     *
+     * 为什么必须暴露它：不少应用（典型是 Play Store）在 `Application.onCreate` 里做
+     * `DispatchingAndroidInjector` 之类的检查，要求"组件持有者"是自己 Application 的实例。
+     * 以前这里返回 GuestContext，guest 拿到的是宿主 Application，直接抛
+     * `IllegalStateException: Given component holder class com.tony.opengbox.OpenGBoxApp
+     * does not implement interface …` 然后整个应用起不来。
+     */
+    @Volatile
+    var guestApplication: android.app.Application? = null
 
     // ---- 运行时权限应答（见 PermissionPolicy）----
     // 不覆盖的话 guest 拿到的是宿主的授权状态：宿主没申请过的权限一律 DENIED，

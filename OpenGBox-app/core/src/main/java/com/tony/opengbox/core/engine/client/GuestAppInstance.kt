@@ -292,11 +292,46 @@ object GuestAppRuntime {
             log("guest Application 使用裸实现（${declared ?: "未声明"}）")
         }
         attachBaseContext(target, ctx, log)
+        // guest 的 `getApplicationContext()` 必须拿到它自己的 Application，
+        // 否则 Play Store 的 DispatchingAndroidInjector 会拿宿主 Application 去比对 interface。
+        (ctx as? com.tony.opengbox.core.engine.context.GuestContext)?.guestApplication = target
+        // `ActivityThread.currentApplication()` 也要指向 guest（看的是静态 mInitialApplication）。
+        // slot 进程里只跑一个 guest，替换是安全的；这也是 VirtualApp/GBox 的通行做法。
+        runCatching {
+            com.tony.opengbox.core.engine.reflect.HiddenApi.setStaticObject(
+                Class.forName("android.app.ActivityThread"),
+                "mInitialApplication",
+                target,
+            )
+        }.onFailure {
+            log("mInitialApplication 指向 guest 失败：${it.javaClass.simpleName}")
+        }
+        // 进程名也要伪装成 guest 的包名：Play Store 会拿 `Application.getProcessName()`
+        // 去比对自己 manifest 里的 <process>，容器里是 `com.tony.opengbox:gN`，
+        // 于是直接抛 "This process name does not exist in manifest!"，
+        // 后续配置加载失败、应用起不来。
+        //
+        // 三条路一起打：`Process.setArgV0`（OS 层 argv0 / cmdline）、
+        // `ActivityThread.mBoundApplication.processName`（getProcessName 的真正来源）、
+        // 静态 `mCurrentProcessName`（老版本兜底）。
+        runCatching {
+            val guestName = target.packageName?.takeIf { it.isNotBlank() }
+            if (guestName != null) {
+                log("进程名伪装：$guestName → ${ProcessNameSpoof.apply(guestName)}")
+            }
+        }.onFailure {
+            log("进程名伪装失败：${it.javaClass.simpleName}: ${it.message}")
+        }
         // 真实顺序：attachBaseContext → ContentProvider.onCreate → Application.onCreate
         runCatching { onBeforeOnCreate(target) }
             .onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
         runCatching { target.onCreate() }
-            .onFailure { log("guest Application.onCreate 异常：${it.javaClass.simpleName}: ${it.message}") }
+            .onFailure { e ->
+                log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
+                // 前 8 帧足够区分"容器没应答"还是应用自己缺东西
+                e.stackTrace.take(8).forEachIndexed { i, f -> log("  onCreate 栈[$i] $f") }
+                if (e.cause != null) log("  cause: ${e.cause}")
+            }
         return target
     }
 
