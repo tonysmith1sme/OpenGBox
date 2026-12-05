@@ -102,6 +102,8 @@ libopengbox-io.so —— 两套后端，同一批调用点
 
 **SurfaceView 的画面不在 `View.draw` 里**（由 SurfaceFlinger 单独合成），而且 guest 窗口不在 WMS 里、SurfaceView 连 Surface 都建不起来。做法是把这些 SurfaceView **搬进宿主窗口**：原地留同尺寸占位（guest 布局不变），它自己挂到宿主的 overlay 层上——于是 Surface 正常创建、`lockCanvas` 可用、图层由系统合成。坐标每帧按占位 View 在 guest 树里的位置换算（搬走之后它自己的父链就不能用了）。
 
+**通知渠道**要单独说一下：guest 调 `createNotificationChannel` 时，Android 14+ 已把 `TRANSACTION_*` 常量内联，未知 code 没有方法名可查。改成**按 parcel 内容识别**——这次调用的参数里有 `NotificationChannel` 对象（id 非空 + importance ∈ 0..5 是可靠的校验特征），逐个 4 字节偏移试探就能认出来；认出后吞掉调用（转发只会得到"包名与调用方不符"），把渠道定义留给发通知时在宿主侧重建。宿主自己的渠道创建必须放行（parcel 里出现本应用包名即视为自己人），否则会把自己的渠道吞掉、`notify` 报"渠道不存在"。
+
 ## 状态
 
 在 Android 15（API 35）**x86_64 模拟器**上逐项验证过：
@@ -132,6 +134,8 @@ libopengbox-io.so —— 两套后端，同一批调用点
 | 图层桥覆盖 TextureView（实测 `onSurfaceTextureAvailable`，画面可见） | ✅ |
 | 网络状态隔离：抹掉 `extraInfo`(SSID)、网络枚举收敛到活动网络（实测 `extraInfo=空 网络数=1`） | ✅ |
 | 剪贴板隔离：容器内独立剪贴板（实测 guest 进程 `binder=LocalInterfaceBinder`、宿主进程仍是 `BinderProxy`） | ✅ |
+| 剪贴板跨进程共享：`A 应用复制 → B 应用粘贴`（实测两个槽位进程互相读到对方写的标记） | ✅ |
+| 通知渠道透传：捕获 guest 渠道并按同参数在宿主重建（实测 `g:com.google.android.gms:chat` importance=4） | ✅ |
 
 native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
@@ -165,10 +169,13 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
       真机/有卡环境不受影响；要彻底消掉得连 `isub` 一起伪造
 - [ ] 通知按钮的语义：点击会带着原 action 的 Intent 回到容器页由应用处理，并在前台执行；
       要做到"后台静默执行"需要在容器内还原 Broadcast/Service 的送达语义
+- [ ] 通知渠道的下一步：`deleteNotificationChannel(s)` / `getNotificationChannels` 的应答
+      （前者转发仍会在系统侧失败），以及 `createNotificationChannels(列表)` 变体
 - [ ] 崩溃治理的下一步：TopN 有了数据来源，但"按簇自动归因 + 修复回归"仍要靠基准应用集
 - [ ] SurfaceView 桥的下一步：一页多个图层、真实视频应用上的帧率/功耗实测
 - [ ] 网络/剪贴板的下一步：`getLinkProperties` 与 `NetworkCapabilities` 的安全伪造；
-      剪贴板只做到"隔离"，没有做"跨容器共享"（多开之间各有一份）
+      剪贴板跨应用时 `content://` Uri 没有读权限传递（纯文本/Intent 正常），
+      多开实例之间也还没有分组（目前所有容器应用共享一份剪贴板）
 - [ ] 基准应用集从未跑过（`docs/09` 的退出标准还没有数据支撑）
 
 **明确不做**
