@@ -160,6 +160,22 @@ class ContainerAccounts(context: Context) {
         entry.tokens.entries.firstOrNull()?.let { it.key to it.value }
     }
 
+    /**
+     * 作废某个 token（`AccountManager.invalidateAuthToken` 的容器内应答）。
+     *
+     * @return 是否真的删掉了东西
+     */
+    fun invalidateToken(type: String, token: String): Boolean = synchronized(lock) {
+        var changed = false
+        entries.entries.forEach { (key, entry) ->
+            if (!key.endsWith("\u0000$type")) return@forEach
+            entry.tokens.entries.filter { it.value == token }.map { it.key }
+                .forEach { entry.tokens.remove(it); changed = true }
+        }
+        if (changed) save()
+        changed
+    }
+
     fun setUserData(account: Account, key: String, value: String?) = synchronized(lock) {
         val entry = entries[key(account.name, account.type)] ?: return
         if (value.isNullOrEmpty()) entry.userData.remove(key) else entry.userData[key] = value

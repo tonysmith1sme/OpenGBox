@@ -59,29 +59,72 @@ class AccountServiceInjector(
         "getUserData",
         "getUserDataWithUser",
         "getAuthTokenLabel",
+        // 认证链路：结果走 `IAccountManagerResponse.onResult(Bundle)`，不是 transaction 回包。
+        "getAuthToken",
+        "addAccount",
+        "startAddAccountSession",
+        "startUpdateCredentialsSession",
+        // 能力/特征查询：Play Store 靠它判断"这个账号能不能用于商店"。
+        "hasFeatures",
+        "getAccountByTypeAndFeatures",
+        "getAccountsByFeatures",
+        // 观察者与杂项：系统侧没有 com.google 账号，转发过去只会抛 SecurityException。
+        "registerAccountListener",
+        "unregisterAccountListener",
+        "invalidateAuthToken",
+        "updateAppPermission",
+        "getAuthenticatorTypes",
     )
 
     /**
-     * `IAccountManager` 的 transaction code（取自设备 framework.jar 中
-     * `IAccountManager$Stub.getTransactionName(int)` 的反编译结果，API 35）。
+     * 回调式方法：AIDL 签名里第一个参数是 `IAccountManagerResponse`。
+     */
+    private val callbackMethods = setOf(
+        "getAuthToken",
+        "addAccount",
+        "startAddAccountSession",
+        "startUpdateCredentialsSession",
+        "updateCredentials",
+        "hasFeatures",
+        "getAccountsByFeatures",
+        "getAccountByTypeAndFeatures",
+        "getAuthTokenLabel",
+    )
+
+    /**
+     * `IAccountManager` 的 transaction code（取自设备 `/system/framework/framework.jar`
+     * 里 `IAccountManager$Stub.getDefaultTransactionName(int)` 的反解，API 35）。
      *
-     * 只保留本类真正实现了应答的方法；`getAuthToken` / `getAccountsByFeatures`
-     * 需要和 Authenticator 交互，暂不接管（让它转发给系统，失败也好过我们回错包）。
+     * **通常用不到**：只有运行期既读不到 `TRANSACTION_*` 静态字段、也反查不到方法名时才兜底。
+     * 历史教训：照着"猜"的 code 表接管（42 当 addAccount）会把
+     * `registerAccountListener` 当成登录请求应答，Play Store 因此永远拿不到 token。
      */
     private val knownCodes = linkedMapOf(
         1 to "getPassword",
         2 to "getUserData",
+        3 to "getAuthenticatorTypes",
         4 to "getAccountsForPackage",
         5 to "getAccountsByTypeForPackage",
         6 to "getAccountsAsUser",
+        7 to "hasFeatures",
+        8 to "getAccountByTypeAndFeatures",
+        9 to "getAccountsByFeatures",
         10 to "addAccountExplicitly",
         12 to "removeAccountExplicitly",
+        14 to "invalidateAuthToken",
         15 to "peekAuthToken",
         16 to "setAuthToken",
         17 to "setPassword",
         18 to "clearPassword",
         19 to "setUserData",
+        20 to "updateAppPermission",
+        21 to "getAuthToken",
+        22 to "addAccount",
         28 to "getAuthTokenLabel",
+        32 to "startAddAccountSession",
+        33 to "startUpdateCredentialsSession",
+        42 to "registerAccountListener",
+        43 to "unregisterAccountListener",
     )
 
     /** 观察到的未接管 transaction code（排查 Play Store 登录流程用）。 */
@@ -89,12 +132,42 @@ class AccountServiceInjector(
 
     private var authRequests = 0
 
-    /** 尝试用 AIDL 生成的 `getTransactionName` 反查方法名（API 33+ 才有）。 */
+    /** 尝试反查 transaction code 对应的 AIDL 方法名（Android 13+ 的 Stub 自带名字表）。 */
     private fun transactionName(code: Int): String = runCatching {
         val stub = Class.forName("android.accounts.IAccountManager\$Stub")
-        val m = stub.getMethod("getTransactionName", Int::class.javaPrimitiveType)
-        m.invoke(null, code) as? String
-    }.getOrNull() ?: "?"
+        for (method in listOf("getDefaultTransactionName", "getTransactionName")) {
+            val m = runCatching {
+                stub.getMethod(method, Int::class.javaPrimitiveType)
+            }.getOrNull() ?: continue
+            (runCatching { m.invoke(null, code) as? String }.getOrNull())?.let { return it }
+        }
+        "?"
+    }.getOrDefault("?")
+
+    /**
+     * code → 方法名。顺序：静态字段 → Stub 自带名字表 → 内置表（API 35 实测）。
+     * 拿错表比不接管更糟，所以内置表排最后。
+     */
+    private fun resolveCodes(stub: Class<*>): Pair<Map<Int, String>, String> {
+        val fromFields = LinkedHashMap<Int, String>()
+        handledMethods.forEach { name ->
+            HiddenApi.getStaticInt(stub, "TRANSACTION_$name")?.let { fromFields[it] = name }
+        }
+        if (fromFields.isNotEmpty()) return fromFields to "TRANSACTION_* 静态字段"
+
+        val max = runCatching {
+            stub.getMethod("getMaxTransactionId").invoke(null) as? Int
+        }.getOrNull()
+        if (max != null && max in 10..200) {
+            val fromStub = LinkedHashMap<Int, String>()
+            for (code in 1..max) {
+                val name = transactionName(code)
+                if (name in handledMethods) fromStub[code] = name
+            }
+            if (fromStub.isNotEmpty()) return fromStub to "Stub.getDefaultTransactionName（1..$max）"
+        }
+        return knownCodes to "内置 code 表（API 35 实测）"
+    }
 
     fun observedSummary(): String =
         observedCodes.entries.sortedByDescending { it.value }.take(12)
@@ -107,23 +180,13 @@ class AccountServiceInjector(
         val stub = HiddenApi.forName("android.accounts.IAccountManager\$Stub")
             ?: return Result(false, "找不到 IAccountManager\$Stub")
 
+        val (resolved, source) = resolveCodes(stub)
         val codes = LinkedHashMap<Int, String>()
-        handledMethods.forEach { name ->
-            HiddenApi.getStaticInt(stub, "TRANSACTION_$name")?.let { codes[it] = name }
+        resolved.forEach { (code, name) ->
+            if (name in handledMethods) codes[code] = name
         }
-        if (codes.isEmpty()) {
-            // Android 14+ 的 AIDL 生成代码把 TRANSACTION_* 常量内联进 onTransact/Proxy，
-            // 静态字段被删掉，反射一律读不到（本项目的 NotificationBridge 也栽在这里）。
-            // 这张表是从设备的 framework.jar 里 `IAccountManager$Stub.getTransactionName()`
-            // 反编译出来的真实 code，版本不匹配时最多是"没接管"，不会应答错包。
-            knownCodes.forEach { (code, name) ->
-                if (name in handledMethods) codes[code] = name
-            }
-            if (codes.isNotEmpty()) {
-                log("account: TRANSACTION 常量已内联，改用 code 表（${codes.size} 项）")
-            }
-        }
-        if (codes.isEmpty()) return Result(false, "未读到任何 TRANSACTION_* 常量")
+        if (codes.isEmpty()) return Result(false, "未读到任何 transaction code")
+        log("account: code 表来源=$source（${codes.size} 项）")
 
         val serviceManager = HiddenApi.forName("android.os.ServiceManager")
             ?: return Result(false, "找不到 ServiceManager")
@@ -134,18 +197,10 @@ class AccountServiceInjector(
         val real = realBinder(serviceManager)
         if (real == null) return Result(false, "拿不到真实 account 服务，无法透传")
 
-        val handlers = codes.mapValues { (code, name) ->
+        // 统一按方法名分发：不再"猜 code"（历史上 42 被当成 addAccount，
+        // 实际是 registerAccountListener，导致 Play Store 的 token 请求永远没人应答）。
+        val allHandlers = codes.mapValues { (code, name) ->
             { data: Parcel, reply: Parcel? -> handle(code, name, data, reply) }
-        }
-        // Play Store 点「登录」时走的是 startAddAccountSession / getAuthToken（实测 code 42 / 22），
-        // 这两个方法需要和真正的 Authenticator 交互，我们接不了 —— 直接把 microG 的登录页拉起来。
-        val addAccountCodes = setOf(42, 22)
-        // 观察未接管的 code：Play Store 点「登录」时到底调了哪个账号方法
-        val allHandlers = HashMap<Int, (Parcel, Parcel?) -> Boolean>(handlers)
-        addAccountCodes.forEach { code ->
-            allHandlers[code] = { data: Parcel, reply: Parcel? ->
-                handle(code, "addAccount", data, reply)
-            }
         }
         val tap = BinderTap(
             real,
@@ -181,14 +236,24 @@ class AccountServiceInjector(
      * `getAuthToken` 的契约是：结果通过第一个参数 `IAccountManagerResponse` 异步回传，
      * Bundle 里要么是 `KEY_AUTHTOKEN`，要么是 `KEY_INTENT`（需要用户交互时）。
      */
-    private fun handleAuthRequest(code: Int, data: Parcel, args: List<String>) {
-        val response = firstBinder(data)
-        val type = args.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "com.google"
-        val tokenType = args.getOrNull(2).orEmpty()
+    private fun handleAuthRequest(method: String, data: Parcel) {
+        val call = parseCall(method, data)
         authRequests++
-        if (authRequests <= 6) log("account: auth 请求参数=$args（共 ${authRequests} 次）")
+        if (authRequests <= 6) {
+            log(
+                "account: $method 参数 name=${call.accountName} type=${call.accountType} " +
+                    "tokenType=${call.tokenType} 回调=${call.response != null}（第 ${authRequests} 次）",
+            )
+        }
+        val type = call.accountType?.takeIf { it.isNotBlank() } ?: "com.google"
+        val tokenType = call.tokenType.orEmpty()
 
-        val account = store?.list()?.firstOrNull { it.type == type }
+        // 优先按调用方点名的账号找；没点名时退回该类型第一个。
+        val accounts = store?.list().orEmpty()
+        val account = accounts.firstOrNull {
+            it.type == type && (call.accountName == null || it.name == call.accountName)
+        } ?: accounts.firstOrNull { it.type == type }
+
         // tokenType 为空时（Play Store 的 startAddAccountSession 就是这样）用账号唯一的 token
         val token = account?.let {
             store?.peekToken(it, tokenType)
@@ -200,7 +265,7 @@ class AccountServiceInjector(
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, account.name)
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, account.type)
             bundle.putString(android.accounts.AccountManager.KEY_AUTHTOKEN, token)
-            log("account: getAuthToken($tokenType) → 容器账号 ${account.name} 的已有 token")
+            log("account: $method($tokenType) → 容器账号 ${account.name} 的已有 token")
         } else {
             val intent = loginIntent()
             if (intent != null) {
@@ -211,33 +276,131 @@ class AccountServiceInjector(
                 bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, it.type)
             }
             log(
-                "account: ${if (code == 42) "startAddAccountSession" else "getAuthToken"}" +
-                    "(tokenType='$tokenType') → 回 KEY_INTENT（账号=${account?.name ?: "无"}）",
+                "account: $method(tokenType='$tokenType') → 回 KEY_INTENT" +
+                    "（账号=${account?.name ?: "无"}）",
             )
         }
 
-        if (response != null) {
-            respond(response, bundle)
+        if (call.response != null) {
+            respond(call.response, bundle)
         } else {
             // 拿不到回调通道（签名变化）：退回"自己拉起登录页"
-            launchMicrogLogin(args)
+            launchMicrogLogin(listOf(type, tokenType))
         }
     }
 
+    /** 一次账号调用的解析结果（只保留应答需要的字段）。 */
+    private class AccountCall(
+        val response: IBinder?,
+        val accountName: String? = null,
+        val accountType: String? = null,
+        val tokenType: String? = null,
+        val features: List<String> = emptyList(),
+    )
+
     /**
-     * 取出 AIDL 调用里的第一个 strong binder（`IAccountManagerResponse`）。
+     * 按 AIDL 契约解析参数。
      *
-     * `readInterfaceToken` 不在公开 SDK 里，改用"从偏移 0 开始扫 strong binder"：
-     * 描述符是字符串（不是 binder），所以第一次 readStrongBinder 拿到的就是第一个参数。
+     * 方法签名取自设备 framework.jar 的 `method_ids`（`tools/dump_iface_methods.py`）：
+     * 所有回调式方法都是 **`IAccountManagerResponse` 打头**，其余参数依次跟在后面。
+     *
+     * 关键点：不能用 `Parcel.marshall()` 之类的字节级手段 —— 装着 binder 的 parcel
+     * 不允许 marshal（会抛 IllegalStateException），只能顺序读。
      */
-    private fun firstBinder(data: Parcel): IBinder? = runCatching {
+    private fun parseCall(method: String, data: Parcel): AccountCall {
+        if (!skipInterfaceToken(data)) return AccountCall(scanFirstBinder(data))
+        return runCatching {
+            val response = runCatching { data.readStrongBinder() }.getOrNull()
+            when (method) {
+                "getAuthToken" -> {
+                    val account = readAccount(data)
+                    val tokenType = runCatching { data.readString() }.getOrNull()
+                    AccountCall(response, account?.first, account?.second, tokenType)
+                }
+
+                "addAccount", "startAddAccountSession" -> {
+                    val accountType = runCatching { data.readString() }.getOrNull()
+                    val tokenType = runCatching { data.readString() }.getOrNull()
+                    AccountCall(response, null, accountType, tokenType)
+                }
+
+                "startUpdateCredentialsSession", "updateCredentials" -> {
+                    val account = readAccount(data)
+                    val tokenType = runCatching { data.readString() }.getOrNull()
+                    AccountCall(response, account?.first, account?.second, tokenType)
+                }
+
+                "hasFeatures" -> {
+                    val account = readAccount(data)
+                    val features = runCatching { data.createStringArray() }.getOrNull()
+                    AccountCall(
+                        response,
+                        account?.first,
+                        account?.second,
+                        features = features?.toList().orEmpty(),
+                    )
+                }
+
+                "getAccountsByFeatures", "getAccountByTypeAndFeatures" -> {
+                    val accountType = runCatching { data.readString() }.getOrNull()
+                    val features = runCatching { data.createStringArray() }.getOrNull()
+                    AccountCall(
+                        response,
+                        accountType = accountType,
+                        features = features?.toList().orEmpty(),
+                    )
+                }
+
+                "getAuthTokenLabel" -> {
+                    val accountType = runCatching { data.readString() }.getOrNull()
+                    val tokenType = runCatching { data.readString() }.getOrNull()
+                    AccountCall(response, accountType = accountType, tokenType = tokenType)
+                }
+
+                else -> AccountCall(response)
+            }
+        }.getOrElse { AccountCall(response = scanFirstBinder(data)) }
+    }
+
+    /**
+     * 读掉 AIDL 的 interface token（用公开的 `Parcel.enforceInterface`，它自己认布局）。
+     *
+     * @return 是否是本接口（描述符对不上时抛异常，返回 false）
+     */
+    private fun skipInterfaceToken(data: Parcel): Boolean = runCatching {
         data.setDataPosition(0)
-        // 跳过 interface token：写死的 4 字节长度 + 字符串 + 2 个 NUL
-        val tokenLen = data.readInt()
-        if (tokenLen in 1..512) {
-            data.setDataPosition(Math.min(tokenLen * 2 + 4, data.dataSize()))
+        data.enforceInterface(DESCRIPTOR)
+        true
+    }.getOrElse {
+        runCatching {
+            data.setDataPosition(4)
+            data.enforceInterface(DESCRIPTOR)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 描述符对不上时的兜底：扫字找第一个 strong binder（`-1` 标记 + handle）。 */
+    private fun scanFirstBinder(data: Parcel): IBinder? = runCatching {
+        val size = data.dataSize()
+        var pos = 0
+        while (pos + 8 <= size) {
+            data.setDataPosition(pos)
+            val mark = runCatching { data.readInt() }.getOrNull() ?: return null
+            if (mark == -1) {
+                data.setDataPosition(pos)
+                runCatching { data.readStrongBinder() }.getOrNull()?.let { return it }
+            }
+            pos += 4
         }
-        data.readStrongBinder()
+        null
+    }.getOrNull()
+
+    /** 读一个可空的 `Account`（先 presence int，再 name/type 两个字符串）。 */
+    private fun readAccount(data: Parcel): Pair<String, String>? = runCatching {
+        if (data.readInt() == 0) return null
+        val name = data.readString() ?: return null
+        val type = data.readString() ?: return null
+        name to type
     }.getOrNull()
 
     /** 通过隐藏的 `IAccountManagerResponse.Stub.asInterface(...)` 回调结果。 */
@@ -309,18 +472,55 @@ class AccountServiceInjector(
 
     private fun handle(code: Int, method: String, data: Parcel, reply: Parcel?): Boolean {
         if (reply == null) return false
-        val args = stringArgs(data)
-        val account = accountOf(args)
-        // 「添加账号 / 取 token」：系统侧没有 com.google 的 authenticator。
-        // 正确做法是像真的 authenticator 一样**通过 response 回调**回包：
-        // - 容器里有账号且该 token 类型已有值 → 直接把 token 交给调用方；
-        // - 否则回 `KEY_INTENT`（容器里的 microG 登录页），由调用方自己拉起来。
-        if (code == 42 || code == 22 || method == "addAccount" || method == "getAuthToken") {
-            handleAuthRequest(code, data, args)
+        // 回调式方法：结果走 `onResult(Bundle)`，transaction 本身只回一个空异常头。
+        if (method in callbackMethods) {
+            when (method) {
+                "getAuthToken", "addAccount", "startAddAccountSession",
+                "startUpdateCredentialsSession", "updateCredentials",
+                -> {
+                    // 「添加账号 / 取 token」：系统侧没有 com.google 的 authenticator。
+                    // 正确做法是像真的 authenticator 一样**通过 response 回调**回包：
+                    // - 容器里有账号且该 token 类型已有值 → 直接把 token 交给调用方；
+                    // - 否则回 `KEY_INTENT`（容器里的 microG 登录页），由调用方自己拉起来。
+                    handleAuthRequest(method, data)
+                }
+
+                "hasFeatures" -> handleHasFeatures(data)
+                "getAccountsByFeatures" -> handleAccountsByFeatures(data)
+                "getAccountByTypeAndFeatures" -> handleAccountByTypeAndFeatures(data)
+                "getAuthTokenLabel" -> handleAuthTokenLabel(data)
+            }
             reply.writeNoException()
             return true
         }
+
+        val args = stringArgs(data)
+        val account = accountOf(args)
         return when (method) {
+            "registerAccountListener", "unregisterAccountListener", "updateAppPermission" -> {
+                // 系统侧 AccountManagerService 只认它自己认得的账号类型，转发过去必然抛
+                // SecurityException（Play Store 一启动就会注册监听），这里当作"已登记"。
+                reply.writeNoException()
+                log("account.$method → 空实现")
+                true
+            }
+
+            "invalidateAuthToken" -> {
+                val type = args.getOrNull(0)
+                val token = args.getOrNull(1)
+                if (type != null && token != null) store?.invalidateToken(type, token)
+                reply.writeNoException()
+                log("account.invalidateAuthToken type=$type")
+                true
+            }
+
+            "getAuthenticatorTypes" -> {
+                reply.writeNoException()
+                reply.writeTypedArray(authenticatorTypes(), 0)
+                log("account.getAuthenticatorTypes → ${authenticatorTypes().size} 个")
+                true
+            }
+
             "addAccountExplicitly" -> {
                 val password = args.getOrNull(2)
                 val ok = account != null && (store?.add(account, password, null) ?: false)
@@ -412,6 +612,75 @@ class AccountServiceInjector(
             }
         }
     }
+
+    /** `hasFeatures`：Play Store 用它判断"这个账号能不能用于商店"（如 `service_googleplay`）。 */
+    private fun handleHasFeatures(data: Parcel) {
+        val call = parseCall("hasFeatures", data)
+        val ok = store?.list().orEmpty().any { it.type == (call.accountType ?: "com.google") }
+        val bundle = android.os.Bundle().apply {
+            putBoolean(android.accounts.AccountManager.KEY_BOOLEAN_RESULT, ok)
+        }
+        call.response?.let { respond(it, bundle) }
+        log("account.hasFeatures features=${call.features} → $ok")
+    }
+
+    /** `getAccountsByFeatures`：回调 `KEY_ACCOUNTS`（Account[]）。 */
+    private fun handleAccountsByFeatures(data: Parcel) {
+        val call = parseCall("getAccountsByFeatures", data)
+        val type = call.accountType ?: "com.google"
+        val accounts = store?.list().orEmpty().filter { it.type == type }
+        val bundle = android.os.Bundle().apply {
+            putParcelableArray(
+                android.accounts.AccountManager.KEY_ACCOUNTS,
+                accounts.toTypedArray(),
+            )
+        }
+        call.response?.let { respond(it, bundle) }
+        log("account.getAccountsByFeatures type=$type → ${accounts.size} 个")
+    }
+
+    /** `getAccountByTypeAndFeatures`：回调单个账号（没有就回空 Bundle）。 */
+    private fun handleAccountByTypeAndFeatures(data: Parcel) {
+        val call = parseCall("getAccountByTypeAndFeatures", data)
+        val type = call.accountType ?: "com.google"
+        val account = store?.list().orEmpty().firstOrNull { it.type == type }
+        val bundle = android.os.Bundle().apply {
+            account?.let {
+                putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, it.name)
+                putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, it.type)
+            }
+        }
+        call.response?.let { respond(it, bundle) }
+        log("account.getAccountByTypeAndFeatures type=$type → ${account?.name ?: "无"}")
+    }
+
+    /** `getAuthTokenLabel`：回调 `KEY_AUTHTOKEN_LABEL`（这个键是 @hide，只能写字面量）。 */
+    private fun handleAuthTokenLabel(data: Parcel) {
+        val call = parseCall("getAuthTokenLabel", data)
+        val bundle = android.os.Bundle().apply { putString("authTokenLabelKey", "Google") }
+        call.response?.let { respond(it, bundle) }
+        log("account.getAuthTokenLabel type=${call.accountType} token=${call.tokenType}")
+    }
+
+    /**
+     * `getAuthenticatorTypes`：系统据此知道"哪种账号类型由哪个包提供"。
+     * 容器里 com.google 由 microG 提供，如实回一条；构造失败就回空数组（不影响主链路）。
+     */
+    private fun authenticatorTypes(): Array<android.accounts.AuthenticatorDescription> = runCatching {
+        val ctor = android.accounts.AuthenticatorDescription::class.java.getDeclaredConstructor(
+            String::class.java,
+            String::class.java,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        arrayOf(
+            ctor.newInstance("com.google", MICROG_PACKAGE, 0, 0, 0, 0, true)
+                as android.accounts.AuthenticatorDescription,
+        )
+    }.getOrDefault(emptyArray())
 
     private fun requestedType(method: String, data: Parcel): String? =
         AccountQuery.pickType(stringArgs(data), method)
