@@ -649,6 +649,14 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ProviderInfo resolveContentProvider(java.lang.String p0, int p1) {
+        // 容器里的 provider（尤其是 microG 声明的 com.google.android.gsf.gservices）对系统的 PMS 不存在。
+        // Play Store 的 config 加载会先问 PMS，拿不到就直接报
+        // "Failed to find provider ... expected to find a valid ContentProvider for this authority"。
+        final android.content.pm.ProviderInfo mine =
+                com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex.INSTANCE.resolve(p0);
+        if (mine != null) {
+            return mine;
+        }
         return base.resolveContentProvider(p0, p1);
     }
 

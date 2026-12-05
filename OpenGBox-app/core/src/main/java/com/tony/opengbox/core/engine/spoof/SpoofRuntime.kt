@@ -55,6 +55,12 @@ object SpoofRuntime {
     private var userManager: UserManagerSpoofer? = null
 
     @Volatile
+    private var packageService: PackageServiceSpoofer? = null
+
+    @Volatile
+    private var activityService: ActivityServiceSpoofer? = null
+
+    @Volatile
     private var clipboard: ClipboardSpoofer? = null
 
     @Volatile
@@ -114,6 +120,18 @@ object SpoofRuntime {
         wifi = wifiSpoofer
         storage = storageSpoofer
 
+        val activityServiceSpoofer = ActivityServiceSpoofer { line ->
+            log(line)
+            notes += line
+        }
+        activityService = activityServiceSpoofer
+
+        val packageServiceSpoofer = PackageServiceSpoofer { line ->
+            log(line)
+            notes += line
+        }
+        packageService = packageServiceSpoofer
+
         val userManagerSpoofer = UserManagerSpoofer({ config }) { line ->
             log(line)
             notes += line
@@ -139,6 +157,10 @@ object SpoofRuntime {
             .onFailure { notes += "WiFi 隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { storageSpoofer.install() }
             .onFailure { notes += "存储伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { activityServiceSpoofer.install() }
+            .onFailure { notes += "activity 直连应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        runCatching { packageServiceSpoofer.install() }
+            .onFailure { notes += "包管理应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { userManagerSpoofer.install() }
             .onFailure { notes += "用户状态应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { bluetoothSpoofer.install() }
@@ -210,5 +232,7 @@ object SpoofRuntime {
         if (config.fakeBluetooth) add(bluetooth?.status() ?: "蓝牙隔离：未初始化")
         if (config.fakeShortcut) add(shortcut?.status() ?: "快捷方式隔离：未初始化")
         add(userManager?.status() ?: "用户状态：未初始化")
+        add(packageService?.status() ?: "包管理应答：未初始化")
+        add(activityService?.status() ?: "activity 直连应答：未初始化")
     }
 }

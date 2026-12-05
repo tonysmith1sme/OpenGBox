@@ -52,6 +52,15 @@ class AmHook(
     /** getContentProvider 调用计数（日志限流）。 */
     private var providerLookups = 0
     private var exitReasons = 0
+    private var providerAccessChecks = 0
+
+    /** 方法名 → 次数（诊断用）。 */
+    private val methodHits = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** 诊断：最近经过代理的方法名 top N。 */
+    fun topMethods(limit: Int = 15): String =
+        methodHits.entries.sortedByDescending { it.value }.take(limit)
+            .joinToString(" ") { "${it.key}=${it.value}" }
 
     /** 前台服务调用计数（日志限流）。 */
     private var foregroundCalls = 0
@@ -274,6 +283,31 @@ class AmHook(
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
 
+        // 诊断：统计经过代理的 AMS/ATMS 方法（自检里打印 top，定位 guest 到底走了哪条）
+        methodHits.merge(method.name, 1, Int::plus)
+
+        // ---- checkContentProviderAccess：容器 provider 的"准入校验" ----
+        // 这句 SecurityException（"Failed to find provider … expected to find a valid
+        // ContentProvider for this authority"）其实是 **services.jar** 里
+        // `ActivityManagerService.checkContentProviderAccess` 抛的 —— 也就是说框架在真正
+        // getContentProvider 之前先问了一次系统，系统不认识容器里的 authority 就直接拒。
+        // 这就是为什么我们前面把 provider 建好、ContentResolver 自检都通，Play Store 仍然报错。
+        if (method.name.startsWith("checkContentProviderAccess")) {
+            val authority = args.filterIsInstance<String>().firstOrNull()
+            val known = authority != null &&
+                (com.tony.opengbox.core.engine.server.virtualservice.GuestProviderRegistry
+                    .authorities().contains(authority) ||
+                    com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex
+                        .resolve(authority) != null)
+            if (known) {
+                providerAccessChecks++
+                if (providerAccessChecks <= 5) {
+                    log("$label.checkContentProviderAccess 容器放行：$authority")
+                }
+                return null
+            }
+        }
+
         // ---- 需要系统权限的"诊断类"查询：容器里一律答复空 ----
         // Play Store 在 Application.onCreate 里就调 getHistoricalProcessExitReasons，
         // 这个接口要求 android.permission.DUMP，而 guest 用的是宿主 uid，
@@ -311,6 +345,9 @@ class AmHook(
                 }
             }
             providerLookups++
+            if (authority?.contains("gservices") == true) {
+                log("$label.${method.name} gservices 解析：holder=${holder != null} 参数=${args.filterIsInstance<String>()}")
+            }
             if (holder != null) {
                 log("$label.${method.name} 容器应答：$authority")
                 return holder

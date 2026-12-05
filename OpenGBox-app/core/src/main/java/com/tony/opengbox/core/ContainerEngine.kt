@@ -101,6 +101,9 @@ class ContainerEngine private constructor(context: Context) {
      * 预置组件不应出现在"应用网格"里（它们不是用户装的 App）：
      * 这里给出需要隐藏的包名集合。
      */
+    /** 诊断：经过 AM 代理的方法直方图（top 15）。 */
+    fun amHookTopMethods(): String = runCatching { amHookInstance?.topMethods() ?: "" }.getOrDefault("")
+
     fun presetPackages(): Set<String> = buildSet {
         com.tony.opengbox.core.preset.PresetCatalog.ALL.forEach { add(it.packageName) }
         runCatching { presets.bundledPresets().forEach { add(it.packageName) } }
@@ -208,6 +211,9 @@ class ContainerEngine private constructor(context: Context) {
 
     @Volatile
     private var amHookResult: com.tony.opengbox.core.engine.systemservice.AmHook.Result? = null
+
+    @Volatile
+    private var amHookInstance: com.tony.opengbox.core.engine.systemservice.AmHook? = null
     private var jobSchedulerResult: com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result? = null
 
     @Volatile
@@ -273,6 +279,7 @@ class ContainerEngine private constructor(context: Context) {
         com.tony.opengbox.core.engine.logger.Logger.i("framework hook installed=${result.installed} target=${result.target} note=${result.note}",
         )
         amHookResult = result
+        amHookInstance = hook
 
         accountInjectResult = runCatching {
             com.tony.opengbox.core.account.AccountServiceInjector(

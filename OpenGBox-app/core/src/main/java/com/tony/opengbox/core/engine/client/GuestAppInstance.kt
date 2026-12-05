@@ -209,6 +209,9 @@ object GuestAppRuntime {
             }
         }.onFailure { log("签名伪装：解析 APK 声明失败（${it.javaClass.simpleName}）") }
 
+        // 包管理视图：让 guest 的 PMS 能解析到容器里的 provider（Play Store 的 config 加载靠它）
+        com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex.attach(host)
+
         val packageManager = GuestPackageManager(host.packageManager, engine.gmsPackageState(), fakeUid)
         // 位置 / 运营商伪造：先登记"这个进程现在跑哪个 guest"再建 Context，
         // 这样派生出来的 IMEI/IMSI 才是本包名的（多开才不撞车）。

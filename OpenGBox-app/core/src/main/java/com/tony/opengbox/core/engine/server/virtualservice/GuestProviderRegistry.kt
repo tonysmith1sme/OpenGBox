@@ -49,6 +49,9 @@ object GuestProviderRegistry {
         }
     }
 
+    /** 已登记（可能还没实例化）的 authority 的 ProviderInfo —— 给包管理视图用。 */
+    fun infoOf(authority: String): ProviderInfo? = entries[authority]?.info
+
     fun authorities(): List<String> = entries.keys.sorted()
 
     fun instanceCount(): Int = instances.size

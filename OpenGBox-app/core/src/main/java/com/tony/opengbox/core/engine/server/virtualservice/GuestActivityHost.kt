@@ -580,6 +580,12 @@ class GuestActivityHost(private val host: Activity) {
                 steps += "frida 隐藏：开关=${com.tony.opengbox.core.engine.jni.NativeIo.isFridaHide()}"
             }.onFailure { steps += "proc 伪造：自检失败（${it.javaClass.simpleName}）" }
 
+            // AMS 方法直方图：guest 到底经过代理调了哪些方法（判断 provider 解析是否走框架）
+            runCatching {
+                val hook = com.tony.opengbox.core.ContainerEngine.get(activity).amHookTopMethods()
+                if (hook.isNotBlank()) steps += "AMS 方法直方图：$hook"
+            }.onFailure { steps += "AMS 直方图失败：${it.javaClass.simpleName}" }
+
             // 权限应答自检：容器内应当一律授予（短信/通话类透传宿主）
             runCatching {
                 @Suppress("DEPRECATION")
