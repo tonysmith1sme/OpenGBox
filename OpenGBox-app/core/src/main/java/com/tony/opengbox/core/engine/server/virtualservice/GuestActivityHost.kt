@@ -427,8 +427,10 @@ class GuestActivityHost(private val host: Activity) {
             // 否则 Toast/窗口的 "包名↔UID" 校验必然失败（tolerated.log 实测）。
             attach(activity, instance.context, info, intent)
 
-            // 资源自检：Play Store 首页崩在 AVG 的 animator 资源上（getAnimation 取不到），
-            // 这里用**guest 进程里真正在用的那份 Resources**（attach 之后才有）复现一次。
+            // 资源自检 + 时间序列采样：Play Store 首页崩在 AVG 的 animator 资源上
+            // （`Resources.getAnimation(0x7f0800e6)` 取不到），而 attach 时刻同一份 Resources
+            // 是读得到的 —— 说明是**运行过程中**变了。这里持续采样，把"变坏的时刻"和当时的
+            // 配置/实例身份打出来，才能定位是谁动了它。
             runCatching {
                 val r = activity.resources
                 val anim = runCatching { r.getAnimation(0x7f0800e6); "ok" }
@@ -438,6 +440,7 @@ class GuestActivityHost(private val host: Activity) {
                 val name = runCatching { r.getResourceName(0x7f0800e6) }
                     .getOrElse { "${it.javaClass.simpleName}" }
                 logLine("资源自检：getAnimation=$anim getDrawable=$draw name=$name")
+                startResourceWatch(activity)
             }.onFailure { logLine("资源自检异常：${it.javaClass.simpleName}: ${it.message}") }
 
             // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
@@ -783,7 +786,11 @@ class GuestActivityHost(private val host: Activity) {
             // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
             // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
-                attachViewTreeOwners(decor)
+                val guestLoader = (activity.baseContext as? android.content.ContextWrapper)?.let { it }
+                val loader = runCatching { activity.classLoader }.getOrNull()
+                    ?: activity.application?.classLoader
+                    ?: javaClass.classLoader
+                attachViewTreeOwners(decor, loader ?: javaClass.classLoader)
                 steps += "ViewTree owners 已挂载（Compose 可组合）"
             }.onFailure {
                 steps += "ViewTree owners 挂载失败: " + it.javaClass.simpleName
@@ -1095,6 +1102,42 @@ class GuestActivityHost(private val host: Activity) {
     }
 
     /** 反射调用 `Activity.attach(...)`：按参数类型填值，兼容 API 26–37 的不同签名。 */
+    /**
+     * 资源采样线程：每 400ms 用 **guest Activity 自己的 Resources** 读一次
+     * `getAnimation(0x7f0800e6)`（Play Store 崩的那个 animator），只在"结果变化"时打日志。
+     *
+     * 目的：把"资源什么时候变得读不到"和当时的 Configuration 绑在一起。attach 时刻是 ok 的，
+     * 崩溃却发生在之后，中间唯一的变量就是应用自己改配置（Play Store 会按语言重建上下文）。
+     */
+    private fun startResourceWatch(activity: Activity) {
+        Thread({
+            var last = ""
+            var lastId = -1
+            var seen = 0
+            while (seen < 150) {   // 约 60 秒
+                runCatching {
+                    val r = activity.resources
+                    val state = runCatching { r.getAnimation(0x7f0800e6); "ok" }
+                        .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                    val id = System.identityHashCode(r)
+                    val snapshot = "$state|$id|${r.configuration}"
+                    if (snapshot != last) {
+                        if (last.isNotEmpty()) {
+                            com.tony.opengbox.core.engine.logger.Logger.i(
+                                "资源变化：$state（实例 ${if (id != lastId) "变了" else "没变"}）" +
+                                    "cfg=${r.configuration}",
+                            )
+                        }
+                        last = snapshot
+                        lastId = id
+                    }
+                }
+                Thread.sleep(400)
+                seen++
+            }
+        }, "opengbox-res-watch").apply { isDaemon = true }.start()
+    }
+
     private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent) {
         val method = findAttachMethod()
             ?: error("找不到 Activity.attach 方法")
@@ -1201,10 +1244,61 @@ class GuestActivityHost(private val host: Activity) {
 
 
     /**
-     * 把宿主 Activity 的三个 owner 挂到 guest 根视图上（Compose 组合所需）。
-     * 全部走反射：core 不依赖 androidx.lifecycle，但 APK 内类存在。
+     * 把三个 owner 挂到 guest 根视图上（Compose 组合所需）。
+     *
+     * **必须用 guest 自己的类**：`ViewTreeLifecycleOwner.set(...)` 内部是
+     * `view.setTag(R.id.view_tree_lifecycle_owner, owner)`，而 `R.id` 是**每个 APK 各自
+     * 编号**的 —— 用宿主的类去设，guest 的 Compose 再用它自己的 id 去查，永远查不到，
+     * 于是 `ComposeView` 一直 0x0（整屏空白，不崩、不报错，最难查的一种）。
+     *
+     * 做法：用 guest 的 ClassLoader 载入 `LifecycleRegistry` / 各 owner 接口，
+     * 造一个"实现了 guest 接口"的动态代理当 owner，再把 registry 推到 RESUMED。
      */
-    private fun attachViewTreeOwners(root: android.view.View) {
+    private fun attachViewTreeOwners(root: android.view.View, loader: ClassLoader) {
+        if (attachOwnersFromGuest(root, loader)) return
+        attachOwnersFromHost(root)
+    }
+
+    /** guest 侧（正确的那条路）。 */
+    private fun attachOwnersFromGuest(root: android.view.View, loader: ClassLoader): Boolean = runCatching {
+        val lifecycleOwnerIface = loader.loadClass("androidx.lifecycle.LifecycleOwner")
+        val registryCls = loader.loadClass("androidx.lifecycle.LifecycleRegistry")
+        val eventCls = loader.loadClass("androidx.lifecycle.Lifecycle\$Event")
+
+        val holder = arrayOfNulls<Any?>(1)
+        val lifecycleOwner = java.lang.reflect.Proxy.newProxyInstance(
+            loader,
+            arrayOf(lifecycleOwnerIface),
+        ) { _, method, args ->
+            when (method.name) {
+                "getLifecycle" -> holder[0]
+                "hashCode" -> System.identityHashCode(holder)
+                "equals" -> holder[0] === args?.getOrNull(0)
+                "toString" -> "OpenGBoxGuestLifecycleOwner"
+                else -> null
+            }
+        }
+        val registry = registryCls.getConstructor(lifecycleOwnerIface).newInstance(lifecycleOwner)
+        holder[0] = registry
+        // 推到 RESUMED：Compose 的 WindowRecomposer 只在这之后才开始跑帧
+        val handleEvent = registryCls.getMethod("handleLifecycleEvent", eventCls)
+        val onStart = java.lang.Enum.valueOf(eventCls.asSubclass(Enum::class.java), "ON_START")
+        val onResume = java.lang.Enum.valueOf(eventCls.asSubclass(Enum::class.java), "ON_RESUME")
+        handleEvent.invoke(registry, onStart)
+        handleEvent.invoke(registry, onResume)
+
+        val vtOwnerCls = loader.loadClass("androidx.lifecycle.ViewTreeLifecycleOwner")
+        vtOwnerCls.getMethod("set", android.view.View::class.java, lifecycleOwnerIface)
+            .invoke(null, root, lifecycleOwner)
+        logLine("ViewTree owners：guest 侧（${loader.javaClass.simpleName}）已挂载 LifecycleOwner")
+        true
+    }.getOrElse {
+        logLine("ViewTree owners：guest 侧失败 ${it.javaClass.simpleName}: ${it.message?.take(120)}")
+        false
+    }
+
+    /** 宿主侧兜底（id 对不上时对 guest Compose 无效，但对宿主自己的视图有效）。 */
+    private fun attachOwnersFromHost(root: android.view.View) {
         val attempts = listOf(
             Triple(
                 "androidx.lifecycle.ViewTreeLifecycleOwner",

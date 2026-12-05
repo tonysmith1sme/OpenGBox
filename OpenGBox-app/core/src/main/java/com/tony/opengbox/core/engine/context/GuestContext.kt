@@ -113,8 +113,6 @@ class GuestContext(
 
     override fun getResources(): Resources = guestResources
 
-    override fun getAssets(): AssetManager = guestResources.assets
-
     /**
      * Activity / AppCompat 在 `applyOverrideConfiguration`、`createConfigurationContext`
      * 这类调用里会"基于当前 Context 派生一个新 Context"。

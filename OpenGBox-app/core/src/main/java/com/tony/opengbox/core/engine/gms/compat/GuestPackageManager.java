@@ -514,13 +514,39 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     @Override
-    public android.content.res.Resources getResourcesForApplication(android.content.pm.ApplicationInfo p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getResourcesForApplication(p0);
+    public android.content.res.Resources getResourcesForApplication(android.content.pm.ApplicationInfo p0)
+            throws android.content.pm.PackageManager.NameNotFoundException {
+        return guestResourcesOf(p0);
     }
 
     @Override
-    public android.content.res.Resources getResourcesForApplication(java.lang.String p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getResourcesForApplication(p0);
+    public android.content.res.Resources getResourcesForApplication(java.lang.String p0)
+            throws android.content.pm.PackageManager.NameNotFoundException {
+        return guestResourcesOf(getApplicationInfo(p0, 0));
+    }
+
+    /**
+     * 容器里的包在宿主 PMS 里不存在 —— 原样转发只会抛 `NameNotFoundException`，而调用方
+     * （Play Store 取图标的后台线程）拿到异常就把进程带走。这里用**容器 APK 自己**建一份
+     * Resources：新 AssetManager + `addAssetPath(sourceDir)`，配置/密度取系统。
+     *
+     * 这也是唯一能保证"资源 id 与 dex 里内联的 R 值对得上"的做法：宿主 Resources 的
+     * id 空间同为 0x7f，混用会读到主的同名条目。
+     */
+    private android.content.res.Resources guestResourcesOf(android.content.pm.ApplicationInfo info) {
+        if (info == null || info.sourceDir == null) return null;
+        try {
+            android.content.res.AssetManager am =
+                    android.content.res.AssetManager.class.getDeclaredConstructor().newInstance();
+            android.content.res.AssetManager.class
+                    .getMethod("addAssetPath", String.class)
+                    .invoke(am, info.sourceDir);
+            android.content.res.Resources system = android.content.res.Resources.getSystem();
+            return new android.content.res.Resources(
+                    am, system.getDisplayMetrics(), system.getConfiguration());
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     @Override

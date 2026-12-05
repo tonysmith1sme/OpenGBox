@@ -254,10 +254,16 @@ class AccountServiceInjector(
             it.type == type && (call.accountName == null || it.name == call.accountName)
         } ?: accounts.firstOrNull { it.type == type }
 
-        // tokenType 为空时（Play Store 的 startAddAccountSession 就是这样）用账号唯一的 token
-        val token = account?.let {
-            store?.peekToken(it, tokenType)
-                ?: if (tokenType.isBlank()) store?.singleToken(it)?.second else null
+        // tokenType 为空时（Play Store 在"还没拿到授权"阶段就是这么问的）优先给
+        // googleplay 作用域的那个 token —— 容器里 microG 早就把它写好了，
+        // 不给的话 Play Store 会以为要重新授权，把 microG 的同意页拉起来。
+        val token = account?.let { acc ->
+            store?.peekToken(acc, tokenType)
+                ?: if (tokenType.isBlank()) {
+                    store?.peekToken(acc, PLAY_SCOPE) ?: store?.singleToken(acc)?.second
+                } else {
+                    null
+                }
         }
 
         val bundle = android.os.Bundle()
@@ -696,6 +702,9 @@ class AccountServiceInjector(
     companion object {
         const val DESCRIPTOR = "android.accounts.IAccountManager"
         const val ACCOUNT_SERVICE = "account"
+
+        /** Play Store 唯一的那个作用域；容器里 microG 登录完成后会把它写进账号表。 */
+        const val PLAY_SCOPE = "oauth2:https://www.googleapis.com/auth/googleplay"
     }
 }
 
