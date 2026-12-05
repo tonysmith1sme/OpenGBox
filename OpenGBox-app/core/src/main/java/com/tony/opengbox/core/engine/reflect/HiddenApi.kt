@@ -241,6 +241,16 @@ class FrameworkProxy(
                 // HANDLED：明确"已处理且不转发"。void 方法没法用非 null 值表达
                 //（代理会把任何非 null 当作返回值），所以用哨兵 + 按返回类型给默认值。
                 if (r === HANDLED) return defaultValueOf(method.returnType)
+                // THROW：让异常真的抛出到**调用方**。
+                // 不能直接 throw 在 intercept 里 —— 那会被上面的 runCatching 吞掉
+                // 然后照常 forward（实测：本来想强制 gRPC 失败，结果转发给真实 AMS
+                // 返回 false，得到的是 "bindService(...) returned false"，
+                // 那是另一条错误路径，客户端不会回退）。
+                if (r === THROW) {
+                    throw IllegalStateException(
+                        "$label.${method.name} 由拦截器强制失败",
+                    )
+                }
                 if (r != null) return coerce(r, method.returnType)
             }
             .onFailure { log("$label.${method.name} 拦截异常：${it.javaClass.simpleName}: ${it.message}") }
@@ -313,6 +323,16 @@ class FrameworkProxy(
          * 前台服务的调用仍会打到系统，AMS 以 "Service not registered" 抛异常。
          */
         val HANDLED: Any = Any()
+
+        /**
+         * `intercept` 的哨兵返回值：**让代理抛异常给调用方**。
+         *
+         * 和 [HANDLED] 的区别：HANDLED 是"已处理、给个默认返回值"，
+         * THROW 是"明确失败、把异常抛出去"。有些客户端只认异常路径
+         * （Play Store 的 FDL binder 通道就是这样：返回 false 它会当成
+         * gRPC 层的普通失败，只有抛异常才会回退到直连 HTTP）。
+         */
+        val THROW: Any = Any()
 
         fun create(
             interfaceName: String,

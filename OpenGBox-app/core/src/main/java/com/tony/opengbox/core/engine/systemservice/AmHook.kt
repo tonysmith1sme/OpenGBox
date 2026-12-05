@@ -338,8 +338,20 @@ class AmHook(
                 // 让它 bind 失败，客户端就会退回直连 Cronet（实测有效：01:45 那轮
                 // bind 抛 RuntimeException 的同时 fdfe/streamNode 请求成功）。
                 if (BYPASS_FDL_ENDPOINT) {
-                    if (bindCalls++ < 20) log("$label.$name FDL 端点放行（让客户端回退直连 Cronet）")
-                    return FORWARD
+                    // 关键区别：**抛异常** vs **返回 false**
+                    //
+                    // R15 试过"放行给系统"，得到的是
+                    //   UNIMPLEMENTED: bindService(Intent{act=grpc.io.action.BIND}) returned false
+                    // 客户端把它当成 gRPC 层的普通失败，**不会**回退 HTTP。
+                    //
+                    // 而 01:45 那次 fdfe/streamNode 真的发出来了，当时伴随的是
+                    // `RuntimeException from bindService` —— 抛异常（而不是返回 false）
+                    // 才会让 FDL 的 binder 通道**建不起来**，客户端于是退回直连 Cronet。
+                    //
+                    // 注意必须用 THROW 哨兵：直接 throw 会被 FrameworkProxy 的
+                    // runCatching 吞掉然后照常 forward，结果还是 "returned false"。
+                    if (bindCalls++ < 20) log("$label.$name FDL 端点强制失败（回退直连 Cronet）")
+                    return FrameworkProxy.THROW
                 }
             }
             // GMS 设备合规查询：microG 把它映射到 DummyService（未实现），Play Store 拿到
@@ -713,19 +725,18 @@ class AmHook(
         const val GRPC_BIND_ACTION = "grpc.io.action.BIND"
 
         /**
-         * 是否放行 FDL 端点（= 让 bind 失败）。
+         * 是否让 FDL 端点 bind **抛异常**（= 强制 Play Store 回退直连 Cronet）。
          *
-         * 实测结论（R15）：**两种做法都不通**。
-         * - 保 bind（false）：端点服务能连上，但它是我们用反射 new 出来的空壳，
-         *   一个 gRPC 方法都没注册 → 每个数据面请求 `UNIMPLEMENTED: Method not found`。
-         * - 放 bind（true）：gRPC 直接 `UNIMPLEMENTED: bindService(...) returned false`，
-         *   客户端**不会**回退到直连 Cronet。
-         *
-         * 真正的解法是容器要虚拟化 Play Store 的 `:background` 进程 —— 那个端点服务
-         * 的 gRPC server 注册只在真正的 background 进程里发生（依赖注入按进程装配）。
-         * 见 docs/41。
+         * 三条路都试过，结论：
+         * 1) 保 bind（false）：端点能连上，但它是反射 new 出来的空壳，gRPC 方法一个没注册
+         *    → 每个数据面请求 `UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads`
+         * 2) 放行给系统（return FORWARD）：
+         *    → `UNIMPLEMENTED: bindService(...) returned false`，客户端不回退
+         * 3) **抛异常**（当前）：
+         *    01:45 那轮 fdfe/streamNode 真的发出来了，当时正是
+         *    `RuntimeException from bindService` 把 FDL 通道打断的状态。
          */
-        const val BYPASS_FDL_ENDPOINT = false
+        const val BYPASS_FDL_ENDPOINT = true
 
         /** 连接回调的接口简单名（`android.app.IServiceConnection` 的末段）。 */
         const val IServiceConnection = "IServiceConnection"

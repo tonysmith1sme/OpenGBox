@@ -279,6 +279,7 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
+        if (interceptFdlEndpoint(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
@@ -316,6 +317,7 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
+        if (interceptFdlEndpoint(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
@@ -332,6 +334,37 @@ class GuestContext(
             ServiceRoute.Kind.SYSTEM -> Unit
         }
         return super.bindService(service, flags, executor, trace(conn, service))
+    }
+
+    /** GBox 的 `com.android.vending.mgc` 与 microG 之间还可能走别的 action，一并放行。 */    private val FDL_ACTIONS = setOf(
+        "grpc.io.action.BIND",
+    )
+
+    /**
+     * FDL（grpc over binder）端点强制失败。
+     *
+     * Play Store 的数据面不走 HTTP，而是 bind 自己的
+     * `BackgroundProcessEndpointService` 拿一个 gRPC server binder，
+     * 之后所有 fdfe 请求都走这个 binder。
+     *
+     * 这个 Service 的 `onCreate` 里靠 Dagger 注入两个字段才把 gRPC 方法注册进去，
+     * 我们反射 `newInstance()` 出来的实例字段全 null → server 空着 →
+     * 每个请求 `UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads`。
+     *
+     * 唯一能让它退回直连 Cronet 的办法是让 bind **抛异常**（不是返回 false：
+     * 返回 false 会被 gRPC 当成普通失败，实测不回退）。
+     *
+     * 为什么必须在这里也拦一次：`GuestContext.bindService` 是我们自己实现的路径，
+     * 它**先于** AmHook 的 `bindServiceInstance` 代理命中（同进程 Service 直接在本进程建），
+     * 所以只在 AmHook 里拦，槽进程/新进程里的调用会漏过去。
+     */
+    private fun interceptFdlEndpoint(service: Intent, conn: ServiceConnection): Boolean {
+        val action = service.action ?: return false
+        if (action !in FDL_ACTIONS) return false
+        onLog("FDL 端点强制失败（回退直连 Cronet）：${service.component?.flattenToShortString()}")
+        throw IllegalStateException(
+            "grpc endpoint unavailable in container: ${service.component?.flattenToShortString()}",
+        )
     }
 
     /**
