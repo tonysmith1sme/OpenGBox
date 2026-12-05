@@ -334,6 +334,14 @@ object GuestAppRuntime {
             log("进程名伪装失败：${it.javaClass.simpleName}: ${it.message}")
         }
         // 真实顺序：attachBaseContext → ContentProvider.onCreate → Application.onCreate
+        // 先把 Service 宿主挂上：guest 的 Application.onCreate 里就会 bindService（Play Store
+        // 在这里绑自己的 BackgroundProcessEndpointService，gRPC 的 play 端点全靠它）。
+        // 晚于 onCreate 才设的话，这些绑定会落到系统 AMS → "Unable to start service ... not found"，
+        // 于是数据层永远起不来、界面一直转圈。
+        runCatching {
+            (ctx as? com.tony.opengbox.core.engine.context.GuestContext)?.serviceHost =
+                com.tony.opengbox.core.ContainerEngine.get(host).services
+        }.onFailure { log("Service 宿主挂载失败：${it.javaClass.simpleName}") }
         // 先装容错网：后台线程的"资源找不到 / RemoteException"不该让整个容器进程陪葬
         // （Play Store 取图标失败 → SIGKILL → 首页永远转圈，就是这个坑）。
         runCatching { GuestCrashGuard.install(log) }

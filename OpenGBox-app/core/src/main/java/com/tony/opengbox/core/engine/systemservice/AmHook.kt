@@ -65,6 +65,10 @@ class AmHook(
     /** 前台服务调用计数（日志限流）。 */
     private var foregroundCalls = 0
 
+    /** 容器内 bindService 计数与失败计数（日志限流 + 诊断）。 */
+    private var bindCalls = 0
+    private var bindFailures = 0
+
     /** PendingIntent 改写计数（日志限流）。 */
     private var pendingIntents = 0
 
@@ -271,6 +275,73 @@ class AmHook(
                 }
             }
             return null
+        }
+        // 容器内组件的 startService 同理：系统不认 guest 的 Service
+        // （logcat: Unable to start service ... EmergencySelfUpdateService not found）。
+        if (name.startsWith("startService") || name.startsWith("startForegroundService")) {
+            val intent = args.firstOrNull { it is Intent } as? Intent ?: return FORWARD
+            val cn = intent.component ?: return FORWARD
+            if (cn.packageName !in containerPackages()) return FORWARD
+            val started = servicesProvider?.invoke()?.start(intent, hostPackage)
+            if (started != null) {
+                if (bindCalls <= 20) {
+                    log("$label.$name 容器内启动：${cn.flattenToShortString()} → $started")
+                }
+                return started
+            }
+        }
+        // 容器内组件之间的 bindService 必须自己接：guest 的 Service 在系统看来"不存在"
+        // （logcat: Unable to start service Intent { act=grpc.io.action.BIND
+        //  cmp=com.android.vending/...BackgroundProcessEndpointService } not found），
+        // 于是 Play Store 自己的 gRPC play 端点永远起不来 —— 表现为"界面在、不联网、一直转圈"。
+        if (name.startsWith("bindService")) {
+            val intent = args.firstOrNull { it is Intent } as? Intent ?: return FORWARD
+            val cn = intent.component ?: return FORWARD
+            val containers = containerPackages()
+            if (bindCalls++ < 20) {
+                log(
+                    "$label.$name 目标=${cn.flattenToShortString()} " +
+                        "容器内=${cn.packageName in containers} containers=$containers",
+                )
+            }
+            if (cn.packageName !in containers) return FORWARD
+            // 连接回调的实际类型是 android.app.LoadedApk$ServiceDispatcher$InnerConnection
+            // （继承 IServiceConnection.Stub），类名/接口名里都不一定出现 "IServiceConnection"，
+            // 所以按"有没有 connected(ComponentName, IBinder)"来认。
+            val conn = args.firstOrNull { a ->
+                a != null && a.javaClass.methods.any {
+                    it.name == "connected" && it.parameterTypes.size == 2 &&
+                        it.parameterTypes[0] == ComponentName::class.java &&
+                        it.parameterTypes[1] == IBinder::class.java
+                }
+            }
+            if (bindCalls <= 20) {
+                log(
+                    "$label.$name 参数类型=" +
+                        args.joinToString(",") { it?.javaClass?.name ?: "null" },
+                )
+            }
+            val binder = servicesProvider?.invoke()?.bindAndGet(intent, hostPackage)
+            if (binder == null) {
+                if (bindFailures++ < 10) log("$label.$name 容器内绑定失败（无 binder）：${cn.flattenToShortString()}")
+                return FORWARD
+            }
+            if (conn != null) {
+                runCatching {
+                    conn.javaClass
+                        .getMethod("connected", ComponentName::class.java, IBinder::class.java)
+                        .invoke(conn, cn, binder)
+                }.onFailure { log("$label.$name 回调 connected 失败：${it.javaClass.simpleName}: ${it.message}") }
+            }
+            if (bindCalls <= 20) {
+                log(
+                    "$label.$name 容器内绑定：${cn.flattenToShortString()} " +
+                        "binder=${binder != null} 回调=${conn != null}",
+                )
+            }
+            // 返回 true（不是 HANDLED）：bindService 的返回值就是"绑定是否受理"，
+            // 给 false 应用会认为绑定失败。
+            return true
         }
         return FORWARD
     }
