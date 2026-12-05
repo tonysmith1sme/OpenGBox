@@ -50,30 +50,6 @@ android {
         compose = true
     }
 
-    /**
-     * 可选签名：CI 通过环境变量传入（见 .github/workflows/ci.yml）。
-     *
-     * 仓库里不放 keystore；没有这些变量时 `assembleRelease` 产出 `-unsigned.apk`，
-     * 本地构建行为与以前完全一致。
-     *
-     * 注意：这段必须排在 `buildTypes` **之前** —— `signingConfigs.create` 是在
-     * 执行到这里时才注册的，放后面 `findByName("ci")` 永远是 null。
-     */
-    signingConfigs {
-        val storePath = System.getenv("OPENGBOX_KEYSTORE")
-        val storePasswordEnv = System.getenv("OPENGBOX_KEYSTORE_PASSWORD")
-        val aliasEnv = System.getenv("OPENGBOX_KEY_ALIAS")
-        val keyPasswordEnv = System.getenv("OPENGBOX_KEY_PASSWORD")
-        if (!storePath.isNullOrBlank() && !storePasswordEnv.isNullOrBlank() && !aliasEnv.isNullOrBlank()) {
-            create("ci") {
-                storeFile = file(storePath)
-                storePassword = storePasswordEnv
-                keyAlias = aliasEnv
-                keyPassword = keyPasswordEnv ?: storePasswordEnv
-            }
-        }
-    }
-
     buildTypes {
         debug {
             // 调试包保留完整符号，方便真机抓协议
@@ -87,8 +63,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // CI 里给了签名材料就签，没给就产出未签名的 APK（工作流会明确标注）
-            signingConfig = signingConfigs.findByName("ci")
+            // 发布包**一律不在这里签名**：仓库与 CI 都不接触私钥。
+            // 构建产物是 app-release-unsigned.apk，由维护者在本机用
+            // tools/sign-release.ps1（或 .sh）签名后再上传到 GitHub Release。
         }
     }
 

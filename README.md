@@ -120,22 +120,54 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\fetch_bundled_presets.
 
 抓完再构建，APK 约 100 MB（脚本会按 `tools/preset.lock.json` 校验 sha256）。
 
-### 可选：release 签名
+### 发布签名（本地签，CI 不接触私钥）
 
-设置下面四个环境变量后，`assembleRelease` 会直接产出已签名的 `app-release.apk`（不设置则保持未签名）：
+发布包的私钥**只放在维护者本机**：仓库里不放 keystore，CI 也不读任何签名 secret。
+CI 产出的是 `app-release-unsigned.apk`，签名与上传由维护者手工完成。
+
+```powershell
+# 1) 构建未签名包（或直接从 CI 的 Artifact 下载）
+cd OpenGBox-app
+./gradlew :app:assembleRelease
+#   → app/build/outputs/apk/release/app-release-unsigned.apk
+
+# 2) 本机签名（口令会以 SecureString 提示，不落在命令行历史里）
+cd ..
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\sign-release.ps1 `
+    -Apk OpenGBox-app\app\build\outputs\apk\release\app-release-unsigned.apk `
+    -Keystore C:\keys\opengbox-release.jks -Alias opengbox
+#   → <同目录>\signed\app-release-signed.apk + SHA256SUMS.txt
+#   → 脚本会用 apksigner verify --print-certs 自检签名，并打印上传命令
+```
+
+Linux / macOS 用同一个脚本的 bash 版本：
 
 ```bash
-export OPENGBOX_KEYSTORE=/path/to/release.keystore
-export OPENGBOX_KEYSTORE_PASSWORD=***
-export OPENGBOX_KEY_ALIAS=***
-export OPENGBOX_KEY_PASSWORD=***   # 省略则用 keystore 口令
+./tools/sign-release.sh \
+    --apk OpenGBox-app/app/build/outputs/apk/release/app-release-unsigned.apk \
+    --keystore ~/keys/opengbox-release.jks --alias opengbox
 ```
+
+```bash
+# 3) 上传到 GitHub Release（draft 由 CI 在打 v* tag 时创建）
+gh release upload v0.2.0 dist/app-release-signed.apk dist/SHA256SUMS.txt --clobber
+```
+
+三条纪律（`tools/sign-release.*` 的注释里也写着）：
+
+- **keystore 与口令离线备份**：丢了就再也发不了同签名的新版本（用户无法覆盖升级）；
+- **口令不要走命令行参数**：脚本用临时文件传给 `apksigner`，因为进程参数对同机其它用户可见；
+- **仓库里不能出现签名材料**：`.gitignore` 排除 `*.jks / *.keystore / *.p12 / *.pfx`，CI 里另有一条检查，
+  一旦 `git ls-files` 命中就直接 fail。
 
 ### CI
 
 `.github/workflows/ci.yml`：**每次 push 自动构建**（也可在 Actions 页面手动触发）——
-跑 `:core` 单测 → 构建 debug + release → 把两个 APK 作为 Artifact 上传（保留 30 天）。
-配了上面的签名 secrets 就产出已签名 release，否则是 `-unsigned`。CI 产物**不含**内置 microG。
+跑 `:core` 单测 → 构建 debug + release（均不签名）→ 生成 `SHA256SUMS.txt` →
+把 APK 与校验和作为 Artifact 上传（保留 30 天）。
+
+打 `v*` tag 时，CI 额外创建一个 **draft Release** 并把未签名产物挂上去：维护者下载 → 本地签名 →
+上传签名后的 APK 与新的校验和 → 点发布。CI 产物**不含**内置 microG。
 
 ### 模块
 

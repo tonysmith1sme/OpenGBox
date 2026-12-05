@@ -1,11 +1,11 @@
 name: CI
 
-# 每次推送都构建一次；也可以在 Actions 页面手动触发（workflow_dispatch）。
-# 想给 PR 也跑的话，把下面的 pull_request 块取消注释即可。
+# 每次推送都构建一次；打 v* tag 时会额外创建一个 draft Release。
+# 也可以在 Actions 页面手动触发（workflow_dispatch）。
 on:
   push:
     branches: ['**']
-  # pull_request:
+    tags: ['v*']
   workflow_dispatch:
 
 # 同一分支连续推送时取消上一轮，避免排队堆积
@@ -13,8 +13,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# 只读代码；创建 Release 需要 contents: write（仅 tag 构建用到）
 permissions:
-  contents: read
+  contents: write
 
 env:
   GRADLE_OPTS: >-
@@ -32,6 +33,19 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+
+      # 本项目的发布签名走"本地签 + 上传产物"：CI 只产出未签名包，永不接触私钥。
+      # 这一条是防呆：仓库里一旦出现 keystore / 签名私钥，直接 fail。
+      - name: 检查仓库里没有签名材料
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -Ei '\.(jks|keystore|p12|pfx)$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::仓库里出现了签名材料（不应入库）："
+            echo "$bad"
+            exit 1
+          fi
+          echo "OK：仓库内无 keystore"
 
       - name: 安装 JDK 17
         uses: actions/setup-java@v4
@@ -113,37 +127,11 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: ./gradlew :core:testDebugUnitTest "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
 
-      # 可选签名：仓库里不存 keystore。
-      # 配了 secrets.OPENGBOX_KEYSTORE_BASE64 等就产出「已签名 release」，
-      # 没配就是 app-release-unsigned.apk（制品名里会写明 unsigned）。
-      - name: 准备签名材料（可选）
-        id: signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.OPENGBOX_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.OPENGBOX_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.OPENGBOX_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.OPENGBOX_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::未配置签名 secrets，release 将产出未签名 APK"
-            exit 0
-          fi
-          KEYSTORE="$RUNNER_TEMP/opengbox-release.keystore"
-          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
-          {
-            echo "OPENGBOX_KEYSTORE=$KEYSTORE"
-            echo "OPENGBOX_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-            echo "OPENGBOX_KEY_ALIAS=$KEY_ALIAS"
-            echo "OPENGBOX_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
-          } >> "$GITHUB_ENV"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-
-      - name: 构建 debug + release
+      - name: 构建 debug + release（均不签名）
         working-directory: ${{ env.APP_DIR }}
         run: ./gradlew :app:assembleDebug :app:assembleRelease "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
 
-      - name: 收集 APK
+      - name: 收集 APK 并生成校验和
         id: collect
         working-directory: ${{ env.APP_DIR }}
         run: |
@@ -161,24 +149,38 @@ jobs:
             echo "::error::没有找到 release APK"
             exit 1
           fi
-          if [[ "$RELEASE_APK" == *unsigned* ]]; then
-            cp "$RELEASE_APK" "$OUT/OpenGBox-${VERSION}-release-unsigned-${SHORT_SHA}.apk"
-          else
-            cp "$RELEASE_APK" "$OUT/OpenGBox-${VERSION}-release-${SHORT_SHA}.apk"
-          fi
+          cp "$RELEASE_APK" "$OUT/OpenGBox-${VERSION}-release-unsigned-${SHORT_SHA}.apk"
 
+          ( cd "$OUT" && sha256sum *.apk > SHA256SUMS.txt )
           ls -lh "$OUT"
+          cat "$OUT/SHA256SUMS.txt"
+
           echo "dist=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
 
-      - name: 上传 APK（debug + release）
+      - name: 上传 APK（debug + release 未签名 + 校验和）
         uses: actions/upload-artifact@v4
         with:
           name: opengbox-apk-${{ steps.collect.outputs.version }}-${{ steps.collect.outputs.sha }}
-          path: ${{ steps.collect.outputs.dist }}/*.apk
+          path: ${{ steps.collect.outputs.dist }}/*
           if-no-files-found: error
           retention-days: 30
+
+      # 打 tag 时创建 draft Release：维护者下载未签名包 → 本机 tools/sign-release 签名
+      # → 把签名后的 APK 与新的 SHA256SUMS.txt 传上来 → 发布。
+      - name: 创建 draft Release（仅 tag）
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "$TAG" --notes \
+              "CI 构建产物（**未签名**）。维护者在本地用 tools/sign-release.ps1 / .sh 签名后，把签名后的 APK 与 SHA256SUMS.txt 上传到本 Release，再发布。"
+          fi
+          gh release upload "$TAG" "${{ steps.collect.outputs.dist }}"/* --clobber
 
       - name: 写构建摘要
         if: always()
@@ -189,22 +191,20 @@ jobs:
             echo "- 版本：\`${{ steps.collect.outputs.version }}\`"
             echo "- 提交：\`${{ steps.collect.outputs.sha }}\`"
             echo "- compileSdk：\`${{ steps.sdk.outputs.compile_sdk }}\`"
-            echo "- 签名：$( [ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "release 已用仓库 secrets 签名" || echo "release 未签名（未配置签名 secrets）" )"
+            echo "- 签名：**CI 不签名**（发布签名在本机完成，见 README「发布签名」）"
             echo ""
             echo "| 文件 | 说明 |"
             echo "|---|---|"
-            for f in "${{ steps.collect.outputs.dist }}"/*.apk; do
+            for f in "${{ steps.collect.outputs.dist }}"/*; do
               [ -e "$f" ] || continue
               size=$(du -h "$f" | cut -f1)
               case "$f" in
-                *debug*) desc="可直接安装（保留完整符号，体积大）" ;;
-                *unsigned*) desc="release 但未签名，安装前需自行签名" ;;
-                *) desc="release 已签名，可直接安装" ;;
+                *.apk) echo "| \`$(basename "$f")\`（$size） | 未签名产物 |" ;;
+                SHA256SUMS.txt) echo "| \`SHA256SUMS.txt\` | 校验和（签名前） |" ;;
               esac
-              echo "| \`$(basename "$f")\`（$size） | $desc |"
             done
             echo ""
-            echo "产物在本次运行页面的 **Artifacts** 区域下载（保留 30 天）。"
+            echo "签名与发布：\`tools/sign-release.ps1\` / \`tools/sign-release.sh\`，详见 README。"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # 测试报告只在失败时上传，正常构建不必占制品空间

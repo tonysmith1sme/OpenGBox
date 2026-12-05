@@ -28,3 +28,9 @@ Thumbs.db
 
 .verify/
 
+# 签名材料：发布签名只在维护者本机完成，绝不入库（CI 里也有一条检查会因此 fail）
+*.jks
+*.keystore
+*.p12
+*.pfx
+
