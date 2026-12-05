@@ -269,6 +269,24 @@ class GuestContext(
         return super.stopService(service)
     }
 
+    /**
+     * `startForegroundService`：与 `startService` 同一条路，但记下"必须先给前台通知"。
+     *
+     * 不覆盖的话会落到宿主 ContextImpl → 系统按宿主包名找组件 → 找不到 → 应用崩在
+     * `Context.startForegroundService()` 这一行（音乐/下载/导航/推送类应用的首屏初始化）。
+     */
+    override fun startForegroundService(service: Intent): ComponentName? {
+        val target = service.component?.packageName ?: service.`package`
+        if (ServiceRoute.decide(target, guestPackage, containerPackages()) == ServiceRoute.Kind.CROSS_PROCESS) {
+            return startService(service)
+        }
+        serviceHost?.startForegroundService(service, guestPackage, instanceId)?.let {
+            onLog("startForegroundService → 容器内：${it.flattenToShortString()}")
+            return it
+        }
+        return super.startForegroundService(service)
+    }
+
     private fun trace(conn: ServiceConnection, intent: Intent): ServiceConnection {
         val sink = traceSink ?: return conn
         val tag = intent.action ?: intent.component?.className ?: "bindService"

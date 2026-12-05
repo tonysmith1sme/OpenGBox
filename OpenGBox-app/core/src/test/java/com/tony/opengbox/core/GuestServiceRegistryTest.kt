@@ -75,4 +75,24 @@ class GuestServiceRegistryTest {
         r.onUnbind("com.a", "Svc")
         assertEquals(0, r.find("com.a", "Svc")?.connections)
     }
+
+    @Test
+    fun `前台服务状态可登记与撤销`() {
+        // 前台通知的登记/撤销必须和服务状态同步：
+        // 服务销毁却没撤通知 → 通知栏留下划不掉的常驻通知。
+        val r = registry()
+        r.onStart("com.a", "Svc")
+        r.onForeground("com.a", "Svc", true)
+        assertEquals(1, r.foregroundEntries().size)
+        assertTrue(r.find("com.a", "Svc")!!.foreground)
+
+        r.onForeground("com.a", "Svc", false)
+        assertEquals(0, r.foregroundEntries().size)
+        assertFalse(r.find("com.a", "Svc")!!.foreground)
+
+        // 登记前台但服务没 start 过也要能记账（startForegroundService 的时序）
+        r.onForeground("com.b", "Svc2", true)
+        assertEquals(1, r.foregroundEntries().size)
+        assertEquals("com.b", r.foregroundEntries().single().instanceKey)
+    }
 }

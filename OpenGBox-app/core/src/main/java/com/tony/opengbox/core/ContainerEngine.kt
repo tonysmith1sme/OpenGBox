@@ -179,6 +179,10 @@ class ContainerEngine private constructor(context: Context) {
     @Volatile
     private var notificationResult: com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result? = null
 
+    /** 通知桥实例（前台服务通知也从这里重发）。 */
+    @Volatile
+    private var notificationBridge: com.tony.opengbox.core.engine.systemservice.NotificationBridge? = null
+
     @Volatile
     private var hostingResult: com.tony.opengbox.core.engine.application.ActivityThreadHook.Result? = null
 
@@ -196,6 +200,13 @@ class ContainerEngine private constructor(context: Context) {
     @Synchronized
     fun installFrameworkHooks(): com.tony.opengbox.core.engine.systemservice.AmHook.Result {
         amHookResult?.let { return it }
+
+        // 组件桩接线（幂等）：桩被系统拉起后能落到容器里的 guest 组件
+        if (com.tony.opengbox.core.engine.proxy.StubDispatch.handler == null) {
+            com.tony.opengbox.core.engine.proxy.StubDispatch.handler =
+                com.tony.opengbox.core.engine.proxy.StubHandler(this, appContext)
+            com.tony.opengbox.core.engine.logger.Logger.i("stub dispatch: 已接线（Service 桩 → 容器 Service 宿主）")
+        }
         val hook = com.tony.opengbox.core.engine.systemservice.AmHook(
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
@@ -234,14 +245,26 @@ class ContainerEngine private constructor(context: Context) {
         com.tony.opengbox.core.engine.logger.Logger.i("account inject: $accountInjectResult")
 
         notificationResult = runCatching {
-            com.tony.opengbox.core.engine.systemservice.NotificationBridge(
+            val bridge = com.tony.opengbox.core.engine.systemservice.NotificationBridge(
                 context = appContext,
                 log = { com.tony.opengbox.core.engine.logger.Logger.i("notify: $it") },
-            ).install()
+            )
+            notificationBridge = bridge
+            bridge.install()
         }.getOrElse {
             com.tony.opengbox.core.engine.systemservice.NotificationBridge.Result(false, "${it.javaClass.simpleName}: ${it.message}")
         }
         com.tony.opengbox.core.engine.logger.Logger.i("notification bridge: $notificationResult")
+
+        // 前台服务通知：`Service.startForeground` 走 AMS（没 token 会崩），
+        // AmHook 把 Notification 对象递过来，这里换成宿主的渠道重发。
+        services.foregroundNotifier = { pkg, id, notification ->
+            val bridge = notificationBridge
+            if (bridge != null) {
+                if (notification != null) bridge.postForeground(pkg, id, notification)
+                else bridge.cancelForeground(pkg, id)
+            }
+        }
 
         // JobScheduler：guest 注册的后台任务归属宿主 uid，系统会以"包未安装"拒绝；
         // 这里直接应答成功但不真的调度（容器里不该跑后台任务）。

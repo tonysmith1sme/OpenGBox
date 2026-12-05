@@ -271,7 +271,30 @@ class NotificationBridge(
         }.getOrNull()
     }
 
-    private fun post(request: NotificationRequest, notification: Notification) {
+    /**
+     * 前台服务通知（`Service.startForeground`）。
+     *
+     * 这条链路和 `notify()` 完全不同：`startForeground` 走的是
+     * `IActivityManager.setServiceForeground(ComponentName, IBinder token, int id, Notification, …)`，
+     * 拿不到 `INotificationManager` 那条 tap。guest 的 Service 没有系统登记的 token，
+     * 把调用转给 AMS 只会得到 "Service not registered" 异常 —— 所以由 [AmHook]
+     * 在 Java 层（能直接拿到 Notification 对象）把通知交到这里重发。
+     *
+     * 与普通通知的区别：常驻、不可划走、点击回容器页。
+     */
+    fun postForeground(pkg: String, id: Int, notification: Notification) {
+        post(NotificationRequest(pkg = pkg, opPkg = pkg, tag = null, id = id, notificationOffset = -1), notification, ongoing = true)
+    }
+
+    /** `stopForeground`：撤掉对应 id 的宿主通知。 */
+    fun cancelForeground(pkg: String, id: Int) {
+        runCatching {
+            manager?.cancel(pkg, id)
+            log("foreground cancel：pkg=$pkg id=$id")
+        }
+    }
+
+    private fun post(request: NotificationRequest, notification: Notification, ongoing: Boolean = false) {
         val nm = manager ?: run {
             log("宿主没有 NotificationManager")
             return
@@ -300,7 +323,8 @@ class NotificationBridge(
             .setContentTitle(title ?: label)
             .setContentText(text)
             .setContentIntent(openIntent(request.pkg))
-            .setAutoCancel(true)
+            .setAutoCancel(!ongoing)
+            .setOngoing(ongoing)
 
         // 角标数字：优先用 guest 自己设的 number，没有就按"该应用当前通知数"计
         runCatching {

@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import android.app.Notification
 import android.app.Service
 import android.content.ComponentName
 import android.content.Context
@@ -56,6 +57,17 @@ class GuestServiceHost(
 
     private val main = Handler(Looper.getMainLooper())
     private val running = HashMap<String, Running>()
+
+    /**
+     * 前台服务通知的外发通道（由引擎接到 [com.tony.opengbox.core.engine.systemservice.NotificationBridge]）。
+     *
+     * `notification == null` 表示 `stopForeground`。
+     */
+    @Volatile
+    var foregroundNotifier: ((pkg: String, id: Int, notification: Notification?) -> Unit)? = null
+
+    /** service key → 前台通知 id（用于 stopForeground / 服务销毁时清理）。 */
+    private val foregroundIds = HashMap<String, Int>()
 
     /** 服务状态登记（GBox `server/customservice` 的一层）：与 running 同步，供诊断/跨进程复用。 */
     private val registry = com.tony.opengbox.core.engine.server.customservice.GuestServiceRegistry()
@@ -128,6 +140,80 @@ class GuestServiceHost(
         return true
     }
 
+    // ---------------------------------------------------------------- 前台服务 / 自停
+
+    /**
+     * `Service.startForeground(id, notification)` / `stopForeground(...)`。
+     *
+     * 为什么必须在 AmHook 里拦：guest 的 Service 是我们反射 `attach` 出来的，
+     * 系统里**没有对应 ServiceRecord**，`mToken` 为 null。原样调 AMS 会抛
+     * "Service not registered: <pkg>/<cls>"，`startForegroundService` 起的应用
+     * （音乐、下载、导航、推送）会直接崩在这一行。
+     *
+     * 这里把通知交给宿主重发（[foregroundNotifier]），并登记 id 用于后续撤回。
+     *
+     * @param notification null = stopForeground
+     * @return true 表示已接管（调用方不必再转给系统）
+     */
+    @Synchronized
+    fun setForeground(component: ComponentName?, id: Int, notification: Notification?): Boolean {
+        val cn = component ?: return false
+        val k = key(cn)
+        val instanceKey = running[k]?.instance?.app?.instanceKey ?: cn.packageName
+        if (notification == null) {
+            val previous = foregroundIds.remove(k) ?: id
+            runCatching { foregroundNotifier?.invoke(cn.packageName, previous, null) }
+                .onFailure { log("stopForeground 异常 ${it.javaClass.simpleName}: ${it.message}") }
+            registry.onForeground(instanceKey, cn.className, false)
+            log("service stopForeground: ${cn.flattenToShortString()} id=$previous")
+            return true
+        }
+        foregroundIds[k] = id
+        registry.onForeground(instanceKey, cn.className, true)
+        runCatching { foregroundNotifier?.invoke(cn.packageName, id, notification) }
+            .onFailure { log("startForeground 通知重发失败 ${it.javaClass.simpleName}: ${it.message}") }
+        log("service startForeground: ${cn.flattenToShortString()} id=$id")
+        return true
+    }
+
+    /** 当前处于前台状态的组件（诊断/测试用）。 */
+    @Synchronized
+    fun foregroundComponents(): Set<String> = foregroundIds.keys.toSet()
+
+    /**
+     * `Service.stopSelf()` / `stopSelfResult(startId)` → `IActivityManager.stopServiceToken`。
+     *
+     * 同样因为 token 为 null，转发给系统只会失败；这里按组件找到运行中的实例自行收尾。
+     */
+    @Synchronized
+    fun stopSelf(component: ComponentName?, startId: Int): Boolean {
+        val cn = component ?: return false
+        val r = running[key(cn)] ?: return false
+        log("service stopSelf: ${cn.flattenToShortString()} startId=$startId")
+        r.started = false
+        if (r.connections == 0) stopInstance(r)
+        return true
+    }
+
+    /** 启动方式（`startForegroundService` 必须比 `startService` 更早给出前台通知才不算违规）。 */
+    @Synchronized
+    fun startForegroundService(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
+        val cn = start(intent, callerPackage, callerInstanceId) ?: return null
+        markForegroundRequired(cn)
+        return cn
+    }
+
+    private val foregroundRequired = HashSet<String>()
+
+    private fun markForegroundRequired(cn: ComponentName) {
+        foregroundRequired += key(cn)
+    }
+
+    /** 是否在用 `startForegroundService` 语义启动、且还没转成前台（诊断用）。 */
+    @Synchronized
+    fun pendingForeground(): Set<String> =
+        foregroundRequired.filter { it !in foregroundIds }.toSet()
+
     @Synchronized
     fun destroyAll() {
         running.values.toList().forEach { stopInstance(it) }
@@ -186,6 +272,10 @@ class GuestServiceHost(
 
     private fun stopInstance(r: Running) {
         running.remove(key(r.component))
+        // 前台通知必须一起撤掉，否则服务已销毁、通知栏还常驻（"划不掉的通知"）
+        foregroundIds.remove(key(r.component))?.let { id ->
+            runCatching { foregroundNotifier?.invoke(r.component.packageName, id, null) }
+        }
         runCatching { registry.onStop(r.instance.app.instanceKey, r.component.className) }
         runCatching { r.service.onUnbind(Intent()) }
         runCatching {

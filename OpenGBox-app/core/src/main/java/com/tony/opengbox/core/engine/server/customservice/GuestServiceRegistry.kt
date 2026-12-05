@@ -23,6 +23,8 @@ class GuestServiceRegistry {
         var connections: Int = 0,
         var started: Boolean = false,
         var state: State = State.CREATED,
+        /** 是否处于 `startForeground` 状态（通知常驻）。 */
+        var foreground: Boolean = false,
     ) {
         val key: String get() = "$instanceKey/$className"
     }
@@ -64,8 +66,19 @@ class GuestServiceRegistry {
         return canStop
     }
 
-    /** 停止：从表里移除。 */
+    /** 前台服务状态变化（`startForeground` / `stopForeground`）。 */
     @Synchronized
+    fun onForeground(instanceKey: String, className: String, foreground: Boolean): Entry {
+        val entry = register(instanceKey, className)
+        entry.foreground = foreground
+        return entry
+    }
+
+    /** 当前处于前台状态的服务。 */
+    @Synchronized
+    fun foregroundEntries(): List<Entry> = entries.values.filter { it.foreground }
+
+    /** 停止：从表里移除。 */    @Synchronized
     fun onStop(instanceKey: String, className: String): Boolean =
         entries.remove("$instanceKey/$className") != null
 

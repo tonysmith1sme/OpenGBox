@@ -237,9 +237,27 @@ class FrameworkProxy(
             "equals" -> return proxy === argv.getOrNull(0)
         }
         runCatching { intercept(method, argv) }
-            .onSuccess { if (it != null) return it }
+            .onSuccess { r ->
+                // HANDLED：明确"已处理且不转发"。void 方法没法用非 null 值表达
+                //（代理会把任何非 null 当作返回值），所以用哨兵 + 按返回类型给默认值。
+                if (r === HANDLED) return defaultValueOf(method.returnType)
+                if (r != null) return r
+            }
             .onFailure { log("$label.${method.name} 拦截异常：${it.javaClass.simpleName}: ${it.message}") }
         return forward(method, argv)
+    }
+
+    private fun defaultValueOf(type: Class<*>): Any? = when (type) {
+        Void.TYPE -> null
+        java.lang.Boolean.TYPE -> false
+        Integer.TYPE -> 0
+        java.lang.Long.TYPE -> 0L
+        java.lang.Float.TYPE -> 0f
+        java.lang.Double.TYPE -> 0.0
+        java.lang.Short.TYPE -> 0.toShort()
+        java.lang.Byte.TYPE -> 0.toByte()
+        Character.TYPE -> ' '
+        else -> null
     }
 
     private fun forward(method: Method, argv: Array<Any?>): Any? = try {
@@ -252,6 +270,15 @@ class FrameworkProxy(
     }
 
     companion object {
+        /**
+         * `intercept` 的哨兵返回值：**已处理，不要转发**。
+         *
+         * 为什么需要：void 方法（`setServiceForeground`、`stopServiceToken` 这类）
+         * 无法用"返回非 null"表达"拦下了"，null 又等于"继续转发"。不区分的话，
+         * 前台服务的调用仍会打到系统，AMS 以 "Service not registered" 抛异常。
+         */
+        val HANDLED: Any = Any()
+
         fun create(
             interfaceName: String,
             real: Any,
