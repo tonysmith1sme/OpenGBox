@@ -786,11 +786,7 @@ class GuestActivityHost(private val host: Activity) {
             // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
             // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
-                val guestLoader = (activity.baseContext as? android.content.ContextWrapper)?.let { it }
-                val loader = runCatching { activity.classLoader }.getOrNull()
-                    ?: activity.application?.classLoader
-                    ?: javaClass.classLoader
-                attachViewTreeOwners(decor, loader ?: javaClass.classLoader)
+                attachViewTreeOwners(decor, pickGuestLoader(activity, instance.context))
                 steps += "ViewTree owners 已挂载（Compose 可组合）"
             }.onFailure {
                 steps += "ViewTree owners 挂载失败: " + it.javaClass.simpleName
@@ -1242,6 +1238,46 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
+
+    /**
+     * 挑一个**真能加载 guest 库**的 ClassLoader。
+     *
+     * `Activity.getClassLoader()` 在容器里并不可靠：它取自 `ContextImpl.mClassLoader`，
+     * 有的 attach 路径下还是宿主的 PathClassLoader —— 那样取 `androidx.lifecycle.LifecycleOwner`
+     * 会 `ClassNotFoundException`，ViewTree owners 就静默退回宿主侧（等于没装）。
+     * 所以这里按"能加载 LifecycleOwner"来验收，第一个通过的才用。
+     */
+    private fun pickGuestLoader(activity: Activity, guestContext: android.content.Context?): ClassLoader {
+        val candidates = listOfNotNull(
+            runCatching { guestContext?.classLoader }.getOrNull(),
+            runCatching { activity.application?.classLoader }.getOrNull(),
+            runCatching { activity.classLoader }.getOrNull(),
+            runCatching { activity.baseContext?.classLoader }.getOrNull(),
+        ).distinctBy { System.identityHashCode(it) }
+        val probe = "androidx.lifecycle.LifecycleOwner"
+        val report = candidates.joinToString("/") { l ->
+            val a = runCatching { l.loadClass("androidx.compose.ui.platform.ComposeView") }.isSuccess
+            val b = runCatching { l.loadClass("androidx.lifecycle.LifecycleOwner") }.isSuccess
+            "${l.javaClass.simpleName}:lifecycle=$b compose=$a"
+        }
+        steps += "ViewTree owners：loader 候选=$report"
+        candidates.forEach { l ->
+            if (l is dalvik.system.DexClassLoader) {
+                steps += "ViewTree owners：dex=${runCatching { l.toString() }.getOrNull()}"
+            }
+        }
+        // 优先 DexClassLoader：guest 的 dex/androidx/R.id 都在它里面。PathClassLoader 是宿主那套，
+        // 用它设 tag 等于没设（guest 查的是自己的 id）。
+        val ordered = candidates.filterIsInstance<dalvik.system.DexClassLoader>() + candidates
+        ordered.forEach { loader ->
+            if (runCatching { loader.loadClass(probe) }.isSuccess) {
+                steps += "ViewTree owners：选中 ${loader.javaClass.simpleName}"
+                return loader
+            }
+        }
+        steps += "ViewTree owners：没有能加载 $probe 的 loader（退回宿主侧）"
+        return javaClass.classLoader
+    }
 
     /**
      * 把三个 owner 挂到 guest 根视图上（Compose 组合所需）。

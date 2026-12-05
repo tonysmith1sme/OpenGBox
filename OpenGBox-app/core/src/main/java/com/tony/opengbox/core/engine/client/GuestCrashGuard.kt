@@ -36,13 +36,17 @@ object GuestCrashGuard {
      * 装上容错网。可重复调用：应用自己可能在 `Application.onCreate` 里替换默认处理器
      * （Play Store 就有自己的 CrashDetector），所以创建完 Application 之后要再包一层。
      */
-    fun install(log: (String) -> Unit) {
+    fun install(@Suppress("UNUSED_PARAMETER") log: (String) -> Unit) {
+        // 注意：这里**不能**用调用方传进来的 log —— 那个 lambda 多数是往"步骤列表"里塞，
+        // 等容器页 attach 结束时才一次性刷出去；运行时异常发生在之后，就永远看不到。
+        // 容错网的日志必须直接进 engine.log。
+        val emit: (String) -> Unit = { com.tony.opengbox.core.engine.logger.Logger.i(it) }
         val current = Thread.getDefaultUncaughtExceptionHandler()
         if (current === installed) return
         val handler = Thread.UncaughtExceptionHandler { thread, error ->
             val isMain = thread === Looper.getMainLooper()?.thread
             val tolerated = !isMain && tolerable(error)
-            log(
+            emit(
                 "guest 未捕获异常：${thread.name}（主线程=$isMain）" +
                     "${error.javaClass.name}: ${error.message?.take(160)} 容错=$tolerated",
             )
@@ -54,7 +58,7 @@ object GuestCrashGuard {
         }
         installed = handler
         Thread.setDefaultUncaughtExceptionHandler(handler)
-        startWatchdog(log, handler)
+        startWatchdog(emit, handler)
     }
 
     /**
@@ -63,29 +67,59 @@ object GuestCrashGuard {
      * 进程照样被 SIGKILL。这里定期把我们的处理器补到那些线程上（主线程除外），
      * 让"容器固有异常"有机会被容错掉。
      */
-    private fun startWatchdog(log: (String) -> Unit, handler: Thread.UncaughtExceptionHandler) {
+    private fun startWatchdog(emit: (String) -> Unit, handler: Thread.UncaughtExceptionHandler) {
         if (watchdogStarted) return
         watchdogStarted = true
         Thread({
             var stamped = 0
+            var reportedError = false
+            var ticks = 0
             while (true) {
-                runCatching {
+                try {
                     // 应用可能在任何时刻换掉默认处理器（Play Store 的 CrashDetector 是懒安装），
                     // 这里定期抢回来，否则容错网形同虚设。
                     if (Thread.getDefaultUncaughtExceptionHandler() !== handler) {
                         Thread.setDefaultUncaughtExceptionHandler(handler)
                     }
                     val main = Looper.getMainLooper()?.thread
-                    Thread.getAllStackTraces().keys.forEach { t ->
+                    val threads = runCatching { Thread.getAllStackTraces().keys.toList() }
+                        .getOrElse {
+                            if (!reportedError) {
+                                reportedError = true
+                                emit("容错网：枚举线程失败 ${it.javaClass.simpleName}: ${it.message}")
+                            }
+                            emptyList()
+                        }
+                    threads.forEach { t ->
                         if (t === Thread.currentThread() || t === main) return@forEach
-                        if (t.uncaughtExceptionHandler !== handler) {
-                            t.uncaughtExceptionHandler = handler
-                            stamped++
+                        runCatching {
+                            if (t.uncaughtExceptionHandler !== handler) {
+                                t.uncaughtExceptionHandler = handler
+                                stamped++
+                            }
+                        }.onFailure {
+                            if (!reportedError) {
+                                reportedError = true
+                                emit("容错网：装线程失败 ${it.javaClass.simpleName}: ${it.message}")
+                            }
                         }
                     }
+                    ticks++
+                    // 前几次接管 + 每 4 秒心跳：确认看门狗真的活着（否则容错网等于没有）
+                    if (stamped in 1..5 || ticks % 16 == 0) {
+                        emit("容错网：已接管 $stamped 个后台线程（在线程 ${threads.size} 个）")
+                    }
+                } catch (t: Throwable) {
+                    if (!reportedError) {
+                        reportedError = true
+                        emit("容错网：看门狗异常 ${t.javaClass.simpleName}: ${t.message}")
+                    }
                 }
-                if (stamped in 1..3) log("容错网：已接管 $stamped 个后台线程的异常处理")
-                Thread.sleep(250)
+                try {
+                    Thread.sleep(150)
+                } catch (ignored: InterruptedException) {
+                    // 被中断也要继续：容错网不能因为一次中断就永久失效
+                }
             }
         }, "opengbox-crash-guard").apply { isDaemon = true }.start()
     }
