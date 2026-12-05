@@ -836,9 +836,13 @@ class GuestActivityHost(private val host: Activity) {
                             )
                             dlg.show()
                             realDialog = dlg
-                            logLine("真实窗口模式：Dialog 已显示（decor 有真 ViewRootImpl）")
+                            com.tony.opengbox.core.engine.logger.Logger.i("真实窗口模式：Dialog 已显示（decor 有真 ViewRootImpl）")
+                            // 3 秒后把真实窗口里的视图树打一遍：确认 ComposeView 到底有没有测量
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                runCatching { dumpTree(decor, "real-window") }
+                            }, 3000)
                         }.onFailure {
-                            logLine("真实窗口模式：Dialog 失败 ${it.javaClass.simpleName}: ${it.message}")
+                            com.tony.opengbox.core.engine.logger.Logger.i("真实窗口模式：Dialog 失败 ${it.javaClass.simpleName}: ${it.message}")
                         }
                     }, 400)
                     steps += "真实窗口模式：已排队 Presentation"
@@ -1191,6 +1195,29 @@ class GuestActivityHost(private val host: Activity) {
                 seen++
             }
         }, "opengbox-res-watch").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 从任意根视图打一份"轻量视图树"（类名 + 尺寸 + 可见性），只给诊断用。
+     * 真实窗口模式下画布桥不再驱动，所以原来 TREE 那套日志不会出现，需要这个。
+     */
+    private fun dumpTree(root: android.view.View, tagName: String) {
+        val sb = StringBuilder()
+        var nodes = 0
+        fun walk(v: android.view.View, depth: Int) {
+            if (nodes > 60 || depth > 12) return
+            nodes++
+            if (depth > 0) sb.append(" | ")
+            sb.append(v.javaClass.simpleName)
+                .append('@').append(System.identityHashCode(v) % 10000)
+                .append('[').append(v.width).append('x').append(v.height)
+                .append(" v=").append(v.visibility).append(']')
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
+            }
+        }
+        walk(root, 0)
+        com.tony.opengbox.core.engine.logger.Logger.i("TREE($tagName) nodes=$nodes $sb")
     }
 
     private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent) {
