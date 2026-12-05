@@ -100,6 +100,8 @@ libopengbox-io.so —— 两套后端，同一批调用点
 
 **机型模板**改的是本进程的 `Build.*`（`static final` 字段用 Unsafe 直写）：只影响装 guest 的 `:gN` 进程，宿主界面不受影响；`Build.VERSION.SDK_INT/RELEASE` 刻意不动，避免框架里的版本分支错乱。
 
+**SurfaceView 的画面不在 `View.draw` 里**（由 SurfaceFlinger 单独合成），而且 guest 窗口不在 WMS 里、SurfaceView 连 Surface 都建不起来。做法是把这些 SurfaceView **搬进宿主窗口**：原地留同尺寸占位（guest 布局不变），它自己挂到宿主的 overlay 层上——于是 Surface 正常创建、`lockCanvas` 可用、图层由系统合成。坐标每帧按占位 View 在 guest 树里的位置换算（搬走之后它自己的父链就不能用了）。
+
 ## 状态
 
 在 Android 15（API 35）**x86_64 模拟器**上逐项验证过：
@@ -126,6 +128,7 @@ libopengbox-io.so —— 两套后端，同一批调用点
 | 存储伪造：`getTotalBytes/getFreeBytes` 报容器配额（实测 64 GiB / 63 GiB） | ✅ |
 | 机型模板：10 个内置机型写入容器进程 `Build.*`（实测 Redmi K70 → `Build=Redmi/Xiaomi/23113RKC6C`） | ✅ |
 | 崩溃治理：记录 + 按签名聚类 + TopN（实测 `IllegalStateException ×3`） | ✅ |
+| SurfaceView 桥：视频/相机/游戏图层搬进宿主窗口（实测 `surfaceCreated=true`、画面可见、点击可穿透） | ✅ |
 
 native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
@@ -140,6 +143,8 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 - **Play Store 下载受限**：APKMirror 有 Cloudflare，程序化请求一律 403，已降级为「用系统浏览器打开 + 自行导入」
 - **microG 版 Play Store 没有商店界面**：入口页只做路由，真正的商店 UI 需要工作资料账号
 - **`getpid`/`getppid` 未伪造**：只做 uid，避免破坏 binder 语义
+- **SurfaceView 桥只搬 `SurfaceView`**：`TextureView` 的内容同样不在 `View.draw` 里，但它依赖完成回调与硬件层，搬出去更脆，目前只做检测与日志提示；一个页面里有多个 SurfaceView 的情况也没实测过
+- **SurfaceView 的性能未测**：图层由系统合成，理论上比软件绘制快，但没有在真实视频应用上量过帧率
 
 ## TODO
 
@@ -156,6 +161,8 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 - [ ] 通知按钮的语义：点击会带着原 action 的 Intent 回到容器页由应用处理，并在前台执行；
       要做到"后台静默执行"需要在容器内还原 Broadcast/Service 的送达语义
 - [ ] 崩溃治理的下一步：TopN 有了数据来源，但"按簇自动归因 + 修复回归"仍要靠基准应用集
+- [ ] SurfaceView 桥的下一步：`TextureView` 搬运（或改用 VirtualDisplay 回采）、
+      一页多个 SurfaceView、以及真实视频应用上的帧率/功耗实测
 - [ ] 基准应用集从未跑过（`docs/09` 的退出标准还没有数据支撑）
 
 **明确不做**
