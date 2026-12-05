@@ -92,6 +92,19 @@ object CrossAppProviderBootstrap {
             packageName == "com.android.vending.mgc"
 
     /**
+     * 取（必要时现建）某个容器 authority 对应的 provider 实例，给宿主中继 provider 用。
+     */
+    fun ensureProvider(
+        authority: String,
+        hostContext: Context,
+        log: (String) -> Unit = {},
+    ): android.content.ContentProvider? {
+        GuestProviderRegistry.instanceFor(authority)?.let { return it }
+        ensure(authority, hostContext, log)
+        return GuestProviderRegistry.instanceFor(authority)
+    }
+
+    /**
      * @return 该 authority 是否已经可以应答（true 时调用方再取 [GuestProviderRegistry.holderFor]）
      */
     @Synchronized

@@ -80,6 +80,24 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
+
+        <!-- 容器内 guest 启动时需要的 GMS authority：声明在宿主清单里，系统才"认识"它们，
+             否则系统侧 checkContentProviderAccess 会直接抛
+             "Failed to find provider … expected to find a valid ContentProvider"。
+             真正的数据仍由容器内的 guest provider 提供，这几个类只做转发。
+             注意：这几个 authority 与真机 GMS 冲突，只能安装在**没有 GMS 的设备**上。 -->
+        <provider
+            android:name="com.tony.opengbox.core.engine.server.virtualservice.GservicesRelay"
+            android:authorities="com.google.android.gsf.gservices"
+            android:exported="false" />
+        <provider
+            android:name="com.tony.opengbox.core.engine.server.virtualservice.PhenotypeRelay"
+            android:authorities="com.google.android.gms.phenotype"
+            android:exported="false" />
+        <provider
+            android:name="com.tony.opengbox.core.engine.server.virtualservice.ChimeraRelay"
+            android:authorities="com.google.android.gms.chimera"
+            android:exported="false" />
     </application>
 
 </manifest>

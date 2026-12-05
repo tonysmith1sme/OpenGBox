@@ -43,7 +43,15 @@ object GuestLoader {
     ): ClassLoader {
         require(apks.isNotEmpty()) { "至少需要一个 APK" }
         optDir.mkdirs()
-        val dexPath = apks.joinToString(File.pathSeparator) { it.absolutePath }
+        // 把系统的 org.apache.http.legacy 带上：Play Store 依赖 `org.apache.http.*`，
+        // 而这个库不在 boot classloader 里（系统应用靠 <uses-library> 加载），
+        // 不显式加进 dexPath 就会 NoClassDefFoundError: Lorg/apache/http/ProtocolVersion;
+        val legacyHttp = File("/system/framework/org.apache.http.legacy.jar")
+        val entries = buildList {
+            addAll(apks.map { it.absolutePath })
+            if (legacyHttp.isFile) add(legacyHttp.absolutePath)
+        }
+        val dexPath = entries.joinToString(File.pathSeparator)
         return DexClassLoader(dexPath, optDir.absolutePath, libDir?.absolutePath, parent)
     }
 

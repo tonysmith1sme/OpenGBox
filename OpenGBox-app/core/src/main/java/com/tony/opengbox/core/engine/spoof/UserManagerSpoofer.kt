@@ -27,6 +27,7 @@ class UserManagerSpoofer(
     private var installed = false
 
     private var unlockQueries = 0
+    private var userEnumerations = 0
 
     fun status(): String = when {
         installed -> "用户状态：已接管（isUserUnlocked→true 应答 $unlockQueries 次）"
@@ -63,9 +64,19 @@ class UserManagerSpoofer(
             name.startsWith("isUserForeground") ||
             name.startsWith("isUserStarting") ||
             name.startsWith("isUserSwitcherEnabled")
-        if (!unlocked) return null
-        unlockQueries++
-        if (unlockQueries <= 5) log("用户状态：$name → true（否则 Play Store 会以为还在 direct boot）")
-        return ServiceBinderSpoofer.fabricated(true)
+        if (unlocked) {
+            unlockQueries++
+            if (unlockQueries <= 5) log("用户状态：$name → true（否则 Play Store 会以为还在 direct boot）")
+            return ServiceBinderSpoofer.fabricated(true)
+        }
+
+        // 枚举用户需要 MANAGE_USERS / CREATE_USERS 权限，guest 用的是宿主 uid，必然被拒
+        // （Play Store 启动时直接 FATAL：SecurityException … to: query users）。
+        if (name.startsWith("queryUsers") || name == "getUsers" || name.startsWith("getUsers")) {
+            userEnumerations++
+            if (userEnumerations <= 5) log("用户状态：$name → 空列表（枚举用户需要 MANAGE_USERS）")
+            return CollectionShapes.empty(returnType, log)?.let { ServiceBinderSpoofer.fabricated(it) }
+        }
+        return null
     }
 }

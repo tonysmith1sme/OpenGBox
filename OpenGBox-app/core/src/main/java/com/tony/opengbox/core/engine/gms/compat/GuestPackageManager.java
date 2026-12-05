@@ -648,6 +648,52 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     @Override
+    /**
+     * APEX/模块信息。系统 PackageManager 的默认实现直接抛
+     * {@code UnsupportedOperationException: getInstalledModules not implemented in subclass}，
+     * Play Store 启动时会调它（实测 FATAL：AsyncTask 里崩），容器里没有模块概念，返回空表。
+     */
+    public java.util.List<android.content.pm.ModuleInfo> getInstalledModules(int flags) {
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * 安装来源信息。系统 PackageManager 的默认实现直接抛
+     * {@code UnsupportedOperationException: getInstallSourceInfo not implemented}
+     * （Play Store 启动时调它 → AsyncTask FATAL）。容器里 guest 不是系统安装的，
+     * 拿宿主 PMS 也查不到，返回 null 让调用方走"未知来源"分支。
+     */
+    public android.content.pm.InstallSourceInfo getInstallSourceInfo(java.lang.String packageName) {
+        try {
+            return base.getInstallSourceInfo(packageName);
+        } catch (Throwable ignored) {
+            // 容器里的 guest 不是系统装的，宿主也查不到 —— 但调用方会直接解引用返回值
+            // （实测 Play Store: NPE Attempt to invoke 'getClass()' on a null object reference），
+            // 所以构造一个"来源未知"的 InstallSourceInfo 给它。
+            return unknownInstallSource(packageName);
+        }
+    }
+
+    /** 反射 + Parcel 组装 InstallSourceInfo（构造器是隐藏的，走 CREATOR 最稳）。 */
+    private static android.content.pm.InstallSourceInfo unknownInstallSource(String packageName) {
+        android.os.Parcel parcel = android.os.Parcel.obtain();
+        try {
+            parcel.writeString(null);            // initiatingPackageName
+            parcel.writeParcelable(null, 0);     // initiatingSigningInfo
+            parcel.writeString(null);            // originatingPackageName
+            parcel.writeParcelable(null, 0);     // originatingSigningInfo
+            parcel.writeString(packageName);     // packageName
+            parcel.writeString(null);            // updateOwnerPackageName
+            parcel.writeInt(0);                  // packageSource
+            parcel.setDataPosition(0);
+            return android.content.pm.InstallSourceInfo.CREATOR.createFromParcel(parcel);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            parcel.recycle();
+        }
+    }
+
     public android.content.pm.ProviderInfo resolveContentProvider(java.lang.String p0, int p1) {
         // 容器里的 provider（尤其是 microG 声明的 com.google.android.gsf.gservices）对系统的 PMS 不存在。
         // Play Store 的 config 加载会先问 PMS，拿不到就直接报

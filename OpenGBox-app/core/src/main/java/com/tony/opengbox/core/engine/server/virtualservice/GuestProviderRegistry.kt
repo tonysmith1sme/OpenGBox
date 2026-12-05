@@ -49,6 +49,9 @@ object GuestProviderRegistry {
         }
     }
 
+    /** 已创建的实例（没有就返回 null，不会触发创建）。 */
+    fun instanceFor(authority: String): ContentProvider? = synchronized(this) { instances[authority] }
+
     /** 已登记（可能还没实例化）的 authority 的 ProviderInfo —— 给包管理视图用。 */
     fun infoOf(authority: String): ProviderInfo? = entries[authority]?.info
 

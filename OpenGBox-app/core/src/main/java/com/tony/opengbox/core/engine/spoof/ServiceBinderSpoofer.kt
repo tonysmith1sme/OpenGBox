@@ -87,7 +87,8 @@ object ServiceBinderSpoofer {
 
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {
-                "asBinder" -> return@InvocationHandler (proxy as? IInterface)?.asBinder()
+                // 不能调 proxy.asBinder()：会重新进本 handler，直接 StackOverflowError（实测踩到）
+                "asBinder" -> return@InvocationHandler realBinder
                 "toString" -> return@InvocationHandler "$label(spoof)"
                 "hashCode" -> return@InvocationHandler System.identityHashCode(proxy)
                 "equals" -> return@InvocationHandler proxy === args?.getOrNull(0)
