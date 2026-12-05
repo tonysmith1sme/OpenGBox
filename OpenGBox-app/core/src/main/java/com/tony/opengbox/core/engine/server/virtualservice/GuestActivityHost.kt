@@ -601,6 +601,25 @@ class GuestActivityHost(private val host: Activity) {
                 steps += "权限应答：$line"
             }.onFailure { steps += "权限应答：自检失败（${it.javaClass.simpleName}）" }
 
+            // 跨应用 provider 自检：Play Store 的 Application.onCreate 会读 GServices，
+            // provider 在 microG 的进程里，这里验证"按需引导到本进程"是否真的生效。
+            runCatching {
+                val uri = android.net.Uri.parse("content://com.google.android.gsf.gservices")
+                val result = runCatching { activity.contentResolver.call(uri, "getString", "android_id", null) }
+                val err = result.exceptionOrNull()
+                val detail = result.getOrNull()
+                    ?: err?.let { "${it.javaClass.simpleName}: ${it.message?.take(90)}" }
+                steps += "跨应用 provider 自检[gservices]：$detail"
+                err?.stackTrace?.take(6)?.forEachIndexed { i, f -> steps += "  gservices 栈[$i] $f" }
+                // GMS 的 GservicesValue 用的是 acquireContentProviderClient 而不是 call()：
+                // 单独验一遍，看两条路是否一致（不一致就是 mProviderMap / stable 标志的问题）
+                val client = runCatching { activity.contentResolver.acquireContentProviderClient(uri) }
+                steps += "跨应用 provider 自检[gservices.client]：${client.getOrNull()?.let { "非空" } ?: client.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message?.take(60)}" } ?: "null"}"
+                client.getOrNull()?.close()
+                steps += "跨应用 provider 自检：可应答=${com.tony.opengbox.core.engine.server.virtualservice.GuestProviderRegistry.authorities().size} 个 " +
+                    "已尝试=${com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap.attemptedAuthorities()}"
+            }.onFailure { steps += "跨应用 provider 自检失败：${it.javaClass.simpleName}: ${it.message}" }
+
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
                 invokeLifecycle(activity, "onCreate", Bundle::class.java to null)

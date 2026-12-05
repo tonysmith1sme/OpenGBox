@@ -81,6 +81,14 @@ object GuestAppRuntime {
 
     private fun build(app: InstalledApp, host: Context, log: (String) -> Unit): GuestAppInstance {
         val engine = ContainerEngine.get(host)
+
+        // **最先**预热基础服务应用（microG）的 provider：Play Store 的
+        // `ClassicApplication` 一被类加载/实例化就会去提交"读 GServices 配置"的后台任务，
+        // 那个任务拿不到 provider 就会把失败的 Future 留给 onCreate —— 之后再补已经晚了。
+        runCatching {
+            com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap
+                .preBootstrap(host, log)
+        }.onFailure { log("跨应用 provider 预热失败：${it.javaClass.simpleName}") }
         val apk = File(app.apkPath)
         require(apk.isFile) { "APK 不存在：${app.apkPath}" }
 
@@ -330,7 +338,12 @@ object GuestAppRuntime {
                 log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
                 // 前 8 帧足够区分"容器没应答"还是应用自己缺东西
                 e.stackTrace.take(8).forEachIndexed { i, f -> log("  onCreate 栈[$i] $f") }
-                if (e.cause != null) log("  cause: ${e.cause}")
+                if (e.cause != null) {
+                    log("  cause: ${e.cause}")
+                    e.cause?.stackTrace?.take(10)?.forEachIndexed { i, f ->
+                        log("    cause 栈[$i] $f")
+                    }
+                }
             }
         return target
     }

@@ -1,0 +1,189 @@
+package com.tony.opengbox.core.engine.server.virtualservice
+
+import android.content.Context
+import android.content.pm.ProviderInfo
+import com.tony.opengbox.core.engine.client.GuestAppRuntime
+import com.tony.opengbox.core.engine.client.GuestLoader
+import com.tony.opengbox.core.engine.context.GuestContext
+import com.tony.opengbox.core.engine.model.InstalledApp
+import com.tony.opengbox.core.engine.client.GuestStorage
+import java.io.File
+
+/**
+ * **跨应用 ContentProvider 的按需引导**。
+ *
+ * 真机现场（Play Store 40.0.13 在容器里）：
+ * ```
+ * cause: SecurityException: Failed to find provider com.google.android.gsf.gservices
+ *        for user 0; expected to find a valid ContentProvider for this authority
+ * ```
+ * Play Store 的 `Application.onCreate` 要读 GServices 配置，而这个 authority 是
+ * **microG**（`org.microg.gms.gservices.GServicesProvider`）声明的 —— microG 装在另一个
+ * slot 进程里，容器现有的 [GuestProviderRegistry] 只登记"本进程已创建"的 provider，
+ * 于是请求方（Play Store 的进程）永远查不到。
+ *
+ * 做法：请求方进程里按需把**属主应用的 provider** 建起来：
+ * ```
+ * authority → 扫容器库找属主包 → 该包的 DexClassLoader（带缓存）
+ *           → GuestContext（只有文件目录/包名是该应用的）
+ *           → instantiate + attachInfo + onCreate → 注册进 GuestProviderRegistry
+ * ```
+ * 于是 `ContentResolver` 拿到的是本进程内的真实 provider，`query`/`call` 直接生效，
+ * 不需要隐藏 AIDL 的 binder 转发。
+ *
+ * 刻意**不做**的事（避免把请求方进程搞坏）：
+ * - 不跑属主应用的 `Application.onCreate`（那会触发它的 native IO / 伪造规则，
+ *   把整个进程的 hook 归属切到别的应用）；
+ * - 不应用 native IO 重定向（provider 只读配置时不需要）。
+ */
+object CrossAppProviderBootstrap {
+
+    /** 包名 → 类加载器（建一次可复用；APK 路径变化时会重建）。 */
+    private val loaders = HashMap<String, Pair<String, ClassLoader>>()
+
+    /** 已经尝试过的 authority（失败也记，避免每次查询都重扫一遍容器库）。 */
+    private val attempted = HashSet<String>()
+
+    /**
+     * 预热"基础服务类"容器应用的 provider（microG 家族）。
+     *
+     * 必须**在 guest `Application.onCreate` 之前**做完：Play Store 在 onCreate 里就读
+     * GServices 配置，而且是在后台 Executor 里读的 —— 等它发起到 AMS 再按需引导，
+     * 那次 Future 已经因为"provider 不存在"失败了（实测：引导成功的同一时刻，
+     * onCreate 仍然抛出先前那次失败）。
+     */
+    @Synchronized
+    fun preBootstrap(hostContext: Context, log: (String) -> Unit = {}): Int {
+        val engine = runCatching {
+            com.tony.opengbox.core.ContainerEngine.get(hostContext)
+        }.getOrNull() ?: return 0
+        val apps = runCatching { engine.registry.list() }.getOrDefault(emptyList())
+        var booted = 0
+        apps.filter { isInfrastructure(it.packageName) }.forEach { app ->
+            providers(app, hostContext).forEach { info ->
+                val authority = info.authority?.split(';')?.firstOrNull()?.trim() ?: return@forEach
+                if (authority.isNotEmpty() && ensure(authority, hostContext, log)) booted++
+            }
+        }
+        if (booted > 0) {
+            // 立刻自证：注册进注册表 ≠ ContentResolver 能用（mProviderMap / AMS 应答两条路都要通）
+            val probe = runCatching {
+                hostContext.contentResolver.call(
+                    android.net.Uri.parse("content://com.google.android.gsf.gservices"),
+                    "getString",
+                    "android_id",
+                    null,
+                )
+            }
+            log(
+                "跨应用 provider：预热 $booted 个 authority（基础服务应用）；" +
+                    "gservices 自证=" + (probe.getOrNull() ?: probe.exceptionOrNull()?.let {
+                        "${it.javaClass.simpleName}: ${it.message?.take(80)}"
+                    }),
+            )
+        }
+        return booted
+    }
+
+    /** 基础设施类包名（GMS 家族）：它们的 provider 是别家启动时就要用的。 */
+    private fun isInfrastructure(packageName: String): Boolean =
+        packageName == "com.google.android.gms" ||
+            packageName == "com.google.android.gsf" ||
+            packageName == "com.android.vending.mgc"
+
+    /**
+     * @return 该 authority 是否已经可以应答（true 时调用方再取 [GuestProviderRegistry.holderFor]）
+     */
+    @Synchronized
+    fun ensure(
+        authority: String,
+        hostContext: Context,
+        log: (String) -> Unit = {},
+    ): Boolean {
+        if (authority in GuestProviderRegistry.authorities()) return true
+        if (!attempted.add(authority)) return false
+
+        val engine = runCatching {
+            com.tony.opengbox.core.ContainerEngine.get(hostContext)
+        }.getOrNull() ?: return false
+
+        val owner = runCatching { ownerOf(authority, engine.registry.list(), hostContext) }.getOrNull()
+        if (owner == null) {
+            log("跨应用 provider：$authority 没有容器应用声明它")
+            return false
+        }
+        log("跨应用 provider：$authority 属于 ${owner.packageName}，在请求方进程内引导")
+
+        val created = runCatching { installProvidersOf(owner, hostContext, log) }
+            .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrDefault(0)
+        log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
+        return authority in GuestProviderRegistry.authorities()
+    }
+
+    private fun ownerOf(
+        authority: String,
+        apps: List<InstalledApp>,
+        hostContext: Context,
+    ): InstalledApp? = apps.firstOrNull { app ->
+        providers(app, hostContext).any { info ->
+            info.authority?.split(';')?.map { it.trim() }?.contains(authority) == true
+        }
+    }
+
+    private fun providers(app: InstalledApp, hostContext: Context): List<ProviderInfo> = runCatching {
+        hostContext.packageManager
+            .getPackageArchiveInfo(app.apkPath, android.content.pm.PackageManager.GET_PROVIDERS)
+            ?.providers?.toList().orEmpty()
+    }.getOrDefault(emptyList())
+
+    private fun installProvidersOf(
+        app: InstalledApp,
+        hostContext: Context,
+        log: (String) -> Unit,
+    ): Int {
+        val apk = File(app.apkPath)
+        if (!apk.isFile) return 0
+        val engine = com.tony.opengbox.core.ContainerEngine.get(hostContext)
+        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId).ensure()
+        val loader = loaderFor(app, apk, storage)
+
+        val providerContext = runCatching {
+            GuestContext(
+                hostContext = hostContext,
+                guestPackage = app.packageName,
+                instanceId = app.instanceId,
+                guestClassLoader = loader,
+                guestResources = hostContext.resources,
+                storage = storage,
+            )
+        }.getOrNull() ?: return 0
+
+        val before = GuestProviderRegistry.authorities().size
+        // 复用同进程那套安装流程：它除了注册进我们的注册表，还会写
+        // `ActivityThread.mProviderMap` —— 这一步很关键：只答 AMS 的话，
+        // 首次解析仍可能拿到 null holder（实测 Play Store 就是这种情况）。
+        runCatching { GuestProviderHost(hostContext, log).install(app, loader, providerContext) }
+            .onFailure { log("跨应用 provider：安装异常 ${it.javaClass.simpleName}: ${it.message}") }
+        val after = GuestProviderRegistry.authorities().size
+        return (after - before).coerceAtLeast(0)
+    }
+
+    private fun loaderFor(app: InstalledApp, apk: File, storage: GuestStorage): ClassLoader {
+        val cached = loaders[app.packageName]
+        if (cached != null && cached.first == apk.absolutePath) return cached.second
+        val apks = listOf(apk) + app.splits.map(::File).filter { it.isFile }
+        val loader = GuestLoader.create(
+            apks = apks,
+            optDir = File(storage.base, "odex"),
+            libDir = null,
+            parent = ClassLoader.getSystemClassLoader().parent,
+        )
+        loaders[app.packageName] = apk.absolutePath to loader
+        return loader
+    }
+
+    /** 诊断：已引导过哪些 authority。 */
+    @Synchronized
+    fun attemptedAuthorities(): List<String> = attempted.sorted()
+}

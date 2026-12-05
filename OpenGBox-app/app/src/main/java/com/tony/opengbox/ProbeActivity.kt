@@ -144,6 +144,13 @@ class ProbeActivity : Activity() {
             }, 12_000)
             return
         }
+        // 跨应用 provider 验证：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.providercall com.google.android.gsf.gservices
+        val providerAuthority = intent?.getStringExtra("probe.providercall")
+        if (!providerAuthority.isNullOrEmpty()) {
+            runProviderCallProbe(providerAuthority)
+            return
+        }
         // 自更新链路验证（真打 GitHub API）：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.update 1
         if (intent?.hasExtra("probe.update") == true) {
@@ -550,6 +557,35 @@ class ProbeActivity : Activity() {
                     file.delete()
                 }
             }
+            runOnUiThread { finish() }
+        }.start()
+    }
+
+    /**
+     * 跨应用 provider 探针：直接 `call()` 一个 authority，验证 AM 代理的按需引导是否生效。
+     */
+    private fun runProviderCallProbe(authority: String) {
+        Thread {
+            val uri = android.net.Uri.parse("content://$authority")
+            val viaCall = runCatching {
+                contentResolver.call(uri, "getString", "android_id", null)
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.providercall: call() → ${viaCall.getOrNull() ?: viaCall.exceptionOrNull()}",
+            )
+            val viaQuery = runCatching {
+                contentResolver.query(uri, null, null, null, null)?.use { "行数=${it.count}" }
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.providercall: query() → ${viaQuery.getOrNull() ?: viaQuery.exceptionOrNull()}",
+            )
+            val attempted = com.tony.opengbox.core.engine.server.virtualservice
+                .CrossAppProviderBootstrap.attemptedAuthorities()
+            val known = com.tony.opengbox.core.engine.server.virtualservice
+                .GuestProviderRegistry.authorities()
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.providercall: 已尝试=$attempted；可应答=$known",
+            )
             runOnUiThread { finish() }
         }.start()
     }

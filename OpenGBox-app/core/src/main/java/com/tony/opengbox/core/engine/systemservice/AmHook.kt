@@ -35,6 +35,13 @@ class AmHook(
      * 用 provider 而不是直接持有实例：AmHook 在引擎初始化阶段装，而 Service 宿主是 lazy 的。
      */
     private val servicesProvider: (() -> com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost?)? = null,
+    /**
+     * 跨应用 provider 的按需引导：authority → 是否已能在本进程应答。
+     *
+     * Play Store 读 GServices（`com.google.android.gsf.gservices`）时，provider 在
+     * microG 的 slot 进程里，本进程的注册表查不到 —— 这个回调负责把它建到当前进程。
+     */
+    private val externalProvider: ((String) -> Boolean)? = null,
     private val log: (String) -> Unit,
 ) {
 
@@ -244,6 +251,26 @@ class AmHook(
         return FORWARD
     }
 
+    /**
+     * 从 `getContentProvider` 的参数里取出**真正的 authority**。
+     *
+     * 不能拿"第一个 String"：签名是 `(appThread, callingPackage, name, userId, flags)`，
+     * 第一个 String 是调用方包名（容器里就是宿主包名），拿错会一直查自己。
+     * 先按参数类型定位 `name`（第 2 个 String 参数），再退回启发式。
+     */
+    private fun contentProviderAuthority(method: Method, args: Array<Any?>): String? {
+        val strings = args.withIndex().filter { it.value is String }
+        // 签名里第 3 个参数（下标 2）是 name；两个 String 相邻时取后一个
+        val params = method.parameterTypes
+        if (params.size >= 3 && params[1] == String::class.java && params[2] == String::class.java) {
+            (args[2] as? String)?.let { return it }
+        }
+        // 启发式：跳过宿主包名，取最后一个 String（userId/flags 是 int，不会混进来）
+        return strings.map { it.value as String }
+            .lastOrNull { it != hostPackage }
+            ?: strings.lastOrNull()?.value as? String
+    }
+
     /** @return 非 null 表示由我们直接给出返回值；null 表示按改后的参数继续转发。 */
     private fun intercept(method: Method, args: Array<Any?>, label: String): Any? {
         // ---- 需要系统权限的"诊断类"查询：容器里一律答复空 ----
@@ -264,10 +291,30 @@ class AmHook(
         // "Failed to find provider info"，guest 拿到 null cursor。
         // 这里直接把容器里已经 onCreate 的 provider 作为 holder 返回。
         if (method.name.startsWith("getContentProvider")) {
-            val authority = args.firstOrNull { it is String } as? String
-            val holder = authority?.let {
+            // 参数顺序：getContentProvider(appThread, callingPackage, name, userId, flags)
+            // —— 第一个 String 是**调用方包名**，authority 在它后面。之前拿第一个 String
+            // 当 authority，结果一直在查 "com.tony.opengbox"，真正的 authority 被转发给系统，
+            // 于是 Play Store 读 GServices 永远 "Unknown authority"。
+            val authority = contentProviderAuthority(method, args)
+            // 诊断：Play Store 的 GServices 查询到底有没有走到这里
+            if (providerLookups < 60) {
+                log(
+                    "$label.${method.name} 探测：authority=$authority " +
+                        "strings=${args.filterIsInstance<String>()} name=${method.name}",
+                )
+            }
+            var holder = authority?.let {
                 com.tony.opengbox.core.engine.server.virtualservice
                     .GuestProviderRegistry.holderFor(it)
+            }
+            // 本进程没有 → 可能属于另一个容器应用（例如 Play Store 要读 microG 的
+            // com.google.android.gsf.gservices）。按需把属主应用的 provider 建到本进程。
+            if (holder == null && authority != null) {
+                val booted = externalProvider?.invoke(authority) == true
+                if (booted) {
+                    holder = com.tony.opengbox.core.engine.server.virtualservice
+                        .GuestProviderRegistry.holderFor(authority)
+                }
             }
             providerLookups++
             if (holder != null) {
