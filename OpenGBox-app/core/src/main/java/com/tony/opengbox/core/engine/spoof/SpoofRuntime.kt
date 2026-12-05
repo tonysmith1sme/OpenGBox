@@ -61,6 +61,9 @@ object SpoofRuntime {
     private var activityService: ActivityServiceSpoofer? = null
 
     @Volatile
+    private var devicePolicy: DevicePolicySpoofer? = null
+
+    @Volatile
     private var clipboard: ClipboardSpoofer? = null
 
     @Volatile
@@ -120,6 +123,12 @@ object SpoofRuntime {
         wifi = wifiSpoofer
         storage = storageSpoofer
 
+        val devicePolicySpoofer = DevicePolicySpoofer { line ->
+            log(line)
+            notes += line
+        }
+        devicePolicy = devicePolicySpoofer
+
         val activityServiceSpoofer = ActivityServiceSpoofer { line ->
             log(line)
             notes += line
@@ -157,6 +166,13 @@ object SpoofRuntime {
             .onFailure { notes += "WiFi 隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { storageSpoofer.install() }
             .onFailure { notes += "存储伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        // 装完代理后清掉系统服务缓存：之前取过的 UserManager / PackageManager 会一直握着
+        // 原始 binder，导致我们的 sCache 代理一次都收不到调用（Play Store 的 query users 就是这样）
+        val evicted = com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.evictAll(context)
+        notes += "系统服务缓存：${if (evicted) "已清空（下次 getSystemService 会拿到代理）" else "清理失败（${com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.lastNote}）"}"
+
+        runCatching { devicePolicySpoofer.install() }
+            .onFailure { notes += "设备管理应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { activityServiceSpoofer.install() }
             .onFailure { notes += "activity 直连应答安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { packageServiceSpoofer.install() }
@@ -234,5 +250,6 @@ object SpoofRuntime {
         add(userManager?.status() ?: "用户状态：未初始化")
         add(packageService?.status() ?: "包管理应答：未初始化")
         add(activityService?.status() ?: "activity 直连应答：未初始化")
+        add(devicePolicy?.status() ?: "设备管理应答：未初始化")
     }
 }

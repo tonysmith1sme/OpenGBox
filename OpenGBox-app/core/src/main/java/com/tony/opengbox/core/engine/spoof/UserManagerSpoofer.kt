@@ -28,6 +28,7 @@ class UserManagerSpoofer(
 
     private var unlockQueries = 0
     private var userEnumerations = 0
+    private var hits = 0
 
     fun status(): String = when {
         installed -> "用户状态：已接管（isUserUnlocked→true 应答 $unlockQueries 次）"
@@ -59,6 +60,9 @@ class UserManagerSpoofer(
         forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? {
         val name = method
+        // 诊断：user 服务到底有没有被调到（Play Store 的 query users 一直报权限错）
+        hits++
+        if (hits <= 12) log("用户状态：收到调用 $name")
         val unlocked = name.startsWith("isUserUnlocked") ||
             name.startsWith("isUserRunning") ||
             name.startsWith("isUserForeground") ||

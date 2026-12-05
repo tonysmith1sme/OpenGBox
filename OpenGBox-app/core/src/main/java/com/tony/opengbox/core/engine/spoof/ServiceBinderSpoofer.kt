@@ -31,6 +31,13 @@ import java.lang.reflect.Proxy
  */
 object ServiceBinderSpoofer {
 
+    /** 已被我们接管的服务名（观察层据此跳过，否则会把代理覆盖成纯转发）。 */
+    private val installedServices = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** 该服务是否已经装了语义化代理。 */
+    fun isInstalled(serviceName: String): Boolean = serviceName in installedServices
+
+
     /** 伪造出的返回值（明确"已应答"，与"没处理 → 转发"区分）。 */
     class Fabricated(val value: Any?)
 
@@ -84,6 +91,8 @@ object ServiceBinderSpoofer {
         val descriptor = runCatching {
             HiddenApi.getStaticObject(stub, "DESCRIPTOR") as? String
         }.getOrNull() ?: interfaceName
+
+        installedServices.add(serviceName)
 
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {

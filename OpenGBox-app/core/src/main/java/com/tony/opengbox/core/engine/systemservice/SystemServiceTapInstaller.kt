@@ -96,6 +96,13 @@ class SystemServiceTapInstaller(
         @Suppress("UNCHECKED_CAST")
         val cache = HiddenApi.getStaticObject(serviceManager, "sCache") as? MutableMap<String, Any>
             ?: return "拿不到 ServiceManager.sCache"
+        // 已经装了语义化代理的服务不要再包观察层：BinderTap 会把 sCache 覆盖成
+        // "纯转发到真实 binder"，我们的伪造就全失效了（Play Store 的 query users 就是这样
+        // 绕过 user 代理、直接打到系统并收到 MANAGE_USERS 权限错）。
+        if (com.tony.opengbox.core.engine.spoof.ServiceBinderSpoofer.isInstalled(name)) {
+            return "已有语义代理，跳过观察层"
+        }
+
         val real = runCatching {
             HiddenApi.method(serviceManager, "getService", String::class.java)
                 ?.invoke(null, name) as? IBinder
