@@ -194,6 +194,58 @@ object GmsResolver {
         return merged.values.toList()
     }
 
+    /**
+     * 从 **容器 APK 的清单**里解析 Service（宿主 PMS 不认识这些包）。
+     *
+     * 为什么需要：microG 用 `PackageManager.resolveService(intent)` 找自己的 Service
+     * （chimera 分发）。宿主 PMS 查不到 → microG 退回 `org.microg.gms.DummyService`，
+     * Play Store 于是判定 GMS API 不可用（典型表现：GmsDeviceComplianceService
+     * API_UNAVAILABLE → 首页不初始化）。
+     *
+     * 用 `getPackageArchiveInfo(apkPath, GET_SERVICES)` 读清单，按 action / 组件名匹配。
+     */
+    private fun hostServicesFromArchive(
+        base: android.content.pm.PackageManager,
+        state: GmsPackageState,
+        intent: android.content.Intent?,
+    ): List<android.content.pm.ResolveInfo> {
+        if (intent == null) return emptyList()
+        val action = intent.action
+        val wantedClass = intent.component?.className
+        val pkgFilter = intent.component?.packageName ?: intent.`package`
+        val apps = if (pkgFilter != null) {
+            listOfNotNull(state.installed(pkgFilter))
+        } else {
+            state.containerApps
+        }
+        if (apps.isEmpty()) return emptyList()
+        val out = ArrayList<android.content.pm.ResolveInfo>()
+        apps.forEach { app ->
+            val archive = runCatching {
+                base.getPackageArchiveInfo(
+                    app.apkPath,
+                    android.content.pm.PackageManager.GET_SERVICES,
+                )
+            }.getOrNull() ?: return@forEach
+            archive.services?.forEach { svc ->
+                val filters: List<android.content.IntentFilter> = runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    android.content.pm.PackageItemInfo::class.java
+                        .getField("intentFilter")
+                        .get(svc) as? List<android.content.IntentFilter>
+                }.getOrNull() ?: emptyList()
+                val matches = (wantedClass != null && svc.name == wantedClass) ||
+                    (action != null && filters.any { it.hasAction(action) })
+                if (!matches) return@forEach
+                out += android.content.pm.ResolveInfo().apply {
+                    serviceInfo = svc
+                    isDefault = true
+                }
+            }
+        }
+        return out
+    }
+
     @JvmStatic
     fun queryIntentServices(
         base: android.content.pm.PackageManager,
@@ -205,7 +257,8 @@ object GmsResolver {
             runCatching { intent?.let { base.queryIntentServices(it, flags) } }
                 .getOrNull() ?: emptyList()
         val synthetic = syntheticServices(state, intent)
-        return if (synthetic.isEmpty()) host else mergeResolve(host, synthetic)
+        val guests = hostServicesFromArchive(base, state, intent)
+        return mergeResolve(mergeResolve(host, synthetic), guests)
     }
 
     @JvmStatic
@@ -216,6 +269,10 @@ object GmsResolver {
         flags: Int,
     ): android.content.pm.ResolveInfo? {
         syntheticServices(state, intent).firstOrNull()?.let { return it }
+        // 容器里的应用（例如 microG 自己）会用它自己的 PackageManager 解析自己的 Service。
+        // 宿主 PMS 不认识这些包，解析会落空 → 调用方（microG 的 chimera）退回 DummyService。
+        // 这里直接读 guest APK 清单来解析，行为与真机一致。
+        hostServicesFromArchive(base, state, intent).firstOrNull()?.let { return it }
         return runCatching { intent?.let { base.resolveService(it, flags) } }.getOrNull()
     }
 
