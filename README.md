@@ -129,6 +129,9 @@ libopengbox-io.so —— 两套后端，同一批调用点
 | 机型模板：10 个内置机型写入容器进程 `Build.*`（实测 Redmi K70 → `Build=Redmi/Xiaomi/23113RKC6C`） | ✅ |
 | 崩溃治理：记录 + 按签名聚类 + TopN（实测 `IllegalStateException ×3`） | ✅ |
 | SurfaceView 桥：视频/相机/游戏图层搬进宿主窗口（实测 `surfaceCreated=true`、画面可见、点击可穿透） | ✅ |
+| 图层桥覆盖 TextureView（实测 `onSurfaceTextureAvailable`，画面可见） | ✅ |
+| 网络状态隔离：抹掉 `extraInfo`(SSID)、网络枚举收敛到活动网络（实测 `extraInfo=空 网络数=1`） | ✅ |
+| 剪贴板隔离：容器内独立剪贴板（实测 guest 进程 `binder=LocalInterfaceBinder`、宿主进程仍是 `BinderProxy`） | ✅ |
 
 native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
@@ -143,8 +146,10 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 - **Play Store 下载受限**：APKMirror 有 Cloudflare，程序化请求一律 403，已降级为「用系统浏览器打开 + 自行导入」
 - **microG 版 Play Store 没有商店界面**：入口页只做路由，真正的商店 UI 需要工作资料账号
 - **`getpid`/`getppid` 未伪造**：只做 uid，避免破坏 binder 语义
-- **SurfaceView 桥只搬 `SurfaceView`**：`TextureView` 的内容同样不在 `View.draw` 里，但它依赖完成回调与硬件层，搬出去更脆，目前只做检测与日志提示；一个页面里有多个 SurfaceView 的情况也没实测过
-- **SurfaceView 的性能未测**：图层由系统合成，理论上比软件绘制快，但没有在真实视频应用上量过帧率
+- **SurfaceView 桥只搬 `SurfaceView` 与 `TextureView`**：两者都会从 guest 树移到宿主 overlay；
+  一页多个图层、以及真实视频应用上的帧率/功耗还没实测过
+- **网络状态隔离不伪造在线状态**：只抹掉 SSID 并收敛网络枚举；`getLinkProperties`（DNS/网段/接口名）
+  与 `NetworkCapabilities` 的 transport 位没有安全伪造手段，仍转发真实值
 
 ## TODO
 
@@ -152,17 +157,18 @@ native 侧靠 PLT/GOT 后端在模拟器上真实验证，不再依赖真机。
 
 **功能缺口**
 
-- [ ] 系统服务隔离缺口：connectivity / bluetooth / appops / shortcut 仍透传宿主真实数据 —— 功能可用，但隔离不彻底
+- [ ] 系统服务隔离缺口：bluetooth / appops / shortcut 仍透传宿主真实数据 —— 功能可用，但隔离不彻底
       （WiFi 只隔离了扫描结果与已保存网络，**SSID/BSSID 仍来自宿主**；存储只改 `StorageStatsManager`，
-      `StatFs` / `getUsableSpace()` 这类 native 查询仍是真实磁盘）
+      `StatFs` / `getUsableSpace()` 这类 native 查询仍是真实磁盘；网络只抹 SSID 与枚举，DNS/网段仍真实）
 - [ ] 运营商层的一个残余：`TelephonyManager.getDeviceId()` 在无数据卡的模拟器上会先因
       `getDefaultDataSubscriptionId()` 抛异常而返回 null（服务层伪造是好的，见上表），
       真机/有卡环境不受影响；要彻底消掉得连 `isub` 一起伪造
 - [ ] 通知按钮的语义：点击会带着原 action 的 Intent 回到容器页由应用处理，并在前台执行；
       要做到"后台静默执行"需要在容器内还原 Broadcast/Service 的送达语义
 - [ ] 崩溃治理的下一步：TopN 有了数据来源，但"按簇自动归因 + 修复回归"仍要靠基准应用集
-- [ ] SurfaceView 桥的下一步：`TextureView` 搬运（或改用 VirtualDisplay 回采）、
-      一页多个 SurfaceView、以及真实视频应用上的帧率/功耗实测
+- [ ] SurfaceView 桥的下一步：一页多个图层、真实视频应用上的帧率/功耗实测
+- [ ] 网络/剪贴板的下一步：`getLinkProperties` 与 `NetworkCapabilities` 的安全伪造；
+      剪贴板只做到"隔离"，没有做"跨容器共享"（多开之间各有一份）
 - [ ] 基准应用集从未跑过（`docs/09` 的退出标准还没有数据支撑）
 
 **明确不做**
