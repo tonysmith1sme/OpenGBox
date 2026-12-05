@@ -389,8 +389,33 @@ class GuestServiceHost(
         val action = intent.action
         if (action.isNullOrBlank()) return null
 
+        // 1) 先按**清单里的 intent-filter action** 精确匹配。
+        //    这是唯一正确的做法：action 是 `com.google.android.gms.phenotype.service.START`
+        //    这种形状，按"最后一段"拆只会得到 `"START"`，去掉 start/bind 后缀后是空串，
+        //    于是永远匹配不上（microG 的 PhenotypeService 就死在这里，
+        //    Play Store 因此 `Phenotype.API is not available`）。
+        archiveServiceFilters(app)?.let { filters ->
+            filters[action]?.let { name ->
+                if (services.any { it.name == name }) {
+                    log("service 按 intent-filter 命中：$action → $name")
+                    return ComponentName(app.packageName, name)
+                }
+            }
+            // 宽松一点：APK 里声明的 action 与我们这条只差大小写/前缀时也认
+            filters.entries.firstOrNull { (declared, _) ->
+                declared.equals(action, ignoreCase = true)
+            }?.let { (declared, name) ->
+                if (services.any { it.name == name }) {
+                    log("service 按 intent-filter（忽略大小写）命中：$declared → $name")
+                    return ComponentName(app.packageName, name)
+                }
+            }
+        }
+
+        // 2) 退回按类名猜（历史逻辑，保留兜底）
         val wanted = action.substringAfterLast('.').lowercase()
             .removeSuffix("start").removeSuffix("bind")
+            .ifBlank { action.substringBeforeLast('.').substringAfterLast('.').lowercase() }
         val matched = services.firstOrNull { info ->
             val simple = (info.name ?: "").substringAfterLast('.').lowercase()
             wanted.isNotEmpty() && simple.contains(wanted)
@@ -400,6 +425,54 @@ class GuestServiceHost(
         }
 
         return matched?.name?.let { ComponentName(app.packageName, it) }
+    }
+
+    /** action → Service 类名（来自 APK 清单的 intent-filter）。 */
+    private fun archiveServiceFilters(app: InstalledApp): Map<String, String>? = runCatching {
+        val pi = hostContext.packageManager
+            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES) ?: return null
+        val map = HashMap<String, String>()
+        pi.services?.forEach { info ->
+            val name = info.name ?: return@forEach
+            intentFiltersOf(info).forEach { filter ->
+                runCatching {
+                    val it2 = filter.actionsIterator() ?: return@runCatching
+                    while (it2.hasNext()) {
+                        it2.next()?.let { a -> map.putIfAbsent(a, name) }
+                    }
+                }
+            }
+        }
+        map
+    }.getOrNull()
+
+    /**
+     * 读 `ServiceInfo` 上的 intent-filter。
+     *
+     * `PackageItemInfo.intentFilter`（单 filter）与 `IntentFilter` 的迭代器都是 @hide，
+     * 但它们是公开可反射的字段/方法，用来做"清单里这条 action 属于哪个 Service"最准确。
+     */
+    private fun intentFiltersOf(info: ServiceInfo): List<android.content.IntentFilter> {
+        val out = ArrayList<android.content.IntentFilter>(2)
+        runCatching {
+            var cls: Class<*>? = info.javaClass
+            while (cls != null) {
+                val f = runCatching { cls.getDeclaredField("intentFilter") }.getOrNull()
+                if (f != null) {
+                    f.isAccessible = true
+                    (f.get(info) as? android.content.IntentFilter)?.let { out.add(it) }
+                    break
+                }
+                cls = cls.superclass
+            }
+        }
+        runCatching {
+            val f = info.javaClass.getField("intentFilters")
+            @Suppress("UNCHECKED_CAST")
+            val arr = f.get(info) as? Array<android.content.IntentFilter>
+            arr?.forEach { out.add(it) }
+        }
+        return out
     }
 
     private fun archiveServices(app: InstalledApp): List<ServiceInfo>? = runCatching {

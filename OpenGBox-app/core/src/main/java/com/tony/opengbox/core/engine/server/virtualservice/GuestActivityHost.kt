@@ -1531,7 +1531,7 @@ class GuestActivityHost(private val host: Activity) {
          * `false`：走原来的 canvas 转发（经典 View 够用，Compose 会停在 0x0）。
          */
         /** 真实窗口包名单：Compose 页面必须有真 windowToken，否则 windowRecomposer 解析不出来。 */
-        val REAL_WINDOW_PACKAGES = setOf("com.tony.opengbox.probe")
+        val REAL_WINDOW_PACKAGES = setOf("com.tony.opengbox.probe", "com.android.vending")
 
         fun usesRealWindow(pkg: String): Boolean = pkg in REAL_WINDOW_PACKAGES
     }
