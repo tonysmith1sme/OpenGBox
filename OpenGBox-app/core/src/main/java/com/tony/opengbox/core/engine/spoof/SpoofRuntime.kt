@@ -228,8 +228,15 @@ object SpoofRuntime {
         connectivity = connectivitySpoofer
         clipboard = clipboardSpoofer
 
-        runCatching { connectivitySpoofer.install() }
-            .onFailure { notes += "网络隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        // 之前 `fakeConnectivity` 只用于状态显示，安装是无条件的 —— 开关形同虚设。
+        // 现在让它真正控制安装：排查"Play Store 连不上网是不是我们伪装造成的"
+        // 需要能一键关掉这个 hook 做对照实验。
+        if (config.fakeConnectivity) {
+            runCatching { connectivitySpoofer.install() }
+                .onFailure { notes += "网络隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
+        } else {
+            notes += "网络隔离：已按配置关闭（不做 connectivity hook）"
+        }
         runCatching { clipboardSpoofer.install() }
             .onFailure { notes += "剪贴板隔离安装异常：${it.javaClass.simpleName}: ${it.message}" }
         return notes

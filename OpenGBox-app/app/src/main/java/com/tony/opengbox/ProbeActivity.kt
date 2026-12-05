@@ -145,6 +145,20 @@ class ProbeActivity : Activity() {
             runHiddenApiProbe()
             return
         }
+        // 直接在自己的进程里发一个 HTTPS 请求（判断"连不上网"到底是不是容器造成的）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.http 1
+        if (intent?.getStringExtra("probe.http") != null) {
+            runHttpProbe()
+            return
+        }
+        // 伪造开关读改（做"伪装是否影响联网"这类对照实验用）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.spoof connectivity off
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.spoof dump
+        val spoofArg = intent?.getStringExtra("probe.spoof")
+        if (!spoofArg.isNullOrEmpty()) {
+            runSpoofToggle(spoofArg, intent?.getStringExtra("probe.value"))
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")
@@ -448,6 +462,105 @@ class ProbeActivity : Activity() {
      * AnimatedVectorDrawable 的 animator）。这里把"APK 里的表到底能不能被我们的
      * Resources 读到"单独验证一次，避免和 guest 代码路径混在一起判断。
      */
+    /**
+     * 从**本进程**发一个真实 HTTPS 请求。
+     *
+     * 用来把"连不上网"这件事拆成两层：
+     * - 本进程（宿主，没装任何 connectivity hook）能不能连上？
+     * - 容器里跑 Play Store 时能不能连上？
+     *
+     * 两边结果一样就说明不是容器的伪装造成的。
+     */
+    private fun runHttpProbe() {
+        Thread {
+            val urls = listOf(
+                "https://play-fe.googleapis.com/fdfe/selfUpdate",
+                "https://play.googleapis.com/play/log/timestamp",
+            )
+            val sb = StringBuilder("\n  HTTP 自检（宿主进程，无容器伪装）")
+            urls.forEach { u ->
+                val t0 = System.currentTimeMillis()
+                val r = runCatching {
+                    val conn = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.requestMethod = "GET"
+                    conn.connect()
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    code
+                }
+                val ms = System.currentTimeMillis() - t0
+                sb.append("\n  ").append(u).append(" → ")
+                sb.append(
+                    r.map { "HTTP $it（$ms ms）" }
+                        .getOrElse { "${it.javaClass.simpleName}: ${it.message?.take(140)}（$ms ms）" },
+                )
+            }
+            sb.append("\n  DNS: ")
+            sb.append(
+                runCatching {
+                    java.net.InetAddress.getByName("play-fe.googleapis.com").hostAddress
+                }.getOrElse { "解析失败 ${it.javaClass.simpleName}" },
+            )
+            com.tony.opengbox.core.engine.logger.Logger.i(sb.toString())
+        }.start()
+    }
+
+    /**
+     * 容器伪造开关的读/改。
+     *
+     * 用途：做"关闭某项伪装"的对照实验 —— 例如判断 Play Store 连不上网
+     * 到底是不是 `ConnectivitySpoofer` 造成的。改完必须重启容器进程才生效
+     * （开关在 `SpoofRuntime.installGuestServices` 里一次性读取）。
+     *
+     * ```
+     * adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.spoof dump
+     * adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.spoof connectivity --es probe.value off
+     * ```
+     */
+    private fun runSpoofToggle(name: String, value: String?) {
+        val s = com.tony.opengbox.core.storage.AppSettings(this)
+        fun onOff(v: String?) = when (v?.lowercase()) {
+            "off", "false", "0" -> false
+            "on", "true", "1" -> true
+            else -> null
+        }
+        if (name == "dump") {
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "probe.spoof: connectivity=${s.spoofConnectivity} wifi=${s.spoofWifi} " +
+                    "location=${s.spoofLocation} telephony=${s.spoofTelephony} " +
+                    "clipboard=${s.spoofClipboard} storage=${s.spoofStorage} " +
+                    "bluetooth=${s.spoofBluetooth} shortcut=${s.spoofShortcut}",
+            )
+            finish()
+            return
+        }
+        val v = onOff(value)
+        if (v == null) {
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.spoof: $name 需要 --es probe.value on|off")
+            finish()
+            return
+        }
+        when (name.lowercase()) {
+            "connectivity" -> s.spoofConnectivity = v
+            "wifi" -> s.spoofWifi = v
+            "location" -> s.spoofLocation = v
+            "telephony" -> s.spoofTelephony = v
+            "clipboard" -> s.spoofClipboard = v
+            "storage" -> s.spoofStorage = v
+            "bluetooth" -> s.spoofBluetooth = v
+            "shortcut" -> s.spoofShortcut = v
+            else -> {
+                com.tony.opengbox.core.engine.logger.Logger.i("probe.spoof: 未知开关 $name")
+                finish()
+                return
+            }
+        }
+        com.tony.opengbox.core.engine.logger.Logger.i("probe.spoof: $name → $v（重启容器进程后生效）")
+        finish()
+    }
+
     /**
      * 隐藏 API 反射自检。
      *
