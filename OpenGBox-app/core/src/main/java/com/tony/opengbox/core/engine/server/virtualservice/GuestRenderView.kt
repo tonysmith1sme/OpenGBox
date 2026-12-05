@@ -88,7 +88,11 @@ class GuestRenderView(context: Context) : View(context) {
         // 都只会在子树里 requestLayout，根尺寸不变。早期只在根尺寸变化时才
         // measure/layout，结果新加的 Fragment 容器永远是 0x0 —— 页面一片白，
         // 而树里明明有节点。
-        val needsLayout = guest.isLayoutRequested ||
+        // 前 300 帧无条件重排：Compose 这条链要"组合 → 测量 → 布局"好几拍才稳定，
+        // 而 AndroidComposeView 在组合完成前不会主动 requestLayout，靠 isLayoutRequested
+        // 判断会一直错过时机（现象就是 ComposeView 永久 0x0、整屏白）。
+        // 经典 View 页面本来就会 requestLayout，多量几次的代价可以忽略。
+        val needsLayout = frames < 300 || guest.isLayoutRequested ||
             guest.width != width || guest.height != height
         if (needsLayout) {
             guest.measure(
@@ -139,7 +143,9 @@ class GuestRenderView(context: Context) : View(context) {
             lastNodes = nodes
             if (changed || frames <= 2 || frames % 600 == 0) com.tony.opengbox.core.engine.logger.Logger.i(
                 "TREE frame=" + frames + " nodes=" + nodes + " depth=" + maxDepth +
-                    " compose=" + (composeView?.let { it.javaClass.simpleName + " " + it.width + "x" + it.height } ?: "none") +
+                    " compose=" + (composeView?.let {
+                        it.javaClass.simpleName + " " + it.width + "x" + it.height + composeState(it)
+                    } ?: "none") +
                     " root=" + guest.width + "x" + guest.height + " view=" + names.joinToString(","),
             )
         }
@@ -220,6 +226,50 @@ class GuestRenderView(context: Context) : View(context) {
             )
         }
         return handled || super.onTouchEvent(event)
+    }
+
+    /**
+     * Compose 视图的"组合状态"诊断：读 mComposition / composition 等字段。
+     *
+     * 用来区分两种白屏：
+     * - 字段为 null → Compose **根本没开始组合**（WindowRecomposer 没建起来 / 没有 owner）；
+     * - 字段非 null → 组合成功，只是内容为空（数据没到）。
+     */
+    private fun composeState(view: android.view.View): String {
+        val names = listOf("mComposition", "composition", "mRecomposer", "windowRecomposer")
+        val parts = names.mapNotNull { name ->
+            var cls: Class<*>? = view.javaClass
+            while (cls != null) {
+                val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
+                if (f != null) {
+                    f.isAccessible = true
+                    val value = runCatching { f.get(view) }.getOrNull()
+                    return@mapNotNull name + "=" + (value?.javaClass?.simpleName ?: "null")
+                }
+                cls = cls.superclass
+            }
+            null
+        }
+        val childView = (view as? android.view.ViewGroup)?.let { g ->
+            if (g.childCount > 0) g.getChildAt(0) else null
+        }
+        val childParts = childView?.let { cv ->
+            listOf("mComposition", "composition", "mRecomposer").mapNotNull { name ->
+                var cls: Class<*>? = cv.javaClass
+                while (cls != null) {
+                    val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
+                    if (f != null) {
+                        f.isAccessible = true
+                        val value = runCatching { f.get(cv) }.getOrNull()
+                        return@mapNotNull name + "=" + (value?.javaClass?.simpleName ?: "null")
+                    }
+                    cls = cls.superclass
+                }
+                null
+            }.joinToString(",")
+        } ?: ""
+        val child = (childView?.javaClass?.simpleName ?: "none") + "[" + childParts + "]"
+        return " {" + parts.joinToString(",") + " child=" + child + " attached=" + view.isAttachedToWindow + "}"
     }
 }
 

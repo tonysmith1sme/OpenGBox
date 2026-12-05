@@ -358,7 +358,7 @@ class GuestContext(
                 // 根本不会发起调用。挂上真实描述符它才会构造代理。
                 attachInterface(
                     null,
-                    "com.google.android.gms.gmscompliance.IGmsDeviceComplianceService",
+                    "com.google.android.gms.common.internal.IGmsServiceBroker",
                 )
             }
 

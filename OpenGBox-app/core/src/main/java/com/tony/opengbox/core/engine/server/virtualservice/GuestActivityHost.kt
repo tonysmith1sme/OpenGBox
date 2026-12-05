@@ -1212,6 +1212,29 @@ class GuestActivityHost(private val host: Activity) {
                 .append('@').append(System.identityHashCode(v) % 10000)
                 .append('[').append(v.width).append('x').append(v.height)
                 .append(" v=").append(v.visibility).append(']')
+            if (v.javaClass.name.contains("Compose", ignoreCase = true) ||
+                v.javaClass.simpleName == "fij"
+            ) {
+                // Compose 相关视图：把"组合有没有建起来"的证据打出来
+                val fields = listOf("mComposition", "composition", "mRecomposer", "windowRecomposer")
+                val detail = fields.joinToString(" ") { name ->
+                    val value = runCatching {
+                        var cls: Class<*>? = v.javaClass
+                        while (cls != null) {
+                            val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
+                            if (f != null) {
+                                f.isAccessible = true
+                                return@runCatching f.get(v)?.javaClass?.simpleName ?: "null"
+                            }
+                            cls = cls.superclass
+                        }
+                        "?"
+                    }.getOrDefault("!")
+                    "$name=$value"
+                }
+                sb.append(" {").append(detail).append(" attached=")
+                    .append(v.isAttachedToWindow).append('}')
+            }
             if (v is android.view.ViewGroup) {
                 for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
             }
