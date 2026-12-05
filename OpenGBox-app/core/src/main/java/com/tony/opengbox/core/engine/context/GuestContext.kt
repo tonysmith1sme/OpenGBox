@@ -1,10 +1,12 @@
 package com.tony.opengbox.core.engine.context
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
@@ -358,4 +360,55 @@ class GuestContext(
 
     /** guest 的 LayoutInflater 必须绑定 guest Resources，否则布局里的自定义 View 找不到。 */
     fun inflater(): LayoutInflater = guestInflater
+
+    // ---- 动态广播：登记 + 转发 ----
+
+    /**
+     * guest 注册的动态接收器。
+     *
+     * 转发给宿主是**必须的**（系统广播、其它应用发来的广播都靠它）；
+     * 同时在我们这边登记一份，用于投递"系统发不进来"的那些广播
+     * （典型：guest 自己创建的 PendingIntent 里的 broadcast，见 [ContainerIntentDispatcher]）。
+     */
+    val receivers: GuestReceivers by lazy { GuestReceivers { onLog(it) } }
+
+    override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        return super.registerReceiver(receiver, filter)
+    }
+
+    override fun registerReceiver(
+        receiver: BroadcastReceiver?,
+        filter: IntentFilter?,
+        flags: Int,
+    ): Intent? {
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        return super.registerReceiver(receiver, filter, flags)
+    }
+
+    override fun registerReceiver(
+        receiver: BroadcastReceiver?,
+        filter: IntentFilter?,
+        broadcastPermission: String?,
+        scheduler: android.os.Handler?,
+    ): Intent? {
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        return super.registerReceiver(receiver, filter, broadcastPermission, scheduler)
+    }
+
+    override fun registerReceiver(
+        receiver: BroadcastReceiver?,
+        filter: IntentFilter?,
+        broadcastPermission: String?,
+        scheduler: android.os.Handler?,
+        flags: Int,
+    ): Intent? {
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        return super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
+    }
+
+    override fun unregisterReceiver(receiver: BroadcastReceiver?) {
+        if (receiver != null) receivers.unregister(receiver)
+        runCatching { super.unregisterReceiver(receiver) }
+    }
 }

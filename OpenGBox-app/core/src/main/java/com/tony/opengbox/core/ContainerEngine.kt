@@ -1,6 +1,8 @@
 package com.tony.opengbox.core
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import androidx.annotation.MainThread
 import com.tony.opengbox.core.engine.gms.GmsEnvironment
 import com.tony.opengbox.core.engine.gms.proxy.IntegrityManager
@@ -362,6 +364,51 @@ class ContainerEngine private constructor(context: Context) {
             notificationBridge?.debugPost(pkg, channelId, title)
             true
         }.getOrDefault(false)
+
+    /** PendingIntent → 组件类型分流（Service / Receiver 走后台，Activity 交回调用方）。 */
+    private val intentDispatcher by lazy {
+        com.tony.opengbox.core.engine.systemservice.ContainerIntentDispatcher(
+            hostContext = appContext,
+            services = { services },
+            log = { com.tony.opengbox.core.engine.logger.Logger.i("intent: $it") },
+        )
+    }
+
+    /**
+     * 处理"已改写成容器页"的 PendingIntent：能后台执行就不打开界面。
+     *
+     * @return true 表示已在容器内处理完（调用方直接结束，不用开页面）
+     */
+    fun dispatchPendingIntent(
+        pkg: String,
+        originalIntentUri: String?,
+        componentHint: String?,
+        host: Context,
+    ): Boolean {
+        val app = runCatching { registry.find(pkg) }.getOrNull() ?: return false
+        val intent = runCatching {
+            originalIntentUri?.let {
+                Intent.parseUri(it, Intent.URI_INTENT_SCHEME)
+            }
+        }.getOrNull() ?: runCatching {
+            componentHint?.let { Intent().setComponent(ComponentName(pkg, it)) }
+        }.getOrNull() ?: return false
+
+        val instance = runCatching {
+            com.tony.opengbox.core.engine.client.GuestAppRuntime.get(app, host) {
+                com.tony.opengbox.core.engine.logger.Logger.i("intent: $it")
+            }
+        }.getOrNull() ?: return false
+
+        val result = runCatching {
+            intentDispatcher.dispatch(pkg, app.apkPath, intent, instance.context.receivers)
+        }.getOrNull() ?: return false
+
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "PendingIntent 分流：${result.kind} handled=${result.handled}（${result.detail}）",
+        )
+        return result.handled
+    }
 
     /**
      * 推送通道可用性（GBox 的 `:pushservice` = 华为推送/保活）。

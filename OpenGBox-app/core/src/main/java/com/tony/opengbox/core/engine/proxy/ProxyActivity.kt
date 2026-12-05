@@ -189,11 +189,23 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         val host = GuestActivityHost(this)
         guestHost = host
         if (intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
+            val originalUri = intent.getStringExtra(EXTRA_ORIGINAL_URI)
+            val componentHint = intent.getStringExtra(EXTRA_COMPONENT)
             Logger.i(
                 "从 PendingIntent 进入容器页（通知点击/按钮）：pkg=$pkg " +
-                    "component=${intent.getStringExtra(EXTRA_COMPONENT)} " +
-                    "带原 Intent=${!intent.getStringExtra(EXTRA_ORIGINAL_URI).isNullOrBlank()}",
+                    "component=$componentHint 带原 Intent=${!originalUri.isNullOrBlank()}",
             )
+            // 通知按钮的原语义通常是"后台起 Service / 发广播"，不是打开界面。
+            // 能后台执行就直接结束本页，只有目标是 Activity 时才继续往下走。
+            val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+            val handledInBackground = runCatching {
+                engine.dispatchPendingIntent(pkg, originalUri, componentHint, this)
+            }.getOrDefault(false)
+            if (handledInBackground) {
+                Logger.i("PendingIntent：已在容器内后台执行，不打开页面")
+                finish()
+                return
+            }
         }
         val outcome = host.start(
             app = app,
