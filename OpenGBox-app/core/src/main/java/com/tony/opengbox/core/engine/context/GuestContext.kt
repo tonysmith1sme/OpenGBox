@@ -359,10 +359,74 @@ class GuestContext(
                 flags: Int,
             ): Boolean {
                 runCatching { reply?.writeNoException() }
-                runCatching { reply?.writeInt(0) }
+                runCatching { answerCompliance(data) }
+                    .onFailure { onLog("合规查询：应答失败 ${it.javaClass.simpleName}: ${it.message}") }
                 return true
             }
         }
+    }
+
+    /**
+     * `IGmsDeviceComplianceService.getDeviceCompliance(IGmsDeviceComplianceServiceCallback)`
+     * —— 只有一个方法（transaction code 1），回调签名
+     * `onResponse(Status, GmsDeviceComplianceResponse)`（从 microG 的 dex 反解出来的）。
+     *
+     * 所以不能"回个空包"：必须按真实契约，取 parcel 里的 callback binder → 造 Status(0) →
+     * 造一个 GmsDeviceComplianceResponse → 调 callback.onResponse(...)。
+     */
+    private fun answerCompliance(data: android.os.Parcel) {
+        data.setDataPosition(0)
+        runCatching {
+            data.enforceInterface("com.google.android.gms.gmscompliance.IGmsDeviceComplianceService")
+        }
+        val cb = runCatching { data.readStrongBinder() }.getOrNull()
+        if (cb == null) {
+            onLog("合规查询：parcel 里没有 callback binder")
+            return
+        }
+        val loader = guestClassLoader
+        val cbStub = loader.loadClass(
+            "com.google.android.gms.gmscompliance.IGmsDeviceComplianceServiceCallback\$Stub",
+        )
+        val iface = cbStub
+            .getMethod("asInterface", android.os.IBinder::class.java)
+            .invoke(null, cb) ?: return
+        val statusCls = loader.loadClass("com.google.android.gms.common.api.Status")
+        val status = runCatching {
+            statusCls.getConstructor(Int::class.javaPrimitiveType).newInstance(0)
+        }.getOrElse { statusCls.getField("RESULT_SUCCESS").get(null) }
+        val respCls = loader.loadClass(
+            "com.google.android.gms.gmscompliance.GmsDeviceComplianceResponse",
+        )
+        val resp = buildComplianceResponse(respCls)
+        iface.javaClass
+            .getMethod("onResponse", statusCls, respCls)
+            .invoke(iface, status, resp)
+        onLog("合规查询：已回 onResponse(Status=0, response=${resp?.javaClass?.simpleName})")
+    }
+
+    /**
+     * 造一个"合规"的 `GmsDeviceComplianceResponse`。
+     *
+     * 字段（dexdump）：`int a; boolean b; PendingIntent c; boolean d; long e; byte[] f;`
+     * 构造器是混淆的，按参数类型填：int→首个 1（versionCode）其余 0、boolean→true、
+     * long→0、引用类型→null。
+     */
+    private fun buildComplianceResponse(cls: Class<*>): Any? {
+        for (ctor in cls.constructors.sortedByDescending { it.parameterCount }) {
+            val types = ctor.parameterTypes
+            if (types.isEmpty()) continue
+            val args = types.mapIndexed { index, type ->
+                when (type) {
+                    Int::class.javaPrimitiveType -> if (index == 0) 1 else 0
+                    Boolean::class.javaPrimitiveType -> true
+                    Long::class.javaPrimitiveType -> 0L
+                    else -> null
+                }
+            }.toTypedArray()
+            runCatching { return ctor.newInstance(*args) }
+        }
+        return null
     }
 
     private fun routeOf(service: Intent): ServiceRoute.Kind {        val target = service.component?.packageName ?: service.`package`
