@@ -305,6 +305,17 @@ class GuestContext(
         executor: Executor,
         conn: ServiceConnection,
     ): Boolean {
+        // Play Store 的 GmsClient 走的是**这个**重载（带 Executor），
+        // 不是 3 参那个 —— 只在 3 参上挂合规拦截等于没拦，客户端会拿到
+        // microG 的 DummyService，15 秒后 `GMS compliance query failed`。
+        if (bindLogCount < 12) {
+            bindLogCount++
+            onLog(
+                "bindService(executor): action=${service.action} " +
+                    "comp=${service.component?.flattenToShortString()} pkg=${service.`package`}",
+            )
+        }
+        if (interceptComplianceBind(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
         when (routeOf(service)) {
             ServiceRoute.Kind.SAME_PROCESS ->
@@ -332,19 +343,30 @@ class GuestContext(
      */
     private fun interceptComplianceBind(service: Intent, conn: ServiceConnection): Boolean {
         if (service.action != "com.google.android.gms.gmscompliance.service.START") return false
-        val stub = complianceStub ?: return false
-        runCatching {
-            val cn = service.component ?: ComponentName(
-                "com.google.android.gms",
-                "com.google.android.gms.gmscompliance.GmsDeviceComplianceService",
-            )
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                runCatching { conn.onServiceConnected(cn, stub) }
-                    .onFailure { onLog("合规查询：回调失败 ${it.javaClass.simpleName}") }
-            }
-        }.onFailure { onLog("合规查询：拦截失败 ${it.javaClass.simpleName}") }
-        onLog("合规查询：已用桩 Binder 应答（视为合规）")
-        return true
+        // microG 里**有真正的实现**：`org.microg.gms.gmscompliance.GmsDeviceComplianceServiceImpl`
+        // 直接把 `GmsDeviceComplianceResponse.compliant` 置 true 回给调用方
+        // （见 microG 源码 GmsDeviceComplianceService.kt）。
+        // 问题只在于：Play Store 通过 Chimera 的 serviceIntentCall 解析这条 action 时，
+        // microG 的 ServiceProvider 不认识它，回落到 `org.microg.gms.DummyService`（空实现）。
+        // 所以这里不改协议、不造 Binder —— 只把 component 换成真实实现，剩下的
+        // 交给正常的容器内 Service 启动路径，让 microG 自己回答"合规"。
+        val cn = ComponentName(
+            "com.google.android.gms",
+            "org.microg.gms.gmscompliance.GmsDeviceComplianceService",
+        )
+        if (service.component == cn) return false
+        service.component = cn
+        // 关键：**在本进程内**把 microG 的合规服务建起来，而不是跨进程到 :g2。
+        // 跨进程那条路要等目标 slot 进程冷启动，实测 22 秒，
+        // Play Store 的 GmsClient 连接 10 秒就超时（ApiException 17: API unavailable）。
+        // 反正 gms 的 provider 早就在请求方进程里引导过（同一个 guest 包），
+        // 直接在当前进程 loadClass 最快（毫秒级）。
+        if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) {
+            onLog("合规查询：进程内绑定 ${cn.flattenToShortString()}（microG 真实现）")
+            return true
+        }
+        onLog("合规查询：component 改写 → ${cn.flattenToShortString()}（交给 microG 真实现）")
+        return false
     }
 
     /** 万能应答桩：每次 transaction 都回"无异常 + 0"。 */
@@ -368,6 +390,16 @@ class GuestContext(
                 reply: android.os.Parcel?,
                 flags: Int,
             ): Boolean {
+                // 先看客户端自己写的 interfaceToken：它决定这次调用按哪个接口解释
+                // （同一个 binder 会被当 broker 用，也会被当合规服务用）。
+                val token = runCatching {
+                    data.setDataPosition(0)
+                    data.readString()
+                }.getOrNull()
+                if (bindLogCount < 40) {
+                    bindLogCount++
+                    onLog("合规查询：onTransact code=$code token=$token")
+                }
                 runCatching { reply?.writeNoException() }
                 runCatching { answerCompliance(data) }
                     .onFailure { onLog("合规查询：应答失败 ${it.javaClass.simpleName}: ${it.message}") }
