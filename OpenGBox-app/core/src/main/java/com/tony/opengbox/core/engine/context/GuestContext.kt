@@ -352,6 +352,16 @@ class GuestContext(
 
     private val complianceStub: android.os.IBinder by lazy {
         object : android.os.Binder() {
+            init {
+                // 关键：客户端的 asInterface(binder) 先看 descriptor；裸 Binder 的
+                // getInterfaceDescriptor() 是 null，GMS 客户端会据此判定"服务不可用"，
+                // 根本不会发起调用。挂上真实描述符它才会构造代理。
+                attachInterface(
+                    null,
+                    "com.google.android.gms.gmscompliance.IGmsDeviceComplianceService",
+                )
+            }
+
             override fun onTransact(
                 code: Int,
                 data: android.os.Parcel,
@@ -367,14 +377,50 @@ class GuestContext(
     }
 
     /**
-     * `IGmsDeviceComplianceService.getDeviceCompliance(IGmsDeviceComplianceServiceCallback)`
-     * —— 只有一个方法（transaction code 1），回调签名
-     * `onResponse(Status, GmsDeviceComplianceResponse)`（从 microG 的 dex 反解出来的）。
+     * 合规要伪造，得先认清楚客户端走的是哪条路。
      *
-     * 所以不能"回个空包"：必须按真实契约，取 parcel 里的 callback binder → 造 Status(0) →
-     * 造一个 GmsDeviceComplianceResponse → 调 callback.onResponse(...)。
+     * 实测 Play Store 拿到我们返回的 binder 后，把它当作 **IGmsServiceBroker** 用
+     * （Parcel 日志：`expected IGmsDeviceComplianceService but read IGmsServiceBroker`），
+     * 也就是先 `getService(request)` 再拿具体服务的 binder。所以这里分两条：
+     *
+     * 1) 描述符是 `IGmsServiceBroker` → 读 `IGmsCallbacks`，回一个内层
+     *    `IGmsDeviceComplianceService` 实现（`onGetService(0, binder, null)`）；
+     * 2) 否则按 `IGmsDeviceComplianceService` 直接应答（`getDeviceCompliance`）。
      */
     private fun answerCompliance(data: android.os.Parcel) {
+        val broker = runCatching {
+            data.setDataPosition(0)
+            data.enforceInterface("com.google.android.gms.common.internal.IGmsServiceBroker")
+        }.isSuccess
+        if (broker) {
+            val cb = runCatching { data.readStrongBinder() }.getOrNull()
+            if (cb == null) {
+                onLog("合规查询：broker 调用里没有 IGmsCallbacks")
+                return
+            }
+            val loader = guestClassLoader
+            val callbacks = runCatching {
+                loader.loadClass("com.google.android.gms.common.internal.IGmsCallbacks\$Stub")
+                    .getMethod("asInterface", android.os.IBinder::class.java)
+                    .invoke(null, cb)
+            }.getOrNull()
+            if (callbacks == null) {
+                onLog("合规查询：IGmsCallbacks 解析失败")
+                return
+            }
+            runCatching {
+                callbacks.javaClass.getMethod(
+                    "onGetService",
+                    Int::class.javaPrimitiveType,
+                    android.os.IBinder::class.java,
+                    android.os.Bundle::class.java,
+                ).invoke(callbacks, 0, complianceInnerBinder, null)
+                onLog("合规查询：broker getService → 已回内层合规服务 binder")
+            }.onFailure {
+                onLog("合规查询：onGetService 失败 ${it.javaClass.simpleName}: ${it.message}")
+            }
+            return
+        }
         data.setDataPosition(0)
         runCatching {
             data.enforceInterface("com.google.android.gms.gmscompliance.IGmsDeviceComplianceService")
@@ -403,6 +449,51 @@ class GuestContext(
             .getMethod("onResponse", statusCls, respCls)
             .invoke(iface, status, resp)
         onLog("合规查询：已回 onResponse(Status=0, response=${resp?.javaClass?.simpleName})")
+    }
+
+    /** 内层：真正的 `IGmsDeviceComplianceService` 实现。 */
+    private val complianceInnerBinder: android.os.IBinder by lazy {
+        object : android.os.Binder() {
+            override fun onTransact(
+                code: Int,
+                data: android.os.Parcel,
+                reply: android.os.Parcel?,
+                flags: Int,
+            ): Boolean {
+                runCatching { reply?.writeNoException() }
+                runCatching {
+                    data.setDataPosition(0)
+                    runCatching {
+                        data.enforceInterface(
+                            "com.google.android.gms.gmscompliance.IGmsDeviceComplianceService",
+                        )
+                    }
+                    val cb = runCatching { data.readStrongBinder() }.getOrNull() ?: return true
+                    val loader = guestClassLoader
+                    val cbStub = loader.loadClass(
+                        "com.google.android.gms.gmscompliance.IGmsDeviceComplianceServiceCallback\$Stub",
+                    )
+                    val iface = cbStub
+                        .getMethod("asInterface", android.os.IBinder::class.java)
+                        .invoke(null, cb) ?: return true
+                    val statusCls = loader.loadClass("com.google.android.gms.common.api.Status")
+                    val status = runCatching {
+                        statusCls.getConstructor(Int::class.javaPrimitiveType).newInstance(0)
+                    }.getOrElse { statusCls.getField("RESULT_SUCCESS").get(null) }
+                    val respCls = loader.loadClass(
+                        "com.google.android.gms.gmscompliance.GmsDeviceComplianceResponse",
+                    )
+                    val resp = buildComplianceResponse(respCls)
+                    iface.javaClass
+                        .getMethod("onResponse", statusCls, respCls)
+                        .invoke(iface, status, resp)
+                    onLog("合规查询：内层已回 onResponse")
+                }.onFailure {
+                    onLog("合规查询：内层应答失败 ${it.javaClass.simpleName}: ${it.message}")
+                }
+                return true
+            }
+        }
     }
 
     /**
