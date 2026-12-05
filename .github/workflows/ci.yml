@@ -1,0 +1,173 @@
+name: CI
+
+# 每次推送都构建一次；也可以在 Actions 页面手动触发（workflow_dispatch）。
+# 想给 PR 也跑的话，把下面的 pull_request 块取消注释即可。
+on:
+  push:
+    branches: ['**']
+  # pull_request:
+  workflow_dispatch:
+
+# 同一分支连续推送时取消上一轮，避免排队堆积
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs=-Xmx4g
+    -Dkotlin.compiler.execution.strategy=in-process
+    -Dfile.encoding=UTF-8
+  APP_DIR: OpenGBox-app
+
+jobs:
+  build:
+    name: 构建 APK（debug + release）
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 准备 Android SDK 工具
+        uses: android-actions/setup-android@v3
+
+      # compileSdk 37 / NDK 28.1 / CMake 3.22.1 都是本项目实际用到的版本。
+      # 某些版本可能已经随 runner 镜像预装，装不上就跳过 —— 让 AGP 自己按
+      # compileSdk 自动下载（licenses 已在 setup-android 里接受）。
+      - name: 安装 SDK 组件（platform 37 / build-tools / NDK / CMake）
+        run: |
+          set -o pipefail
+          for pkg in "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" "ndk;28.1.13356709"; do
+            echo "::group::sdkmanager $pkg"
+            sdkmanager "$pkg" || echo "（$pkg 安装失败/不存在，交给 AGP 自动处理）"
+            echo "::endgroup::"
+          done
+          sdkmanager --list_installed | sed -n '1,40p'
+
+      - name: 恢复 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 授予 gradlew 可执行权限
+        working-directory: ${{ env.APP_DIR }}
+        run: chmod +x gradlew
+
+      # 单测跑在 JVM 上，不需要设备；失败就不必再花 10 分钟编译原生库
+      - name: 单元测试（:core）
+        working-directory: ${{ env.APP_DIR }}
+        run: ./gradlew :core:testDebugUnitTest --stacktrace
+
+      # 可选签名：仓库里不存 keystore。
+      # 配了 secrets.OPENGBOX_KEYSTORE_BASE64 等就产出「已签名 release」，
+      # 没配就是 app-release-unsigned.apk（制品名里会写明 unsigned）。
+      - name: 准备签名材料（可选）
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OPENGBOX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.OPENGBOX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OPENGBOX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OPENGBOX_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::未配置签名 secrets，release 将产出未签名 APK"
+            exit 0
+          fi
+          KEYSTORE="$RUNNER_TEMP/opengbox-release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          {
+            echo "OPENGBOX_KEYSTORE=$KEYSTORE"
+            echo "OPENGBOX_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "OPENGBOX_KEY_ALIAS=$KEY_ALIAS"
+            echo "OPENGBOX_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 构建 debug + release
+        working-directory: ${{ env.APP_DIR }}
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: 收集 APK
+        id: collect
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          OUT="$RUNNER_TEMP/dist"
+          mkdir -p "$OUT"
+
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             "$OUT/OpenGBox-${VERSION}-debug-${SHORT_SHA}.apk"
+
+          RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
+          if [ -z "$RELEASE_APK" ]; then
+            echo "::error::没有找到 release APK"
+            exit 1
+          fi
+          if [[ "$RELEASE_APK" == *unsigned* ]]; then
+            cp "$RELEASE_APK" "$OUT/OpenGBox-${VERSION}-release-unsigned-${SHORT_SHA}.apk"
+          else
+            cp "$RELEASE_APK" "$OUT/OpenGBox-${VERSION}-release-${SHORT_SHA}.apk"
+          fi
+
+          ls -lh "$OUT"
+          echo "dist=$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK（debug + release）
+        uses: actions/upload-artifact@v4
+        with:
+          name: opengbox-apk-${{ steps.collect.outputs.version }}-${{ steps.collect.outputs.sha }}
+          path: ${{ steps.collect.outputs.dist }}/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 写构建摘要
+        if: always()
+        run: |
+          {
+            echo "## OpenGBox 构建产物"
+            echo ""
+            echo "- 版本：\`${{ steps.collect.outputs.version }}\`"
+            echo "- 提交：\`${{ steps.collect.outputs.sha }}\`"
+            echo "- 签名：$( [ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "release 已用仓库 secrets 签名" || echo "release 未签名（未配置签名 secrets）" )"
+            echo ""
+            echo "| 文件 | 说明 |"
+            echo "|---|---|"
+            for f in "${{ steps.collect.outputs.dist }}"/*.apk; do
+              [ -e "$f" ] || continue
+              size=$(du -h "$f" | cut -f1)
+              case "$f" in
+                *debug*) desc="可直接安装（保留完整符号，体积大）" ;;
+                *unsigned*) desc="release 但未签名，安装前需自行签名" ;;
+                *) desc="release 已签名，可直接安装" ;;
+              esac
+              echo "| \`$(basename "$f")\`（$size） | $desc |"
+            done
+            echo ""
+            echo "产物在本次运行页面的 **Artifacts** 区域下载（保留 30 天）。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # 测试报告只在失败时上传，正常构建不必占制品空间
+      - name: 上传单测报告（失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report-${{ github.run_number }}
+          path: |
+            ${{ env.APP_DIR }}/core/build/reports/tests/
+            ${{ env.APP_DIR }}/core/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

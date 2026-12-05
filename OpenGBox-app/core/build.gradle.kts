@@ -8,7 +8,12 @@ android {
         version = release(37)
     }
 
-    ndkPath = "E:/OpenGBox/.tools/ndk/android-ndk-r28b"
+    // 本机工具链优先（Windows 开发机把 NDK 放在仓库外），CI 上不存在这个目录，
+    // 就交给 AGP 按 ndkVersion 从 SDK 里找 —— 否则仓库里的绝对路径会让 CI 直接失败。
+    val localNdk = file("E:/OpenGBox/.tools/ndk/android-ndk-r28b")
+    if (localNdk.isDirectory) {
+        ndkPath = localNdk.absolutePath
+    }
     ndkVersion = "28.1.13356709"
 
     defaultConfig {

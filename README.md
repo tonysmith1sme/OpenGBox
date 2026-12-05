@@ -63,6 +63,45 @@ GET https://api.github.com/repos/tonysmith1sme/OpenGBox/releases/latest
 - 首次安装需要系统允许"安装未知应用"：界面给「去授权」按钮，从设置页回来会自动续上安装。
 - 下载落在 `cache/update/`（FileProvider 只暴露这一个目录），装完可点「清除安装包」回收。
 
+## CI（GitHub Actions）
+
+`.github/workflows/ci.yml`：**每次 push 自动构建**，也可在 Actions 页面手动触发（`workflow_dispatch`）。
+
+```
+单测（:core，JVM，不需要设备）
+  → assembleDebug + assembleRelease
+  → 收集到临时 dist/ 目录并改名
+  → 上传为 Actions Artifact（保留 30 天）
+```
+
+产物命名（`<sha>` 是 7 位短提交）：
+
+| 文件 | 说明 |
+|---|---|
+| `OpenGBox-<version>-debug-<sha>.apk` | 调试包，可直接安装（保留完整符号） |
+| `OpenGBox-<version>-release-<sha>.apk` | release 包，**已用仓库 secrets 签名** |
+| `OpenGBox-<version>-release-unsigned-<sha>.apk` | 没配签名 secrets 时的 release，安装前需自行签名 |
+
+签名是可选的：在仓库 Settings → Secrets 里加下面四个，CI 就会产出可直接安装的 release 包。
+
+| Secret | 含义 |
+|---|---|
+| `OPENGBOX_KEYSTORE_BASE64` | keystore 的 base64（`base64 -w0 release.keystore`） |
+| `OPENGBOX_KEYSTORE_PASSWORD` | keystore 口令 |
+| `OPENGBOX_KEY_ALIAS` | key 别名 |
+| `OPENGBOX_KEY_PASSWORD` | key 口令（省略则用 keystore 口令） |
+
+两个实现细节值得记一下：
+
+- **`signingConfigs` 必须写在 `buildTypes` 之前**：`signingConfigs.create` 是执行到那一行才注册的，放后面 `findByName("ci")` 永远是 null（踩过一次，产物始终是 `-unsigned`）。
+- 仓库里**不放 keystore**；`core/build.gradle.kts` 里的本机 `ndkPath` 也改成了"目录存在才用"，否则仓库里的 `E:/...` 绝对路径会让 Linux runner 直接失败。
+
+本地等价命令：`cd OpenGBox-app && ./gradlew :core:testDebugUnitTest :app:assembleDebug :app:assembleRelease`。
+
+**CI 产物不含内置 microG**：内置包（约 95 MB）由 `tools/fetch_bundled_presets.ps1` 抓取到
+`core/src/main/assets/preset/`，而这个目录在 `.gitignore` 里（不入库），脚本本身也是 Windows PowerShell 专用。
+所以 CI 出来的 APK 约 25 MB（首次使用需在引导页装 microG）；想要"开箱即用"的内置版，本地跑一次抓取脚本再构建即可。
+
 ## 怎么实现的
 
 一句话：**不在系统里改任何东西，只在边界上逐条应答。**
