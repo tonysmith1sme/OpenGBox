@@ -373,8 +373,33 @@ class GuestServiceHost(
      * 这样就能彻底摆脱启发式。
      */
     private fun resolve(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
+        val action = intent.action
+        val hasAction = !action.isNullOrBlank()
+
         intent.component?.let { cn ->
-            if (engine.registry.find(cn.packageName) != null) return cn
+            if (engine.registry.find(cn.packageName) != null) {
+                // 显式组件**不一定**可信：microG 的 Chimera ServiceProvider 把
+                // 所有它不认识的 action 统统指向 `org.microg.gms.DummyService`
+                // （空实现，unBind/t() 都返回 null）。Play Store 于是拿到一个
+                // 什么都干不了的 binder，报 "Phenotype.API is not available"。
+                //
+                // 判据：目标是 DummyService 且这条 action 在清单里其实有专门的
+                // Service，就以清单为准（action 优先于 component）。
+                if (hasAction) {
+                    val isPlaceholder = cn.className.endsWith(".DummyService")
+                    if (isPlaceholder) {
+                        val real = resolveByAction(intent, cn.packageName, callerInstanceId)
+                        if (real != null && real.className != cn.className) {
+                            log(
+                                "service 组件是占位 DummyService，按 action 改判：" +
+                                    "$action → ${real.className}",
+                            )
+                            return real
+                        }
+                    }
+                }
+                return cn
+            }
         }
         val pkg = intent.`package` ?: callerPackage ?: return null
         // 同包名时落到**调用方所在的实例**（多开互不串台）
@@ -386,8 +411,7 @@ class GuestServiceHost(
         val services = archiveServices(app) ?: return null
         if (services.isEmpty()) return null
 
-        val action = intent.action
-        if (action.isNullOrBlank()) return null
+        if (!hasAction) return null
 
         // 1) 先按**清单里的 intent-filter action** 精确匹配。
         //    这是唯一正确的做法：action 是 `com.google.android.gms.phenotype.service.START`
@@ -427,50 +451,186 @@ class GuestServiceHost(
         return matched?.name?.let { ComponentName(app.packageName, it) }
     }
 
-    /** action → Service 类名（来自 APK 清单的 intent-filter）。 */
-    private fun archiveServiceFilters(app: InstalledApp): Map<String, String>? = runCatching {
-        val pi = hostContext.packageManager
-            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES) ?: return null
-        val map = HashMap<String, String>()
-        pi.services?.forEach { info ->
-            val name = info.name ?: return@forEach
-            intentFiltersOf(info).forEach { filter ->
-                runCatching {
-                    val it2 = filter.actionsIterator() ?: return@runCatching
-                    while (it2.hasNext()) {
-                        it2.next()?.let { a -> map.putIfAbsent(a, name) }
-                    }
-                }
+    /** 只按 action 解析（不看 intent.component），供"组件是占位 DummyService"时改判。 */
+    private fun resolveByAction(intent: Intent, pkg: String, callerInstanceId: Int): ComponentName? {
+        val action = intent.action ?: return null
+        val app = engine.registry.find(pkg, callerInstanceId) ?: engine.registry.find(pkg)
+            ?: run {
+                log("按 action 改判失败：容器里没有 $pkg")
+                return null
             }
+        val services = archiveServices(app) ?: run {
+            log("按 action 改判失败：读不到 $pkg 的清单")
+            return null
         }
-        map
-    }.getOrNull()
+        val filters = archiveServiceFilters(app) ?: run {
+            log("按 action 改判失败：$pkg 的清单里没有 intent-filter（services=${services.size}）")
+            return null
+        }
+        val name = filters[action]
+            ?: filters.entries.firstOrNull { it.key.equals(action, ignoreCase = true) }?.value
+        if (name == null) {
+            log(
+                "按 action 改判失败：$action 不在清单里" +
+                    "（已知 action ${filters.size} 条，例：${filters.keys.take(3)}）",
+            )
+            return null
+        }
+        if (services.none { it.name == name }) {
+            log("按 action 改判失败：$name 不在 Service 列表里")
+            return null
+        }
+        return ComponentName(app.packageName, name)
+    }
 
     /**
-     * 读 `ServiceInfo` 上的 intent-filter。
+     * action → Service 类名。
      *
-     * `PackageItemInfo.intentFilter`（单 filter）与 `IntentFilter` 的迭代器都是 @hide，
-     * 但它们是公开可反射的字段/方法，用来做"清单里这条 action 属于哪个 Service"最准确。
+     * 关键坑：`PackageManager.getPackageArchiveInfo(apk, GET_SERVICES)` **不解析
+     * intent-filter** —— 回来的 `ServiceInfo` 里 `intentFilter` / `intentFilters`
+     * 全是 null（实测已知 action 0 条）。所以必须自己解析 APK 里的 AndroidManifest.xml。
+     *
+     * 用 `AssetManager.addAssetPath` + `XmlResourceParser` 走二进制 XML（平台自带的
+     * 解析器支持 AXML 格式，不需要 aapt2）。
      */
-    private fun intentFiltersOf(info: ServiceInfo): List<android.content.IntentFilter> {
-        val out = ArrayList<android.content.IntentFilter>(2)
-        runCatching {
-            var cls: Class<*>? = info.javaClass
-            while (cls != null) {
-                val f = runCatching { cls.getDeclaredField("intentFilter") }.getOrNull()
-                if (f != null) {
-                    f.isAccessible = true
-                    (f.get(info) as? android.content.IntentFilter)?.let { out.add(it) }
-                    break
-                }
-                cls = cls.superclass
-            }
+    private fun archiveServiceFilters(app: InstalledApp): Map<String, String>? = runCatching {
+        // 直接读 APK 里的 AndroidManifest.xml 条目（AXML 原始字节），自己解析。
+        // 不走 AssetManager.openXml —— 那是 platform 隐藏 API，且返回的流
+        // 不同 ROM 行为不一致。
+        val bytes = java.util.zip.ZipFile(app.apkPath).use { zip ->
+            val entry = zip.getEntry("AndroidManifest.xml") ?: return null
+            zip.getInputStream(entry).use { it.readBytes() }
         }
-        runCatching {
-            val f = info.javaClass.getField("intentFilters")
-            @Suppress("UNCHECKED_CAST")
-            val arr = f.get(info) as? Array<android.content.IntentFilter>
-            arr?.forEach { out.add(it) }
+        parseManifestServices(bytes)
+    }.getOrElse {
+        log("清单 intent-filter 解析失败（${app.packageName}）：${it.javaClass.simpleName}: ${it.message}")
+        null
+    }
+
+    /**
+     * 解析二进制 AXML 清单里的 `<service><intent-filter><action>`。
+     *
+     * 没有 aapt2 时最稳的做法是找系统自带的 `android.content.res.XmlBlock`：
+     * `AssetManager.openXmlBlockAsset(int)` 返回 `XmlBlock`，它内部就是 AXML 解析器。
+     * 拿不到就退回"扫字符串池"的近似法（对本用途够用：action 字符串都在池里，
+     * 且 service 名与 action 在文件里的相对顺序与清单书写顺序一致）。
+     */
+    private fun parseManifestServices(b: ByteArray): Map<String, String> {
+        val pool = readAxmlStringPool(b)
+        if (pool.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        var currentService: String? = null
+
+        fun u16(i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
+        fun u32(i: Int) = u16(i) or (u16(i + 2) shl 16)
+
+        var p = 8
+        while (p + 8 <= b.size) {
+            val type = u16(p)
+            val headerSize = u16(p + 2)
+            val size = u32(p + 4)
+            if (size <= 0 || p + size > b.size) break
+
+            if (type == 0x0102) { // START_TAG
+                // ResXMLTree_node: header(8) + lineNumber(4) + comment(4) = 16
+                val ext = p + 16
+                if (ext + 20 > b.size) break
+                val nameIdx = u32(ext + 4)
+                val attrStart = u16(ext + 8)
+                val attrSize = u16(ext + 10)
+                val attrCount = u16(ext + 12)
+                val tag = pool.getOrNull(nameIdx) ?: ""
+                val attrBase = ext + attrStart
+                var attrName: String? = null
+                for (i in 0 until attrCount) {
+                    val a = attrBase + i * attrSize
+                    if (a + 20 > b.size) break
+                    val an = pool.getOrNull(u32(a + 4)) ?: continue
+                    if (an != "name") continue
+                    val raw = u32(a + 8)
+                    if (raw != -1) {
+                        attrName = pool.getOrNull(raw)
+                    } else {
+                        // typedValue.data 在偏移 +16 处（size2 + res0 + dataType + data4）
+                        val data = u32(a + 16)
+                        attrName = pool.getOrNull(data)
+                    }
+                }
+                when (tag) {
+                    "service" -> currentService = attrName
+                    "action" -> {
+                        val svc = currentService
+                        if (!svc.isNullOrEmpty() && !attrName.isNullOrEmpty()) {
+                            out.putIfAbsent(attrName, svc)
+                        }
+                    }
+                }
+            } else if (type == 0x0103) { // END_TAG
+                val ext = p + 16
+                if (ext + 8 <= b.size) {
+                    val nameIdx = u32(ext + 4)
+                    if (pool.getOrNull(nameIdx) == "service") currentService = null
+                }
+            }
+            p += size
+        }
+        if (out.isNotEmpty()) {
+            log("清单 intent-filter（AXML 解析）：${out.size} 条")
+        }
+        return out
+    }
+
+    /** 读 AXML 字符串池（StringPool chunk，type=0x0001）。 */
+    private fun readAxmlStringPool(b: ByteArray): List<String> {
+        val out = ArrayList<String>()
+        if (b.size < 8) return out
+        fun u16(i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
+        fun u32(i: Int) = u16(i) or (u16(i + 2) shl 16)
+        var p = 8 // 跳过 ResChunk_header（type+headerSize+size）
+        while (p + 8 <= b.size) {
+            val type = u16(p)
+            val headerSize = u16(p + 2)
+            val size = u32(p + 4)
+            if (type == 0x0001 && headerSize >= 28) {
+                val count = u32(p + 8)
+                val flags = u32(p + 16)
+                val stringsStart = u32(p + 20)
+                val utf8 = (flags and 0x100) != 0
+                val base = p + stringsStart
+                for (i in 0 until count) {
+                    val offPos = p + headerSize + i * 4
+                    if (offPos + 4 > b.size) break
+                    var q = base + u32(offPos)
+                    if (q >= b.size) continue
+                    if (utf8) {
+                        // utf8 变长：先 1~2 字节字符数，再 1~2 字节字节数
+                        var q2 = q
+                        fun len8(at: Int): Pair<Int, Int> {
+                            val v = b[at].toInt() and 0xFF
+                            return if (v and 0x80 != 0) {
+                                (((v and 0x7F) shl 8) or (b[at + 1].toInt() and 0xFF)) to 2
+                            } else v to 1
+                        }
+                        val (_, a) = len8(q2); q2 += a
+                        val (byteLen, c) = len8(q2); q2 += c
+                        if (q2 + byteLen <= b.size) {
+                            out.add(String(b, q2, byteLen, Charsets.UTF_8))
+                        }
+                    } else {
+                        var q2 = q
+                        var charLen = u16(q2); q2 += 2
+                        if (charLen and 0x8000 != 0) {
+                            charLen = ((charLen and 0x7FFF) shl 16) or u16(q2); q2 += 2
+                        }
+                        if (q2 + charLen * 2 <= b.size) {
+                            out.add(String(b, q2, charLen * 2, Charsets.UTF_16LE))
+                        }
+                    }
+                }
+                break
+            }
+            if (size <= 0) break
+            p += size
         }
         return out
     }

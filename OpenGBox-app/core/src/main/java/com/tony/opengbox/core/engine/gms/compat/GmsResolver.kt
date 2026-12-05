@@ -295,6 +295,27 @@ object GmsResolver {
     ): Array<String> {
         val virtual = state.containerApps.filter { it.virtualUid == uid }.map { it.packageName }
         if (virtual.isNotEmpty()) return virtual.toTypedArray()
+        // 关键补丁：容器内所有 guest 跑在**宿主进程**里，`Binder.getCallingUid()`
+        // 拿到的就是宿主真实 UID，而不是我们给每个 guest 分配的 virtualUid。
+        //
+        // microG 的 `PackageUtils.getAndCheckPackage` 正是靠
+        // `getPackagesForUid(callingUid).contains(packageName)` 来做身份校验的，
+        // 对不上就抛：
+        //   SecurityException: UID [10051] is not related to packageName
+        //     [com.android.vending] (seems to be com.tony.opengbox)
+        // 结果 Play Store 连 Phenotype/账号/下载任何 GMS 服务都拿不到，
+        // 全部退化成 "API is not available on this device"。
+        //
+        // 所以宿主 UID 必须映射成"本宿主 + 全部容器包"——这和 GBox 的语义一致
+        // （容器里所有 guest 共享宿主 uid）。
+        if (uid == android.os.Process.myUid()) {
+            val all = ArrayList<String>(state.containerApps.size + 1)
+            state.containerApps.forEach { all.add(it.packageName) }
+            runCatching { base.getPackagesForUid(uid) }.getOrNull()?.forEach { p ->
+                if (!all.contains(p)) all.add(p)
+            }
+            if (all.isNotEmpty()) return all.toTypedArray()
+        }
         return runCatching { base.getPackagesForUid(uid) }.getOrNull() ?: emptyArray()
     }
 

@@ -12,6 +12,16 @@ abstract class SlotServiceBase : android.app.Service() {
         val engine = com.tony.opengbox.core.ContainerEngine.get(this)
         val name = com.tony.opengbox.core.engine.proxy.SlotProcesses.currentProcessName(packageName)
         Logger.i("slot service bound: process=$name pid=${android.os.Process.myPid()}")
+        // **槽进程也必须装框架 Hook**。
+        //
+        // 之前只在 ProxyActivity（承载界面的进程）里装，槽进程里的 AMS 是真实实现。
+        // 后果：guest 的 Service 跑在槽进程里，它调 `ActivityManager.getRunningAppProcesses`
+        // 拿到的是宿主包名，microG 的 `PackageUtils.packageFromProcessId` 于是返回
+        // `com.tony.opengbox`，身份校验失败：
+        //   SecurityException: UID [10051] is not related to packageName [com.android.vending]
+        // Play Store 调任何 GMS 服务都退化成 "API is not available"。
+        runCatching { engine.installFrameworkHooks() }
+            .onFailure { Logger.i("slot service: 框架 Hook 安装失败 ${it.javaClass.simpleName}: ${it.message}") }
         return ProcessAgent(engine.services) { Logger.i("agent: $it") }
     }
 

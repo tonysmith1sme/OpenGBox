@@ -74,8 +74,22 @@ class GuestProviderHost(
                 }
                 val provider = clazz.getDeclaredConstructor().newInstance() as ContentProvider
                 provider.attachInfo(context, info)
-                val ok = provider.onCreate()
-                if (!ok) error("onCreate 返回 false")
+                val ok = runCatching { provider.onCreate() }.getOrDefault(false)
+                if (!ok) {
+                    // `onCreate()` 返回 false 的真实含义是"这个 provider 现在不可用"，
+                    // 系统的处理是**把它丢掉**（`ActivityThread.installProvider` 会抛
+                    // "Unable to get provider ... onCreate returned false"）。
+                    //
+                    // 但 microG 的 Phenotype ConfigurationProvider 是个例外：
+                    // 它的 onCreate 直接 `Log.d(...); return false;`（源码里就写着
+                    // "unimplemented Method: onCreate"），而 `query()` 其实**实现了**
+                    // —— 返回带 key/value 两列的 MatrixCursor。
+                    // 丢掉它的后果是 Play Store 走 "Phenotype.API is not available" 分支，
+                    // 首页布局依赖的实验 flag 全部拿不到。
+                    //
+                    // 所以这里改成"保留实例、只是记一条日志"：能应答就比不能应答强。
+                    log("provider $className 的 onCreate 返回 false，仍然保留（query 可能已实现）")
+                }
                 // 顺手填本进程的 mProviderMap（首次解析靠 AMS 代理应答，
                 // 后续同进程复用靠这张表，两条路都通才稳）
                 val regError = registerWithActivityThread(provider, info, context)
