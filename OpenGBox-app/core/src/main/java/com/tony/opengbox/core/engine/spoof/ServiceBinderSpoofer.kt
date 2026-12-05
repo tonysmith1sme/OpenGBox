@@ -107,7 +107,7 @@ object ServiceBinderSpoofer {
             }
                 .onFailure { log("$label.${method.name} 伪造异常：${it.javaClass.simpleName}") }
                 .getOrNull()
-            if (hit != null) return@InvocationHandler hit.value
+            if (hit != null) return@InvocationHandler coerce(hit.value, method.returnType)
             forward(realInterface, method, args)
         }
 
@@ -147,6 +147,36 @@ object ServiceBinderSpoofer {
 
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
             runCatching { realBinder?.transact(code, data, reply, flags) == true }.getOrDefault(false)
+    }
+
+    /**
+     * 把伪造出来的值转成方法**声明的返回类型**。
+     *
+     * 动态代理的返回值会被客户端的 `$ProxyN` 直接强转，类型对不上就是
+     * `ClassCastException: Couldn't convert result of type java.lang.Object[] to android.net.Network[]`
+     * —— Play Store 的 Cronet 初始化死在这上面（进程直接被杀，表现为首页永远转圈）。
+     *
+     * 数组按声明的组件类型重建（元素类型不符的跳过）；其它类型不匹配时退回该类型的默认值，
+     * 绝不把错类型塞回调用方。
+     */
+    private fun coerce(value: Any?, type: Class<*>): Any? {
+        if (value == null) return null
+        if (!type.isArray) {
+            return if (type.isInstance(value)) value else defaultValue(type)
+        }
+        val component = type.componentType ?: return defaultValue(type)
+        val items: List<Any?> = when (value) {
+            is Array<*> -> value.toList()
+            is Collection<*> -> value.toList()
+            else -> return defaultValue(type)
+        }
+        val out = java.lang.reflect.Array.newInstance(component, items.size)
+        items.forEachIndexed { index, item ->
+            if (item != null && component.isInstance(item)) {
+                java.lang.reflect.Array.set(out, index, item)
+            }
+        }
+        return out
     }
 
     private fun forward(realInterface: Any?, method: Method, args: Array<Any?>?): Any? {

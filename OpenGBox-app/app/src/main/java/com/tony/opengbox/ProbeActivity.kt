@@ -132,6 +132,13 @@ class ProbeActivity : Activity() {
             runInspect(inspectPath)
             return
         }
+        // 资源解析自检（定位 Play Store 首页崩溃：AnimatorInflater 取不到 animator 资源）
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.res com.android.vending
+        val resPkg = intent?.getStringExtra("probe.res")
+        if (!resPkg.isNullOrEmpty()) {
+            runResProbe(resPkg)
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")
@@ -422,6 +429,79 @@ class ProbeActivity : Activity() {
             com.tony.opengbox.core.engine.logger.Logger.i(
                 "probe.inspect ${file.name} (${file.length()} bytes): $text",
             )
+            runOnUiThread { finish() }
+        }.start()
+    }
+
+    /**
+     * 资源解析自检：用**和运行时同一套**（新 AssetManager + addAssetPath + host 配置）
+     * 打开容器里的 APK，逐个探测关键资源 id。
+     *
+     * 背景：Play Store 首页崩在
+     * `Resources$NotFoundException: Resource ID #0x7f0800e6`（AnimatorInflater 加载
+     * AnimatedVectorDrawable 的 animator）。这里把"APK 里的表到底能不能被我们的
+     * Resources 读到"单独验证一次，避免和 guest 代码路径混在一起判断。
+     */
+    private fun runResProbe(pkg: String) {
+        Thread {
+            val apk = java.io.File(filesDir, "container/users/0/apps/$pkg/base.apk")
+            val sb = StringBuilder()
+            sb.append("\n  apk=${apk.absolutePath} exists=${apk.exists()} size=${apk.length()}")
+            val probeIds = listOf(0x7f0800e6, 0x7f08031b, 0x7f0803a4, 0x7f0803a3)
+            val res = runCatching {
+                val am = android.content.res.AssetManager::class.java
+                    .getDeclaredConstructor().newInstance()
+                val add = android.content.res.AssetManager::class.java
+                    .getMethod("addAssetPath", String::class.java)
+                sb.append("\n  cookie=${runCatching { add.invoke(am, apk.absolutePath) }.getOrNull()}")
+                android.content.res.Resources(am, resources.displayMetrics, resources.configuration)
+            }.getOrElse {
+                sb.append("\n  Resources 构建失败 ${it.javaClass.simpleName}: ${it.message}")
+                null
+            }
+            if (res != null) {
+                sb.append("\n  config=${res.configuration}")
+                probeIds.forEach { id ->
+                    val type = runCatching { res.getResourceTypeName(id) }
+                        .getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+                    val anim = runCatching { res.getAnimation(id); "ok" }
+                        .getOrElse { it.javaClass.simpleName }
+                    val drawable = runCatching { res.getDrawable(id, null); "ok" }
+                        .getOrElse { it.javaClass.simpleName }
+                    sb.append(
+                        "\n  %08x type=%s animator=%s drawable=%s"
+                            .format(id, type, anim, drawable),
+                    )
+                }
+            }
+            // 配置敏感性：同一个 APK、同一批 id，换 Resources 的 configuration 再试一遍
+            // （容器里 guest 的 Resources 是用宿主 Application 的 metrics/config 建的，
+            //  和 Activity 的可能不是同一份 —— Play Store 崩的就是这种"看起来能读、实际读不到"）
+            val configs = listOf(
+                "activity" to resources.configuration,
+                "application" to applicationContext.resources.configuration,
+                "default" to android.content.res.Configuration(),
+            )
+            configs.forEach { (name, cfg) ->
+                val r = runCatching {
+                    val am2 = android.content.res.AssetManager::class.java
+                        .getDeclaredConstructor().newInstance()
+                    android.content.res.AssetManager::class.java
+                        .getMethod("addAssetPath", String::class.java)
+                        .invoke(am2, apk.absolutePath)
+                    android.content.res.Resources(am2, resources.displayMetrics, cfg)
+                }.getOrNull()
+                if (r == null) {
+                    sb.append("\n  [$name] Resources 构建失败")
+                    return@forEach
+                }
+                val anim = runCatching { r.getAnimation(0x7f0800e6); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                val draw = runCatching { r.getDrawable(0x7f08031b, null); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                sb.append("\n  [$name] getAnimation(0x7f0800e6)=$anim getDrawable(0x7f08031b)=$draw")
+            }
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.res:$sb")
             runOnUiThread { finish() }
         }.start()
     }

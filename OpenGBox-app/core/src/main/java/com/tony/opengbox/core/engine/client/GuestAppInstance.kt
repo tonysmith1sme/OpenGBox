@@ -334,6 +334,10 @@ object GuestAppRuntime {
             log("进程名伪装失败：${it.javaClass.simpleName}: ${it.message}")
         }
         // 真实顺序：attachBaseContext → ContentProvider.onCreate → Application.onCreate
+        // 先装容错网：后台线程的"资源找不到 / RemoteException"不该让整个容器进程陪葬
+        // （Play Store 取图标失败 → SIGKILL → 首页永远转圈，就是这个坑）。
+        runCatching { GuestCrashGuard.install(log) }
+            .onFailure { log("容错网安装失败：${it.javaClass.simpleName}") }
         runCatching { onBeforeOnCreate(target) }
             .onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
         // 门禁自检：Application.onCreate 之前 gservices 是否真的可读（区分"注册了"与"用得上"）
@@ -348,8 +352,7 @@ object GuestAppRuntime {
         }.onFailure { log("门禁: gservices 失败 ${it.javaClass.simpleName}: ${it.message?.take(120)}") }
 
         runCatching { target.onCreate() }
-            .onFailure { e ->
-                log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
+            .onFailure { e ->                log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
                 // 前 8 帧足够区分"容器没应答"还是应用自己缺东西
                 e.stackTrace.take(8).forEachIndexed { i, f -> log("  onCreate 栈[$i] $f") }
                 if (e.cause != null) {
@@ -359,6 +362,10 @@ object GuestAppRuntime {
                     }
                 }
             }
+        // 应用可能在自己的 onCreate 里换了默认异常处理器（Play Store 有 CrashDetector），
+        // 这里再包一层，确保容错网在最外层。
+        runCatching { GuestCrashGuard.install(log) }
+            .onFailure { log("容错网二次安装失败：${it.javaClass.simpleName}") }
         return target
     }
 

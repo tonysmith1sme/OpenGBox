@@ -399,9 +399,46 @@ class GuestActivityHost(private val host: Activity) {
             guestApplication = instance.application.also {
                 logLine("guest Application: ${it.javaClass.name}")
             }
+            // guest 进程的容错网：后台线程的"资源找不到 / RemoteException"不该把整个容器
+            // 进程带走（Play Store 取图标失败 → SIGKILL → 容器页被 finish → 首页永远转圈）。
+            runCatching {
+                com.tony.opengbox.core.engine.client.GuestCrashGuard.install { line -> logLine(line) }
+            }.onFailure { logLine("容错网安装失败：${it.javaClass.simpleName}") }
+            logLine(
+                "容错网：当前默认处理器=" +
+                    (Thread.getDefaultUncaughtExceptionHandler()?.javaClass?.name ?: "null"),
+            )
+            // 资源自检：Play Store 首页崩在 AVG 的 animator 资源上（getAnimation 取不到），
+            // 这里用**guest 进程里真正在用的那份 Resources** 复现一次。
+            runCatching {
+                val r = activity.resources
+                val anim = runCatching { r.getAnimation(0x7f0800e6); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                val draw = runCatching { r.getDrawable(0x7f08031b, activity.theme); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                val names = runCatching { r.getResourceName(0x7f0800e6) }
+                    .getOrElse { "${it.javaClass.simpleName}" }
+                logLine(
+                    "资源自检：getAnimation=$anim getDrawable=$draw name=$names " +
+                        "cfg=${r.configuration}",
+                )
+            }.onFailure { logLine("资源自检异常：${it.javaClass.simpleName}") }
             // 给 Activity 一个"面向系统"的 Context：getPackageName 返回宿主包名，
             // 否则 Toast/窗口的 "包名↔UID" 校验必然失败（tolerated.log 实测）。
             attach(activity, instance.context, info, intent)
+
+            // 资源自检：Play Store 首页崩在 AVG 的 animator 资源上（getAnimation 取不到），
+            // 这里用**guest 进程里真正在用的那份 Resources**（attach 之后才有）复现一次。
+            runCatching {
+                val r = activity.resources
+                val anim = runCatching { r.getAnimation(0x7f0800e6); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                val draw = runCatching { r.getDrawable(0x7f08031b, activity.theme); "ok" }
+                    .getOrElse { "${it.javaClass.simpleName}:${it.message}" }
+                val name = runCatching { r.getResourceName(0x7f0800e6) }
+                    .getOrElse { "${it.javaClass.simpleName}" }
+                logLine("资源自检：getAnimation=$anim getDrawable=$draw name=$name")
+            }.onFailure { logLine("资源自检异常：${it.javaClass.simpleName}: ${it.message}") }
 
             // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
             // （android.app.Instrumentation.execStartActivity ... on a null object reference）

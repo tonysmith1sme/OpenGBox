@@ -93,11 +93,14 @@ class ConnectivitySpoofer(
         method == "getAllNetworks" -> {
             val real = runCatching { forward() }.getOrNull() as? Array<*> ?: return null
             val active = activeNetwork
-            val kept: Array<Any?> = if (active == null) {
+            // 必须是 Array<Network>：AIDL 声明返回 `Network[]`，给 Object[] 会在客户端代理里
+            // 直接 `ClassCastException: Couldn't convert result of type java.lang.Object[]`
+            // （Play Store 的 Cronet 初始化就是这么被我们弄死的：进程被杀 → 首页永远转圈）。
+            val kept: Array<Network> = if (active == null) {
                 // 没拿到活动网络时保守处理：一个都不返回会误导"没有网络"，所以全转发
                 return null
             } else {
-                real.filterIsInstance<Network>().filter { it == active }.toTypedArray<Any?>()
+                real.filterIsInstance<Network>().filter { it == active }.toTypedArray()
             }
             if (kept.size != real.size) filteredNetworks++
             ServiceBinderSpoofer.fabricated(kept)

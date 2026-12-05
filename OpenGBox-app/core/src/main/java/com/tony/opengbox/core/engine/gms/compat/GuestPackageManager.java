@@ -371,7 +371,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.lang.String getInstallerPackageName(java.lang.String p0) {
-        return base.getInstallerPackageName(p0);
+        // 转发给宿主 PMS 会抛 IllegalArgumentException: Unknown package: com.android.vending
+        // （容器里的包在系统看来根本不存在）。Play Store 的 Cronet 初始化调它，
+        // 异常直接让 :gN 进程 FATAL → 商店首页永远转圈。
+        // 容器内的包一律按"来自 Google Play"回答，与 getInstallSourceInfo 的口径一致。
+        if (p0 == null) return null;
+        if ("com.android.vending".equals(p0)) return null;   // 商店自己：系统预装语义
+        return "com.android.vending";
     }
 
     @Override
