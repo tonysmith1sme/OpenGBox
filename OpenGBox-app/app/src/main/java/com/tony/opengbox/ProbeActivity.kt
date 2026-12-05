@@ -144,6 +144,13 @@ class ProbeActivity : Activity() {
             }, 12_000)
             return
         }
+        // PendingIntent 分流验证（通知按钮的后台语义）：
+        //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.pidispatch com.google.android.gms
+        val piDispatchPkg = intent?.getStringExtra("probe.pidispatch")
+        if (!piDispatchPkg.isNullOrEmpty()) {
+            runPendingDispatchProbe(piDispatchPkg)
+            return
+        }
         // 崩溃记录链路验证：
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.crashrecord 1
         val clipboardCmd = intent?.getStringExtra("probe.clipboard")
@@ -481,6 +488,37 @@ class ProbeActivity : Activity() {
         val posted = engine.debugPostNotification(pkg, channelId, name)
         com.tony.opengbox.core.engine.logger.Logger.i(
             "probe.channel: 已按渠道发通知 posted=$posted（宿主侧应出现 g:$pkg:$channelId）",
+        )
+        finish()
+    }
+
+    /**
+     * PendingIntent 分流验证：从 APK 清单里挑一个 **Service**，按"通知按钮"的形态
+     * 调 `dispatchPendingIntent`，应看到"后台启动服务"而不是打开页面。
+     */
+    private fun runPendingDispatchProbe(pkg: String) {
+        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+        val app = engine.registry.find(pkg)
+        if (app == null) {
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.pidispatch: 容器里没有 $pkg")
+            finish()
+            return
+        }
+        val info = packageManager.getPackageArchiveInfo(
+            app.apkPath,
+            android.content.pm.PackageManager.GET_SERVICES,
+        )
+        val service = info?.services?.firstOrNull()?.name
+        if (service == null) {
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.pidispatch: $pkg 的清单里没有 Service")
+            finish()
+            return
+        }
+        val fullName = if (service.startsWith(".")) pkg + service else service
+        com.tony.opengbox.core.engine.logger.Logger.i("probe.pidispatch: 目标服务 $fullName")
+        val handled = engine.dispatchPendingIntent(pkg, null, fullName, this)
+        com.tony.opengbox.core.engine.logger.Logger.i(
+            "probe.pidispatch: handled=$handled（true 表示已在容器内后台执行，不需要打开页面）",
         )
         finish()
     }
