@@ -331,13 +331,29 @@ class GuestServiceHost(
         // 所以改成：**先在当前线程建**。只有真的踩到
         //   RuntimeException: Can't create handler inside thread ... Looper.prepare()
         // 才退回主线程。绝大多数 Service 的构造 + onCreate 都不需要主线程。
-        // 注：R23 试过"先在调用线程直接创建、失败再退回主线程"，能绕开主线程消息
-        // 队列被压住的问题（端点服务从"永远不执行"变成"排队 90s 后成功"），
-        // 但引入了一个更糟的回归：microG 的 GmsDeviceComplianceService.onCreate 里
-        // 会调 Lifecycle.handleLifecycleEvent，非主线程直接抛
+        // **先在本线程直接创建，需要主线程的再丢给主线程。**
+        //
+        // 为什么不再"一律主线程"：R23 实测 `postAtFrontOfQueue` 投到主线程的任务
+        // 会被容器页启动那一大段里的 `removeCallbacksAndMessages` 清掉 ——
+        // 排队日志打了、任务体永远不执行，而 ANR 栈显示主线程空闲在 epoll。
+        // R24 试了 `MessageQueue.addIdleHandler` 也不行（加不进去/不触发）。
+        // 结论：**主线程消息队列在这个容器里不可靠**，不能用来做同步等待。
+        //
+        // 但也不能无脑在当前线程建：microG 的 GmsDeviceComplianceService.onCreate
+        // 里有 `Lifecycle.handleLifecycleEvent`，非主线程直接抛
         //   IllegalStateException: Method handleLifecycleEvent must be called on the main thread
-        // 而异常发生在 onCreate 内部、服务已半初始化，回退重建也救不回来。
-        // 所以这里保持"一律主线程创建"，改为在主线程侧解决排队问题（见 docs/48 §5）。
+        //
+        // 所以策略是"试错 + 丢弃重建"：
+        //   1. 当前线程试建；成功就用（绝大多数 Service 走这条，端点服务也是）
+        //   2. 抛了"必须在主线程"类异常 → 那个实例已经半初始化，**丢弃**
+        //      （ensureRunningOnMain 每次都会 newInstance，所以重来是干净的）
+        //   3. 退回主线程重建，并用两段等待
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val direct = runCatching { ensureRunningOnMain(component, intent) }
+                .getOrElse { null }
+            if (direct != null) return direct
+            // 走到这里说明直接建失败（原因已被 ensureRunningOnMain 记进日志）
+        }
         return if (Looper.myLooper() === Looper.getMainLooper()) {
             ensureRunningOnMain(component, intent)
         } else {
@@ -361,7 +377,15 @@ class GuestServiceHost(
                     "callerThread=${Thread.currentThread().name} " +
                     "mainThread=${Looper.getMainLooper()?.thread?.name}",
             )
-            main.postAtFrontOfQueue {
+            // 用 IdleHandler 而不是 postAtFrontOfQueue。
+            //
+            // R23 实测：postAtFrontOfQueue 投的任务会被容器页启动那一大段里的
+            // `removeCallbacksAndMessages` 清掉（排队日志打了、任务体永远不执行，
+            // 而主线程 ANR 栈显示空闲在 epoll）。排在队首反而更容易被整批清掉。
+            //
+            // IdleHandler 是在"消息队列空了"时由 Looper 回调的，不占消息槽位，
+            // 清不到它；而且它天然等到 UI 那波忙完之后再跑，正是我们想要的时机。
+            val idleHandler = android.os.MessageQueue.IdleHandler { 
                 val ranAt = android.os.SystemClock.uptimeMillis()
                 log(
                     "service 开始创建：${component.className.substringAfterLast('.')} " +
@@ -373,6 +397,27 @@ class GuestServiceHost(
                     error = t
                 } finally {
                     latch.countDown()
+                }
+                false // 一次性
+            }
+            val idleOk = runCatching {
+                android.os.Looper.getMainLooper().queue.addIdleHandler(idleHandler)
+            }.getOrDefault(false)
+            if (idleOk != true) {
+                // IdleHandler 加不进去就退回原来的方式
+                main.postAtFrontOfQueue {
+                    val ranAt = android.os.SystemClock.uptimeMillis()
+                    log(
+                        "service 开始创建(front)：${component.className.substringAfterLast('.')} " +
+                            "排队等待=${ranAt - postedAt}ms",
+                    )
+                    try {
+                        result = ensureRunningOnMain(component, intent)
+                    } catch (t: Throwable) {
+                        error = t
+                    } finally {
+                        latch.countDown()
+                    }
                 }
             }
             // 等待窗口给足 30 秒（真机上 bindService 也不会 10 秒就失败）。
@@ -436,6 +481,16 @@ class GuestServiceHost(
 
             attach(service, instance, info)
             mark("attach")
+            // Play Store 的 Service 大量使用 Dagger 字段注入（`@Inject` 字段）。
+            // 我们用反射 newInstance() 拿到的实例，这些字段全是 null，
+            // 于是 onCreate 里的注册逻辑静默失效 —— 典型表现是
+            // BackgroundProcessEndpointService 的 onBind 返回了一个
+            // "没有任何 gRPC 服务" 的 binder，客户端每个请求都 UNIMPLEMENTED：
+            //   UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads
+            //   InstallQueue/Init 永久 PENDING
+            // 这里尝试从 guest 的 Application 里把可用的依赖填进去。
+            runCatching { injectServiceDeps(service, instance) }
+                .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             service.onCreate()
             mark("onCreate")
             val binder = runCatching { service.onBind(intent) }.getOrNull()
@@ -750,6 +805,74 @@ class GuestServiceHost(
     }.getOrNull()
 
     /** 反射调用 `Service.attach(Context, ActivityThread, String, IBinder, Application, Object)`。 */
+    /**
+     * 尽力填充 Service 的 Dagger 注入字段。
+     *
+     * 做法：遍历它的所有非静态字段，值为 null 且类型是某个接口/类时，
+     * 依次尝试
+     * 1. 从 guest Application 里找同类型的字段/method 返回值；
+     * 2. 直接用 `Service` 自身（很多字段是 Context / Service 类型）；
+     * 3. 单例工厂（`Xxx.u()` 这种静态无参方法返回自身）。
+     *
+     * 填不上的就留着，至少把能填的填上 —— 端点服务的 `atjk` 里
+     * `b`（Context）可以由 Service 自身提供，这是最关键的一个。
+     */
+    private fun injectServiceDeps(service: Service, instance: GuestAppInstance) {
+        val nullFields = service.javaClass.declaredFields.filter { f ->
+            !java.lang.reflect.Modifier.isStatic(f.modifiers) &&
+                !java.lang.reflect.Modifier.isFinal(f.modifiers) &&
+                runCatching { f.isAccessible = true; f.get(service) == null }.getOrDefault(false)
+        }
+        log(
+            "service 依赖注入探针：${service.javaClass.simpleName} " +
+                "字段总数=${service.javaClass.declaredFields.size} 待填=${nullFields.size} " +
+                "明细=${service.javaClass.declaredFields.joinToString(",") { f ->
+                    "${f.name}:${f.type.simpleName}=" +
+                        if (java.lang.reflect.Modifier.isStatic(f.modifiers)) "static"
+                        else runCatching { f.isAccessible = true; f.get(service) ?: "null" }
+                            .getOrElse { "?" }.toString()
+                }}",
+        )
+        if (nullFields.isEmpty()) return
+        val app: android.app.Application? = runCatching { instance.application }.getOrNull()
+        var filled = 0
+        for (f in nullFields) {
+            val type: Class<*> = f.type
+            val candidate: Any? = if (android.content.Context::class.java.isAssignableFrom(type)) {
+                // Context 家族：Service 本身就是
+                service
+            } else if (android.app.Application::class.java.isAssignableFrom(type)) {
+                app
+            } else {
+                (app as Any?)?.let { findInApplication(it as android.app.Application, type) }
+            }
+            if (candidate != null && type.isInstance(candidate)) {
+                runCatching { f.set(service, candidate) }
+                    .onSuccess { filled++ }
+            }
+        }
+        if (filled > 0) {
+            log(
+                "service 依赖注入：${service.javaClass.simpleName} 填充 $filled/${nullFields.size} 个字段",
+            )
+        }
+    }
+
+    /** 在 Application 对象里找一个 type 的实例（字段或零参方法）。 */
+    private fun findInApplication(app: android.app.Application, type: Class<*>): Any? {
+        var cls: Class<*>? = app.javaClass
+        while (cls != null && cls != android.app.Application::class.java) {
+            // 先看字段
+            for (f in cls.declaredFields) {
+                if (!type.isAssignableFrom(f.type)) continue
+                val v = runCatching { f.isAccessible = true; f.get(app) }.getOrNull()
+                if (v != null) return v
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
     private fun attach(service: Service, instance: GuestAppInstance, info: ServiceInfo) {
         val method = Service::class.java.declaredMethods
             .filter { it.name == "attach" && it.parameterTypes.firstOrNull() == Context::class.java }

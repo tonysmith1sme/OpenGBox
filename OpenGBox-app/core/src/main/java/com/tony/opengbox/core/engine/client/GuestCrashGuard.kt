@@ -148,7 +148,16 @@ object GuestCrashGuard {
                     e.message?.contains("Unknown package") == true
                 is IllegalStateException ->
                     // microG 侧的 "provider 未初始化" 一类问题不影响主链路
-                    e.message?.contains("Unknown URL") == true
+                    e.message?.contains("Unknown URL") == true ||
+                        // 容器的 Service 创建策略会让部分 Service 在非主线程 onBind/onCreate
+                        // 里碰到 Lifecycle 的主线程断言：
+                        //   IllegalStateException: Method handleLifecycleEvent must be called on the main thread
+                        // 这是**我们**的调用线程选择带来的，不是 guest 自己的 bug。
+                        // 真机上这个 Service 由 AMS 在主线程创建，永远不会抛。
+                        // 不吞掉的话整个容器进程会被 kill（实测 GoogleApiHandler 线程上
+                        // 一次就带走进程），代价远大于收益。
+                        e.message?.contains("handleLifecycleEvent must be called on the main thread") == true ||
+                        e.message?.contains("must be called on the main thread") == true
                 else -> false
             }
         }
