@@ -274,6 +274,14 @@ class ContainerEngine private constructor(context: Context) {
                         com.tony.opengbox.core.engine.logger.Logger.i("provider: $it")
                     }
             },
+            // 系统 settings 的容器替身：guest 写 Settings.Global/Secure 时如果走系统的
+            // SettingsProvider，会带宿主真实 uid 被 WRITE_SECURE_SETTINGS 拒掉
+            // （Play Store 每轮启动约 60 秒后撞上，然后彻底静默不再发请求）。
+            // 这里返回我们自己合成的 holder，让写入在容器内成功。
+            settingsHolder = {
+                com.tony.opengbox.core.engine.server.virtualservice.ContainerSettingsProvider
+                    .holder(appContext)
+            },
         )
         val result = hook.install()
         com.tony.opengbox.core.engine.logger.Logger.i("framework hook installed=${result.installed} target=${result.target} note=${result.note}",

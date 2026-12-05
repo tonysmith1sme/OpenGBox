@@ -42,6 +42,13 @@ class AmHook(
      * microG 的 slot 进程里，本进程的注册表查不到 —— 这个回调负责把它建到当前进程。
      */
     private val externalProvider: ((String) -> Boolean)? = null,
+    /**
+     * 系统 `settings` 的容器替身：返回 `ContentProviderHolder`，null 表示不接管。
+     *
+     * 不直接持有 Context —— 与 [externalProvider] 同样的懒注入风格，
+     * 由 `ContainerEngine` 在装配时传入。
+     */
+    private val settingsHolder: (() -> Any?)? = null,
     private val log: (String) -> Unit,
 ) {
 
@@ -51,6 +58,9 @@ class AmHook(
 
     /** getContentProvider 调用计数（日志限流）。 */
     private var providerLookups = 0
+
+    /** 系统 settings 接管次数（日志限流）。 */
+    private var settingsProviderCalls = 0
     private var exitReasons = 0
     private var providerAccessChecks = 0
 
@@ -588,6 +598,27 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         // "Failed to find provider info"，guest 拿到 null cursor。
         // 这里直接把容器里已经 onCreate 的 provider 作为 holder 返回。
         if (method.name.startsWith("getContentProvider")) {
+            // 系统 Settings：容器要**接管**，否则 Play Store 的写入会被系统权限检查拒掉。
+            //
+            // guest 跑在宿主进程里，写 Settings.Global/Secure 带的是宿主真实 uid，
+            // 系统 SettingsProvider 按 WRITE_SECURE_SETTINGS 检查就抛：
+            //   SecurityException: Permission denial, must have one of:
+            //     [android.permission.WRITE_SECURE_SETTINGS]
+            // 实测 Play Store 每轮启动约 60 秒后撞上它（VerifyApps 更新 consent），
+            // 而那恰好是它**最后一次主动活动** —— 之后彻底静默、不再发任何网络请求。
+            //
+            // 真机上 Play Store 有这个权限，写一定成功；容器里让它写成功才符合真机语义，
+            // 值存在容器自己的存储里，不污染宿主。
+            val settingsAuthority = contentProviderAuthority(method, args)
+            if (settingsAuthority == "settings") {
+                val overlay = settingsHolder?.invoke()
+                if (overlay != null) {
+                    if (settingsProviderCalls++ < 5) {
+                        log("getContentProvider 接管系统 settings（容器隔离存储）")
+                    }
+                    return overlay
+                }
+            }
             // 参数顺序：getContentProvider(appThread, callingPackage, name, userId, flags)
             // —— 第一个 String 是**调用方包名**，authority 在它后面。之前拿第一个 String
             // 当 authority，结果一直在查 "com.tony.opengbox"，真正的 authority 被转发给系统，

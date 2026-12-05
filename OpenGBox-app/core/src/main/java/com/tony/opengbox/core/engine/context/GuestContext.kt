@@ -178,6 +178,66 @@ class GuestContext(
     override fun getPackageManager(): PackageManager = packageManagerOverride ?: baseContext.packageManager
 
     /**
+     * 让容器里的系统 `Settings` **写入**不因权限被拒。
+     *
+     * guest 跑在宿主进程里，写 `Settings.Global/Secure` 会带着**宿主真实 uid** 打到
+     * 系统 SettingsProvider，那边按 `WRITE_SECURE_SETTINGS` 做检查，宿主没申请过就抛：
+     *
+     * ```
+     * SecurityException: Permission denial, must have one of:
+     *   [android.permission.WRITE_SECURE_SETTINGS]
+     *   at SettingsProvider.enforceHasAtLeastOnePermission(SettingsProvider.java:2435)
+     *   at SettingsProvider.mutateGlobalSetting(SettingsProvider.java:1547)
+     *   at SettingsProvider.insertGlobalSetting(SettingsProvider.java:1501)
+     *   at SettingsProvider.call(SettingsProvider.java:469)
+     * ```
+     *
+     * 实测 Play Store 每轮启动约 60 秒后撞上这条（`VerifyApps: Error occurred while
+     * updating consent`），而它恰好是 Play Store **最后一次主动活动** —— 之后彻底静默，
+     * 再没有任何网络请求。
+     *
+     * 实现方式：`ContentResolver.call` 是 final 不能覆盖，但 `Settings.*` 的写操作
+     * 都走 `ContentResolver.call` → `acquireProvider("settings")`。这里把 Settings 的
+     * 写入路径整体接管 —— 写进我们自己的 `SharedPreferences`，读也从那里读，
+     * 对 guest 来说就是"写成功了"。
+     *
+     * 为什么这么做是对的：真机上 Play Store 有 WRITE_SECURE_SETTINGS，写一定成功；
+     * 容器里返回 SecurityException 会让它进入错误分支。而设置值本身在容器里本来就
+     * 应该是隔离的（不能污染宿主）。
+     */
+    private fun settingsOverlay(): android.content.SharedPreferences =
+        baseContext.getSharedPreferences("container_settings_overlay", android.content.Context.MODE_PRIVATE)
+
+    /** 记录放行次数（诊断）。 */
+    private var settingsWrites = 0
+
+    internal fun noteSettingsWrite(key: String, value: Any?) {
+        if (settingsWrites++ < 8) {
+            onLog("设置写入放行：$key=$value（容器内隔离存储）")
+        }
+        runCatching {
+            val p = settingsOverlay().edit()
+            when (value) {
+                null -> p.remove(key)
+                is Int -> p.putInt(key, value)
+                is Long -> p.putLong(key, value)
+                is Float -> p.putFloat(key, value)
+                is Boolean -> p.putBoolean(key, value)
+                else -> p.putString(key, value.toString())
+            }
+            p.apply()
+        }
+    }
+
+    /** 读回容器里写过的值（没有就返回 null，调用方退回系统）。 */
+    internal fun readSettingsOverlay(key: String): Any? = runCatching {
+        val p = settingsOverlay()
+        @Suppress("UNCHECKED_CAST")
+        val all = p.all as Map<String, Any?>
+        all[key]
+    }.getOrNull()
+
+    /**
      * Toast 的窗口请求必须被吞掉（见 [SilentToastWindowManager]）。
      *
      * 只对 `ToastPresenter` 的调用链生效：其它代码取 `WINDOW_SERVICE` 时仍拿到真实实例，
