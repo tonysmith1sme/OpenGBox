@@ -3,10 +3,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/**
+ * compileSdk 默认 37；CI 上如果公共 SDK 仓库还没有 platform 37，
+ * 工作流会传 `-Popengbox.compileSdk=36` 降级构建（见 .github/workflows/ci.yml）。
+ */
+val compileSdkOverride = (findProperty("opengbox.compileSdk") as String?)?.toIntOrNull()
+
 android {
     namespace = "com.tony.opengbox"
     compileSdk {
-        version = release(37)
+        version = release(compileSdkOverride ?: 37)
     }
 
     defaultConfig {

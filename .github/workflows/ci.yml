@@ -39,21 +39,67 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 准备 Android SDK 工具
-        uses: android-actions/setup-android@v3
-
-      # compileSdk 37 / NDK 28.1 / CMake 3.22.1 都是本项目实际用到的版本。
-      # 某些版本可能已经随 runner 镜像预装，装不上就跳过 —— 让 AGP 自己按
-      # compileSdk 自动下载（licenses 已在 setup-android 里接受）。
-      - name: 安装 SDK 组件（platform 37 / build-tools / NDK / CMake）
+      # 不用 android-actions/setup-android：它内部会执行 `sdkmanager tools`，
+      # 而 `tools` 这个包早已从 SDK 仓库移除，整个 job 会在那一步挂掉。
+      # 改成直接用 runner 预装的 cmdline-tools：自己接许可、自己装需要的组件。
+      - name: 准备 Android SDK（platform / build-tools / NDK / CMake）
+        id: sdk
         run: |
-          set -o pipefail
-          for pkg in "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" "ndk;28.1.13356709"; do
-            echo "::group::sdkmanager $pkg"
-            sdkmanager "$pkg" || echo "（$pkg 安装失败/不存在，交给 AGP 自动处理）"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK root: $SDK_ROOT"
+          SDKMGR="$(ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n1 || true)"
+          if [ -z "$SDKMGR" ]; then
+            echo "::error::runner 上没有 sdkmanager（$SDK_ROOT/cmdline-tools/*/bin）"
+            exit 1
+          fi
+          "$SDKMGR" --version || true
+
+          # 一次性接受全部许可（失败不致命：后面装包会暴露真正原因）
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+
+          # compileSdk 逐个候选尝试：本机是 platforms;android-37(.0)；
+          # 公共仓库若还没有 37，就退到大版本（构建脚本支持 -Popengbox.compileSdk 覆盖）。
+          CHOSEN=""
+          for cand in "platforms;android-37" "platforms;android-37.0" \
+                      "platforms;android-36.1" "platforms;android-36"; do
+            echo "::group::尝试 $cand"
+            if "$SDKMGR" --install "$cand" 2>&1 | tail -n 5; then
+              CHOSEN="$cand"
+              echo "::endgroup::"
+              echo "使用 $cand"
+              break
+            fi
             echo "::endgroup::"
           done
-          sdkmanager --list_installed | sed -n '1,40p'
+          if [ -z "$CHOSEN" ]; then
+            echo "::error::没有可用的 Android platform（连 36 都装不上）"
+            exit 1
+          fi
+          SDK_INT="$(echo "$CHOSEN" | sed -E 's/.*android-([0-9]+).*/\1/')"
+          echo "compileSdk=$SDK_INT（来自 $CHOSEN）"
+
+          # NDK / CMake：装不上就让 AGP 按配置自动处理
+          for pkg in "cmake;3.22.1" "ndk;28.1.13356709"; do
+            if "$SDKMGR" --install "$pkg" >/dev/null 2>&1; then
+              echo "已安装 $pkg"
+            else
+              echo "跳过 $pkg（交给 AGP）"
+            fi
+          done
+          # build-tools：AGP 会按自己的默认版本要求，这里尽量先备好
+          for pkg in "build-tools;37.0.0" "build-tools;36.0.0"; do
+            if "$SDKMGR" --install "$pkg" >/dev/null 2>&1; then
+              echo "已安装 $pkg"
+            fi
+          done
+
+          # 显式写 sdk.dir：runner 的 ANDROID_HOME 有时与 sdkmanager 的实际根不同
+          echo "sdk.dir=$SDK_ROOT" > "${{ env.APP_DIR }}/local.properties"
+          {
+            echo "compile_sdk=$SDK_INT"
+            echo "sdk_root=$SDK_ROOT"
+          } >> "$GITHUB_OUTPUT"
 
       - name: 恢复 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
@@ -65,7 +111,7 @@ jobs:
       # 单测跑在 JVM 上，不需要设备；失败就不必再花 10 分钟编译原生库
       - name: 单元测试（:core）
         working-directory: ${{ env.APP_DIR }}
-        run: ./gradlew :core:testDebugUnitTest --stacktrace
+        run: ./gradlew :core:testDebugUnitTest "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
 
       # 可选签名：仓库里不存 keystore。
       # 配了 secrets.OPENGBOX_KEYSTORE_BASE64 等就产出「已签名 release」，
@@ -95,7 +141,7 @@ jobs:
 
       - name: 构建 debug + release
         working-directory: ${{ env.APP_DIR }}
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleDebug :app:assembleRelease "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
 
       - name: 收集 APK
         id: collect
@@ -142,6 +188,7 @@ jobs:
             echo ""
             echo "- 版本：\`${{ steps.collect.outputs.version }}\`"
             echo "- 提交：\`${{ steps.collect.outputs.sha }}\`"
+            echo "- compileSdk：\`${{ steps.sdk.outputs.compile_sdk }}\`"
             echo "- 签名：$( [ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "release 已用仓库 secrets 签名" || echo "release 未签名（未配置签名 secrets）" )"
             echo ""
             echo "| 文件 | 说明 |"

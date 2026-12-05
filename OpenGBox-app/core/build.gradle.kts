@@ -2,10 +2,13 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
+/** 与 :app 一致：CI 可用 `-Popengbox.compileSdk=36` 降级（公共仓库没有 platform 37 时）。 */
+val compileSdkOverride = (findProperty("opengbox.compileSdk") as String?)?.toIntOrNull()
+
 android {
     namespace = "com.tony.opengbox.core"
     compileSdk {
-        version = release(37)
+        version = release(compileSdkOverride ?: 37)
     }
 
     // 本机工具链优先（Windows 开发机把 NDK 放在仓库外），CI 上不存在这个目录，
