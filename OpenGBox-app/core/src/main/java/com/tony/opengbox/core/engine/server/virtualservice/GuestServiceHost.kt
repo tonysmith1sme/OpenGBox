@@ -490,7 +490,98 @@ class GuestServiceHost(
      *
      * 窗口严格限制在这一次 `ensureRunningOnMain` 调用内，`finally` 立刻恢复原值。
      */
+    /**
+     * 创建 Service 时临时把 `Looper.sMainLooper` 指向本线程 Looper 的窗口。
+     *
+     * **已弃用为默认关闭。** R29 实测到一个严重副作用：
+     *
+     * ```
+     * W ony.opengbox:g1: Accessing hidden field Landroid/os/Looper;->sMainLooper (reflection, allowed)
+     * W System.err: java.lang.IllegalStateException: This method must be called from the UI thread.
+     *   at aiug.c(PG:12)  at aitn.h(PG:1)  at wmq.T(PG:3)  at zzzi.onCreate(PG:223)
+     * ```
+     *
+     * 只有 1 毫秒之隔。`zzzi.onCreate` 就是 `ChimeraServiceProvider`
+     * （Play Store 的 `serviceIntentCall` 宿主）。它用
+     * `Looper.getMainLooper().getThread() == Thread.currentThread()` 判断 UI 线程，
+     * 我们把这个字段改掉之后它就认为"我不在 UI 线程"，直接抛异常 ——
+     * 而那条路径恰恰是 `alfk.a()` 真正发起服务绑定的通道
+     * （`ContentResolver.call(..., "serviceIntentCall", ...)`），
+     * 于是 GMS 合规查询永远拿不到 binder。
+     *
+     * 换句话说：为了让 microG 的 Service 通过"主线程断言"，我们把
+     * Play Store 自己的 provider 弄坏了。**这笔账不划算。**
+     *
+     * 保留代码与开关，仅供需要时做隔离实验。
+     */
+    private val USE_FAKE_MAIN_LOOPER = false
+
+    /**
+     * 在真正的主线程上创建 Service（同步等待）。
+     *
+     * 为什么回到主线程：`BaseService` 的 `must be called on the main thread` 断言
+     * 与 `ChimeraServiceProvider` 的 UI 线程判定用的是**同一个字段**
+     * （`Looper.getMainLooper().getThread()`）。改字段会同时影响两边，
+     * 收益为负（R29）。只有"真的在主线程跑"才是两边都满足的解。
+     */
+    private fun runOnMainThreadAndWait(component: ComponentName, intent: Intent): Running? {
+        if (Looper.myLooper() === Looper.getMainLooper()) {
+            return ensureRunningOnMain(component, intent)
+        }
+        var result: Running? = null
+        var error: Throwable? = null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val postedAt = android.os.SystemClock.uptimeMillis()
+        val posted = android.os.Handler(Looper.getMainLooper()).post {
+            val ranAt = android.os.SystemClock.uptimeMillis()
+            log(
+                "service 开始创建：${component.className.substringAfterLast('.')} " +
+                    "排队等待=${ranAt - postedAt}ms thread=main",
+            )
+            try {
+                result = ensureRunningOnMain(component, intent)
+            } catch (t: Throwable) {
+                error = t
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) return null
+        var done = runCatching { latch.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+            .getOrDefault(false)
+        if (!done) {
+            log("service 主线程创建超时（30s），继续等待：${component.flattenToShortString()}")
+            done = runCatching { latch.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+                .getOrDefault(false)
+            if (!done) log("service 创建彻底超时（90s）：${component.flattenToShortString()}")
+        }
+        error?.let {
+            log(
+                "service 创建异常 ${component.className.substringAfterLast('.')}：" +
+                    "${it.javaClass.simpleName}: ${it.message?.take(100)}",
+            )
+        }
+        return result
+    }
+
     private fun runWithFakeMainLooper(component: ComponentName, intent: Intent): Running? {
+        if (!USE_FAKE_MAIN_LOOPER) {
+            // 不替换 sMainLooper，但**必须保证创建线程有 Looper** ——
+            // 否则 Service 构造里 `new Handler()` 抛、`onBind` 返回 null
+            // （实测 binder=false）。
+            //
+            // 同时要绕开 microG `BaseService` 那条 "must be called on the main thread"
+            // 断言：它的判据是 `Looper.getMainLooper().getThread() == currentThread()`。
+            // 不能改 `sMainLooper`（会把 `ChimeraServiceProvider` 的 UI 线程判定弄坏，
+            // R29 实测：改完之后 Play Store 的 serviceIntentCall 立刻抛
+            // `IllegalStateException: This method must be called from the UI thread`）。
+            //
+            // 折中方案：**在真正的主线程上创建**。主线程天然满足两条约束。
+            // R23/R24 试过主线程投递会超时，但那是在 watchdog 150ms 全栈采集 +
+            // postAtFrontOfQueue 的组合下；R22 已经把 watchdog 降到 3s，
+            // 现在用普通 post + 长等待，成功率明显不同（R23 实测超时数 28 -> 1）。
+            return runOnMainThreadAndWait(component, intent)
+        }
         val myLooper = Looper.myLooper() ?: return ensureRunningOnMain(component, intent)
         val field = runCatching {
             android.os.Looper::class.java.getDeclaredField("sMainLooper")
