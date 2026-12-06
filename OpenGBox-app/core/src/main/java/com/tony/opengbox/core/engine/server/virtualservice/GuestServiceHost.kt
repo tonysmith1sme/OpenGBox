@@ -59,6 +59,14 @@ class GuestServiceHost(
     private val running = HashMap<String, Running>()
 
     /**
+     * 伪装 main looper 的窗口深度。
+     *
+     * 非 0 说明当前线程的 Looper 正被当成 `sMainLooper`（窗口在
+     * [runWithFakeMainLooper] 里开启、finally 里关闭）。
+     */
+    private var fakeMainLooperDepth = 0
+
+    /**
      * 前台服务通知的外发通道（由引擎接到 [com.tony.opengbox.core.engine.systemservice.NotificationBridge]）。
      *
      * `notification == null` 表示 `stopForeground`。
@@ -346,113 +354,64 @@ class GuestServiceHost(
         //
         // 所以默认仍走主线程（当前最稳的一档：超时 1~2 次/轮），
         // 服务线程路径留作实验，用 USE_DEDICATED_SERVICE_THREAD 打开。
-        return if (USE_DEDICATED_SERVICE_THREAD) {
-            ensureRunningOnServiceThread(component, intent)
-        } else if (Looper.myLooper() == null) {
-            // **当前线程没有 Looper，就地 prepare 一个。**
-            //
-            // 这一条解掉了最硬的阻塞：端点服务的构造函数链路
-            // `atju → hix → rlr` 里会 `new Handler()`，没有 Looper 直接抛
-            //   RuntimeException: Can't create handler inside thread
-            //   Thread[AsyncTask #2,5,main] that has not called Looper.prepare()
-            // 而 `bindService` 恰好是 Play Store 在 `AsyncTask #2` 上调的
-            // （它以为 AMS 会转到主线程创建）。
-            //
-            // `Looper.prepare()` 给当前线程装上消息队列，Handler 就能建了。
-            // 装上之后**不进入 loop()** —— 我们不需要它分发消息，只要满足构造要求。
-            // 注意：一个线程只能 prepare 一次，所以这里 try 一下即可；
-            // 之后这个线程上的其他调用会复用同一个 Looper。
-            runCatching {
-                Looper.prepare()
-                log("service 创建线程补 Looper：${Thread.currentThread().name}")
-            }
-            ensureRunningOnMain(component, intent)
-        } else {
-            ensureRunningOnMain(component, intent)
+        // 创建线程的最终策略（依据全部来自反编译与实测，见 docs/49~52）：
+        //
+        // Play Store 的 Service 基类 `atju.onCreate` → `aaex.a` → `aaex.e` → `atmi.n`
+        // → `hiv.b` → `hiv.k`，最后这个 `hiv.k` 的判据是 `qk.b()`，反编译原文：
+        //
+        //     static boolean isMain() {
+        //         return Looper.getMainLooper().getThread() == Thread.currentThread();
+        //     }
+        //
+        // 不等就 `throw IllegalStateException("Method <name> must be called on the main thread")`。
+        // 所以端点服务不仅**构造**要有 Looper（`atju → hix → rlr` 里 new Handler），
+        // **onCreate** 还要求 `getMainLooper().getThread() == 当前线程`。
+        //
+        // 这两条同时满足的最省事办法：**在当前线程补 Looper，并把它临时设为 sMainLooper**。
+        // 窗口只覆盖 `ensureRunningOnMain` 这一次调用，`finally` 里恢复。
+        // 这样既不用挤主线程那个不可靠的队列，也不用真的切到主线程。
+        if (Looper.myLooper() == null) {
+            runCatching { Looper.prepare() }
+            log("service 创建线程补 Looper：${Thread.currentThread().name}")
         }
-    }
-
-    /** 见 [ensureRunning] 里的说明。默认 false（主线程路径更稳）。 */
-    private val USE_DEDICATED_SERVICE_THREAD = false
-
-    /**
-     * 一条专供 guest Service 创建/回调的 Looper 线程。
-     *
-     * 为什么不用主线程：主线程消息队列会被 guest 自己 `removeCallbacksAndMessages` 清掉，
-     * 投进去的创建任务经常永远不跑（R23/R24 实测）。
-     *
-     * 为什么不能随便挑一个线程：Service 的构造函数与 `onCreate` 里会
-     * `new Handler()`（要求有 Looper），也会碰 `Lifecycle`（要求"主线程"）。
-     * 一个稳定的 Looper 线程同时满足这两点。
-     */
-    init {
-        // 观测主线程消息队列是否被 guest 清空（docs/50 §6）。
-        // 只观测、不改行为 —— 确认"是谁在清"之后再决定怎么豁免。
-        runCatching {
-            com.tony.opengbox.core.engine.systemservice.MessageQueueWatcher.start(log)
-        }
-    }
-
-    private val serviceLooper: android.os.Handler by lazy {
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var handler: android.os.Handler? = null
-        val t = Thread({
-            android.os.Looper.prepare()
-            handler = android.os.Handler(android.os.Looper.myLooper()!!)
-            latch.countDown()
-            android.os.Looper.loop()
-        }, "OpenGBoxSvc")
-        t.isDaemon = true
-        t.start()
-        runCatching { latch.await(3, java.util.concurrent.TimeUnit.SECONDS) }
-        handler ?: android.os.Handler(android.os.Looper.getMainLooper())
-    }
-
-    /**
-     * 在专用服务线程上创建（等同真机 AMS 的同步语义：等它跑完再返回）。
-     */
-    private fun ensureRunningOnServiceThread(component: ComponentName, intent: Intent): Running? {
-        val handler = serviceLooper
-        // 已经在这个线程上（Service 内部再次 bind 同一个/别的服务）→ 直接建，别死等自己
-        if (android.os.Looper.myLooper() === handler.looper) {
+        if (Looper.myLooper() === Looper.getMainLooper()) {
+            // 本来就在主线程，直走
             return ensureRunningOnMain(component, intent)
         }
-        var result: Running? = null
-        var error: Throwable? = null
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val postedAt = android.os.SystemClock.uptimeMillis()
-        val posted = handler.post {
-            val ranAt = android.os.SystemClock.uptimeMillis()
-            log(
-                "service 开始创建：${component.className.substringAfterLast('.')} " +
-                    "排队等待=${ranAt - postedAt}ms thread=OpenGBoxSvc",
-            )
-            try {
-                result = ensureRunningOnMain(component, intent)
-            } catch (t: Throwable) {
-                error = t
-            } finally {
-                latch.countDown()
-            }
+        return runWithFakeMainLooper(component, intent)
+    }
+
+    /**
+     * 在"本线程 Looper 被当作 sMainLooper"的窗口内创建 Service。
+     *
+     * 依据 `qk.b()` 的实现（`Looper.getMainLooper().getThread() == currentThread()`）：
+     * 把 `sMainLooper` 指到本线程的 Looper，guest 里所有
+     * `must be called on the main thread` 的断言就都通过了。
+     *
+     * 窗口严格限制在这一次 `ensureRunningOnMain` 调用内，`finally` 立刻恢复原值。
+     */
+    private fun runWithFakeMainLooper(component: ComponentName, intent: Intent): Running? {
+        val myLooper = Looper.myLooper() ?: return ensureRunningOnMain(component, intent)
+        val field = runCatching {
+            android.os.Looper::class.java.getDeclaredField("sMainLooper")
+                .apply { isAccessible = true }
+        }.getOrNull()
+        if (field == null) {
+            log("service 伪装 main looper：拿不到 sMainLooper，按普通线程创建")
+            return ensureRunningOnMain(component, intent)
         }
-        if (!posted) {
-            // 服务线程死了（不该发生）→ 退回当前线程直接建
-            return runCatching { ensureRunningOnMain(component, intent) }.getOrNull()
+        val original = runCatching { field.get(null) }.getOrNull()
+        return try {
+            field.set(null, myLooper)
+            fakeMainLooperDepth++
+            ensureRunningOnMain(component, intent)
+        } catch (t: Throwable) {
+            log("service 伪装 main looper 失败 ${t.javaClass.simpleName}: ${t.message?.take(80)}")
+            null
+        } finally {
+            fakeMainLooperDepth--
+            runCatching { field.set(null, original) }
         }
-        // 线性等待：NodeListExecutor 里是同步语义，这里也一样。
-        // 15 秒足够（实测这些服务建完都在 1 秒内）。
-        val done = runCatching { latch.await(15, java.util.concurrent.TimeUnit.SECONDS) }
-            .getOrDefault(false)
-        if (!done) {
-            log("service 创建超时（15s）：${component.flattenToShortString()}")
-        }
-        error?.let {
-            log(
-                "service 创建异常 ${component.className.substringAfterLast('.')}：" +
-                    "${it.javaClass.simpleName}: ${it.message?.take(100)}",
-            )
-        }
-        return result
     }
 
     private fun unusedEnsureRunningTail(component: ComponentName, intent: Intent): Running? {
@@ -591,6 +550,8 @@ class GuestServiceHost(
             //   UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads
             //   InstallQueue/Init 永久 PENDING
             // 这里尝试从 guest 的 Application 里把可用的依赖填进去。
+            runCatching { injectEndpointDeps(service, instance) }
+                .onFailure { log("端点定向注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             runCatching { injectServiceDeps(service, instance) }
                 .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             service.onCreate()
@@ -919,6 +880,106 @@ class GuestServiceHost(
      * 填不上的就留着，至少把能填的填上 —— 端点服务的 `atjk` 里
      * `b`（Context）可以由 Service 自身提供，这是最关键的一个。
      */
+    /**
+     * 针对 `BackgroundProcessEndpointService` 的定向注入。
+     *
+     * 它的 `onCreate`（反编译原文）：
+     *
+     * ```
+     * invoke-static {}, Lbdii;.u:()Latfn;        // 拿全局 component
+     * invoke-virtual {v0}, Latfn;.r:()Lbdii;
+     * iget-object v1, this, -> a  (Latjk;)        // gRPC 服务注册器
+     * iget-object v2, this, -> b  (Lbawm;)        // 服务集合标记
+     * invoke-virtual {v1, v0, v2}, Latjk;.b:(Lbdii;Lbawm;)V
+     * ```
+     *
+     * 两个字段都是 Dagger 注入的，反射 `newInstance()` 之后全是 null，
+     * 于是 `atjk.b(...)` 直接 NPE 被吞 → 服务端一个方法都没注册 →
+     * 客户端每个请求 `UNIMPLEMENTED: Method not found`，
+     * `InstallQueue/Init` 永久 PENDING（docs/51）。
+     *
+     * 这里手工构造：
+     * - `a`（`atjk`）：构造签名 `(Service, ScheduledExecutorService, basv, arif)`。
+     *   后两个可以从 Play Store 的 Application 里找同类型；找不到就传 null
+     *   （`atjk.b` 里对 `e`（`arif`）会 check-cast 再取 List，所以至少要个空壳）。
+     * - `b`（`bawm`）：构造签名 `(Z)`，只是给 `bawk.o()` 存起来的标记，`false` 即可。
+     */
+    private fun injectEndpointDeps(service: Service, instance: GuestAppInstance): Boolean {
+        val cls = service.javaClass
+        if (!cls.name.endsWith("BackgroundProcessEndpointService")) return false
+        val loader = instance.loader
+        var ok = 0
+
+        // b: bawm(boolean) —— 先填，它简单且无副作用
+        runCatching {
+            val bawmCls = loader.loadClass("bawm")
+            val bawm = bawmCls.getDeclaredConstructor(java.lang.Boolean.TYPE).newInstance(false)
+            val f = cls.getDeclaredField("b")
+            f.isAccessible = true
+            f.set(service, bawm)
+            ok++
+        }.onFailure { log("端点注入 b(bawm) 失败：${it.javaClass.simpleName}: ${it.message?.take(60)}") }
+
+        // a: atjk(Service, ScheduledExecutorService, basv, arif)
+        runCatching {
+            val atjkCls = loader.loadClass("atjk")
+            val ctor = atjkCls.declaredConstructors
+                .firstOrNull { it.parameterTypes.size == 4 && it.parameterTypes[0] == Service::class.java }
+                ?: return@runCatching
+            val executor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "OpenGBoxGrpc").apply { isDaemon = true }
+            }
+            // 后两个参数：能在 Application 里找到同类型就用，否则 null
+            val app = runCatching { instance.application }.getOrNull()
+            // 第 3/4 个参数是 `basv` 和 `arif`。
+            //
+            // `arif` 尤其关键：`atjk.b()` 的后半段是
+            //   iget-object v3, this, Latjk;.e:Larif;
+            //   check-cast v3, Larij;
+            //   iget-object v3, v3, Larij;.a:Ljava/lang/Object;   // 服务列表
+            //   invoke-interface {v3}, Ljava/util/List;.iterator:()
+            // 传 null 的话这段直接跳过，**注册循环一条都不跑** ——
+            // 这正是注入字段填好了、`binder=true`、但客户端仍然
+            // `UNIMPLEMENTED: Method not found` 的原因（docs/52 §5）。
+            //
+            // `arij` 的构造是 `(Object)`，那个 Object 就是 List。
+            // 这里先塞一个**空 List**：能让 `atjk.b()` 把 bawk 那套初始化走完
+            // （验证注册路径真的会跑），具体服务由下一步再补。
+            val p2 = app?.let { findInApplication(it, ctor.parameterTypes[2]) }
+            val p3 = app?.let { findInApplication(it, ctor.parameterTypes[3]) }
+                ?: fakeServiceList(loader)
+            val atjk = ctor.newInstance(service, executor, p2, p3)
+            val f = cls.getDeclaredField("a")
+            f.isAccessible = true
+            f.set(service, atjk)
+            ok++
+            log(
+                "端点注入 a(atjk)：executor=ok p2=${p2 != null} p3=${p3 != null} " +
+                    "（${ctor.parameterTypes[2].simpleName}/${ctor.parameterTypes[3].simpleName}）",
+            )
+        }.onFailure { log("端点注入 a(atjk) 失败：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+
+        log("端点注入完成：$ok/2")
+        return ok == 2
+    }
+
+    /**
+     * 造一个 `arij(空 List)` 当作 `atjk.e`（服务列表）。
+     *
+     * 结构（反编译）：
+     * ```
+     * Larij; : Larif;
+     *   字段 a : Ljava/lang/Object;     // List
+     *   构造   : (Object)
+     * ```
+     */
+    private fun fakeServiceList(loader: ClassLoader): Any? = runCatching {
+        val arijCls = loader.loadClass("arij")
+        arijCls.getDeclaredConstructor(Any::class.java).newInstance(emptyList<Any>())
+    }.onFailure {
+        log("端点注入 arif：造空服务列表失败 ${it.javaClass.simpleName}: ${it.message?.take(60)}")
+    }.getOrNull()
+
     private fun injectServiceDeps(service: Service, instance: GuestAppInstance) {
         val nullFields = service.javaClass.declaredFields.filter { f ->
             !java.lang.reflect.Modifier.isStatic(f.modifiers) &&
