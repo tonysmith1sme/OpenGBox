@@ -470,13 +470,29 @@ class GuestContext(
             "org.microg.gms.gmscompliance.GmsDeviceComplianceService",
         )
         if (service.component == cn) return false
+        // **记下客户端原始请求的 component。**
+        //
+        // 交付连通回调时用的 `ComponentName` 必须与客户端"键"一致 ——
+        // Play Store 的 `alfk`（implements ServiceConnection）用 ComponentName 作 map 键，
+        // 而我们如果拿**改写后**的 cn 去回调，它按原键找不到，binder 就沉在那儿：
+        // 服务建好了、onBind 也跑了、binder 也交了，但客户端一次 transact 都不发
+        // （实测 `合规 binder transact = 0`、`getDeviceCompliance = 0`），
+        // 最后 `GMS compliance query failed. TimeoutFutureException`（docs/54 §3）。
+        val originalComponent = service.component
         service.component = cn
         // 关键：**在本进程内**把 microG 的合规服务建起来，而不是跨进程到 :g2。
         // 跨进程那条路要等目标 slot 进程冷启动，实测 22 秒，
         // Play Store 的 GmsClient 连接 10 秒就超时（ApiException 17: API unavailable）。
         // 反正 gms 的 provider 早就在请求方进程里引导过（同一个 guest 包），
         // 直接在当前进程 loadClass 最快（毫秒级）。
-        if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) {
+        if (serviceHost?.bind(
+                service,
+                conn,
+                guestPackage,
+                instanceId,
+                notifyName = originalComponent,
+            ) == true
+        ) {
             onLog("合规查询：进程内绑定 ${cn.flattenToShortString()}（microG 真实现）")
             return true
         }

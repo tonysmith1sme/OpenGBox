@@ -106,7 +106,20 @@ class GuestServiceHost(
      * 的读写一律加锁；真正的 `onServiceConnected` 仍回主线程。
      */
     @Synchronized
-    fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String, callerInstanceId: Int = 1): Boolean {
+    fun bind(
+        intent: Intent,
+        conn: ServiceConnection?,
+        callerPackage: String,
+        callerInstanceId: Int = 1,
+        /**
+         * 交付连通回调时用的 ComponentName。
+         *
+         * 默认用解析出来的真实 component；但像 GMS 合规那样"把 component 改写掉再 bind"
+         * 的场景，**客户端是按它原始请求的 component 做 map 键的**，
+         * 用改写后的去回调会让它找不到条目（见 docs/54 §3）。
+         */
+        notifyName: ComponentName? = null,
+    ): Boolean {
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.connections++
@@ -131,7 +144,7 @@ class GuestServiceHost(
             //   readStrongBinder()
             //   readBoolean()            ← 必须 writeBoolean
             //   enforceNoDataAvail()
-            deliverConnectedTo(conn, r.component, binder, false)
+            deliverConnectedTo(conn, notifyName ?: r.component, binder, false)
         }
         return true
     }
@@ -1067,6 +1080,20 @@ class GuestServiceHost(
             val f = cls.getDeclaredField("a")
             f.isAccessible = true
             f.set(service, atjk)
+            // `atjk` 还有两个字段不在构造里，`onCreate` 会用到：
+            //   f: Lbawl;  —— `bawk.n(bawe, this.f)` 的第二个参数，null 会让 builder 搭不起来
+            //   e: Larif;  —— 服务列表容器（已由构造的第 4 个参数填上）
+            // 这里补 f：`bawl` 是空壳类（`<init>()V` + 一个 Object 字段），直接构一个。
+            runCatching {
+                val bawlCls = loader.loadClass("bawl")
+                val bawl = bawlCls.getDeclaredConstructor().newInstance()
+                val ff = atjkCls.getDeclaredField("f")
+                ff.isAccessible = true
+                ff.set(atjk, bawl)
+                log("端点注入 atjk.f(bawl)：ok")
+            }.onFailure {
+                log("端点注入 atjk.f(bawl) 失败：${it.javaClass.simpleName}: ${it.message?.take(60)}")
+            }
             ok++
             // 把 arif 里的服务列表规模打出来 —— 直接决定会不会注册任何 gRPC 服务。
             // `atjk.b()` 的后半段：`check-cast Larij;` → 取字段 `a`（List）→ 逐个 `bayf.j(bavp)`。
