@@ -186,6 +186,11 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             return
         }
 
+        // 让这页在系统后台（最近任务）里显示成 **guest 应用自己的一个窗口**：
+        // 标题用 guest 的名字，图标用 guest 的图标。GBox 就是这个观感 ——
+        // 开一个容器应用，任务列表里多出一个那个应用的窗口。
+        applyTaskIdentity(app.displayLabel, app.iconPath)
+
         val host = GuestActivityHost(this)
         guestHost = host
         if (intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
@@ -240,6 +245,39 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         // Surface、能 lockCanvas 画帧、位置映射正确。日志里能看到 surfaceCreated=true。
         if (intent.getBooleanExtra(EXTRA_TEST_SURFACE, false)) {
             window.decorView.postDelayed({ runSurfaceBridgeSelfTest(root) }, 1200)
+        }
+    }
+
+    /**
+     * 窗口身份：把最近任务里的那一条记录改成 guest 应用自己的名字和图标。
+     *
+     * 系统给每个 task 存一条 TaskDescription，后台（最近任务）就照它渲染。
+     * 容器页不写的话，系统拿宿主 Activity 的 label，于是"打开的微信"在后台
+     * 看起来还是 OpenGBox；写上之后才是微信自己那个窗口。
+     */
+    private fun applyTaskIdentity(label: String, iconPath: String?) {
+        runCatching {
+            val icon = iconPath?.let { path ->
+                runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
+            }
+            // 公开 SDK 只有 `TaskDescription(String)`；带图标的构造器是 @hide，
+            // 但它一直是稳定签名（图标 + 标题），拿不到就退回只有标题的版本。
+            val desc = icon?.let { bmp ->
+                runCatching {
+                    val cls = android.app.ActivityManager.TaskDescription::class.java
+                    cls.getConstructor(android.graphics.Bitmap::class.java, String::class.java)
+                        .newInstance(bmp, label) as android.app.ActivityManager.TaskDescription
+                }.getOrNull()
+            } ?: android.app.ActivityManager.TaskDescription(label)
+            setTaskDescription(desc)
+        }.onFailure { Logger.w("任务描述写入失败：${it.javaClass.simpleName}: ${it.message}") }
+
+        runCatching {
+            val info = packageManager.getActivityInfo(componentName, 0)
+            Logger.i(
+                "任务身份：label=$label taskId=$taskId isTaskRoot=$isTaskRoot " +
+                    "affinity=${info.taskAffinity} flags=0x${Integer.toHexString(intent.flags)}",
+            )
         }
     }
 

@@ -753,16 +753,28 @@ class GuestContext(
     override fun startActivity(intent: Intent, options: android.os.Bundle?) {
         val target = intent.component
         if (target != null && target.packageName == guestPackage) {
-            // guest 内部页面：再开一个代理页承载
+            // guest 内部页面：同一个窗口里再叠一页。
+            // 必须用**本进程对应的槽位页**（affinity `win.gN`），这样新页落在 guest 应用
+            // 自己的 task 里 —— 用 ProxyActivity 会跑到主进程/宿主 task，后台就变成两个窗口了。
+            val slot = com.tony.opengbox.core.engine.proxy.SlotProcesses
+                .currentIndex(baseContext.packageName)
             val proxy = Intent().apply {
-                setClassName(baseContext, ProxyActivity::class.java.name)
+                if (slot > 0) {
+                    component = com.tony.opengbox.core.engine.proxy.SlotProcesses
+                        .componentForIndex(baseContext.packageName, slot)
+                } else {
+                    setClassName(baseContext, ProxyActivity::class.java.name)
+                }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (intent.flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK != 0) {
+                    addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                }
                 putExtra(ProxyActivity.EXTRA_PACKAGE, guestPackage)
                 putExtra(ProxyActivity.EXTRA_COMPONENT, target.flattenToString())
             }
-            onLog("startActivity → 容器代理：${target.flattenToShortString()}")
+            onLog("startActivity → 容器页（槽位 $slot）：${target.flattenToShortString()}")
             runCatching { baseContext.startActivity(proxy) }
-                .onFailure { onLog("启动代理失败：${it.javaClass.simpleName}") }
+                .onFailure { onLog("启动容器页失败：${it.javaClass.simpleName}") }
             return
         }
 
