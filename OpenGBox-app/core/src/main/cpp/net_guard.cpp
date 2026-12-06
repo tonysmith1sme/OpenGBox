@@ -23,6 +23,8 @@
 
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
+#include <dlfcn.h>
 
 #if OBX_HAS_PLT_HOOK
 extern "C" int obx_plt_hook(const char *symbol, void *replacement, void **original_out);
@@ -47,6 +49,35 @@ std::shared_mutex g_net_mutex;
 std::vector<Cidr4> g_blocked4;
 
 int (*orig_connect)(int, const struct sockaddr *, socklen_t) = nullptr;
+
+/**
+ * 取"真正的 connect"。
+ *
+ * 这里必须**兜底到底**：PLT 改写（obx_plt_hook）在部分 ABI / 依赖库上拿不到原函数指针，
+ * `orig_connect` 就会一直是 null。老写法 `orig_connect ? orig_connect(...) : -1` 于是让
+ * **每一条 TCP 连接都失败** —— 表现是 Play Store 首页永远"请重试"，而 logcat 里
+ * 连一条 HTTP 请求都没有（请求根本没发出去）。
+ *
+ * 兜底顺序：PLT/shadowhook 拿到的指针 → dlsym(RTLD_NEXT) → 直接进内核 syscall。
+ */
+using ConnectFn = int (*)(int, const struct sockaddr *, socklen_t);
+
+ConnectFn real_connect() {
+    static ConnectFn resolved = nullptr;
+    if (resolved != nullptr) return resolved;
+    if (orig_connect != nullptr) {
+        resolved = orig_connect;
+        return resolved;
+    }
+    resolved = reinterpret_cast<ConnectFn>(dlsym(RTLD_NEXT, "connect"));
+    if (resolved == nullptr) {
+        resolved = [](int fd, const struct sockaddr *addr, socklen_t len) -> int {
+            return static_cast<int>(syscall(__NR_connect, fd, addr, len));
+        };
+        LOGI("net guard: dlsym(connect) 也失败，改走 syscall");
+    }
+    return resolved;
+}
 
 /** "a.b.c.d/len" → Cidr4。解析失败返回 false。 */
 bool parseCidr(const std::string &text, Cidr4 *out) {
@@ -87,7 +118,7 @@ extern "C" int proxy_connect(int fd, const struct sockaddr *addr, socklen_t len)
             return -1;
         }
     }
-    return orig_connect != nullptr ? orig_connect(fd, addr, len) : -1;
+    return real_connect()(fd, addr, len);
 }
 
 extern "C" void obx_net_init(void) {
