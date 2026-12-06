@@ -115,10 +115,97 @@ class GuestServiceHost(
         val binder = r.binder
         log("service bind: ${r.component.flattenToShortString()} binder=${binder != null}")
         if (conn != null) {
-            main.post { runCatching { conn.onServiceConnected(r.component, binder) } }
+            // **不能直接调 `conn.onServiceConnected(...)`。**
+            //
+            // Play Store 传进来的 `conn` 是 `LoadedApk$ServiceDispatcher$InnerConnection`。
+            // 它的 `onServiceConnected` 是 hidden API，R14 已实测：
+            // `getDeclaredMethods()` 返回空、`setHiddenApiExemptions` 也被挡 ——
+            // 直接调用会被 `runCatching` 静默吞掉，**回调从未送达**。
+            // 这正是"服务建起来了、binder 也有了，Play Store 侧仍然
+            // TimeoutFutureException: Timed out"的根因（docs/53 §4）。
+            //
+            // 正确做法：走 `IServiceConnection.connected(ComponentName, IBinder, boolean)`
+            // 的 Binder 事务（TRANSACTION_SERVICE_CONNECTED = 1），
+            // 参数布局按 framework `IServiceConnection$Stub.onTransact` 反编译：
+            //   readTypedObject(ComponentName.CREATOR)
+            //   readStrongBinder()
+            //   readBoolean()            ← 必须 writeBoolean
+            //   enforceNoDataAvail()
+            deliverConnectedTo(conn, r.component, binder, false)
         }
         return true
     }
+
+    /**
+     * 通过 Binder 事务投递 `IServiceConnection.connected(...)`。
+     *
+     * 参数布局严格照 framework `IServiceConnection$Stub.onTransact`（classes.dex 反编译）：
+     * ```
+     * readTypedObject(ComponentName.CREATOR)
+     * readStrongBinder()
+     * readBoolean()
+     * enforceNoDataAvail()
+     * ```
+     * 注意 `dead` 必须 `writeBoolean` —— 写 `writeInt` 会多 3 个字节，
+     * `enforceNoDataAvail()` 直接抛，回调被丢弃。
+     */
+    private fun deliverConnectedTo(
+        conn: ServiceConnection,
+        name: ComponentName,
+        service: android.os.IBinder?,
+        dead: Boolean,
+    ) {
+        // 两条路都试，**并且把失败原因打出来**（以前 runCatching 静默吞掉，
+        // 导致"服务建好了但客户端超时"这个现象查了好几轮）。
+        //
+        // 路 1：conn 是 `IInterface`（真机形态是 `LoadedApk$ServiceDispatcher$InnerConnection`）
+        //        → 走 `IServiceConnection.connected` 的 Binder 事务。
+        //        参数：writeTypedObject(ComponentName) / writeStrongBinder / **writeBoolean**
+        //        （framework `IServiceConnection$Stub.onTransact` 最后是 readBoolean +
+        //        enforceNoDataAvail，写 writeInt 会多 3 字节直接抛）。
+        //
+        // 路 2：conn 是纯 Java 的 `ServiceConnection` 实现（Play Store 的 `alfk` 就是，
+        //        它 `implements ServiceConnection` 但是普通对象）→ 直接调
+        //        `onServiceConnected`，这时不受 hidden-api 限制。
+        val asIface = runCatching { (conn as? android.os.IInterface)?.asBinder() }.getOrNull()
+        if (asIface != null) {
+            val data = android.os.Parcel.obtain()
+            try {
+                data.writeInterfaceToken("android.app.IServiceConnection")
+                data.writeTypedObject(name, 0)
+                data.writeStrongBinder(service)
+                data.writeBoolean(dead)
+                val ok = asIface.transact(1, data, null, android.os.IBinder.FLAG_ONEWAY)
+                if (bindLogCount++ < 20) {
+                    log("service 连通回调(事务)：${name.flattenToShortString()} binder=${service != null} ok=$ok")
+                }
+            } catch (t: Throwable) {
+                log("service 连通回调(事务) 失败：${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                data.recycle()
+            }
+            return
+        }
+        // 路 2：普通 Java ServiceConnection
+        runCatching { conn.onServiceConnected(name, service) }
+            .onSuccess {
+                if (bindLogCount++ < 20) {
+                    log(
+                        "service 连通回调(Java)：${name.flattenToShortString()} " +
+                            "binder=${service != null} conn=${conn.javaClass.simpleName}",
+                    )
+                }
+            }
+            .onFailure { t ->
+                log(
+                    "service 连通回调(Java) 失败 conn=${conn.javaClass.simpleName}：" +
+                        "${t.javaClass.name}: ${t.message?.take(120)}",
+                )
+                t.stackTrace.take(6).forEachIndexed { i, f -> log("  conn 栈[$i] $f") }
+            }
+    }
+
+    private var bindLogCount = 0
 
     @Synchronized
     fun unbind(conn: ServiceConnection?): Boolean {
@@ -556,8 +643,36 @@ class GuestServiceHost(
                 .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             service.onCreate()
             mark("onCreate")
-            val binder = runCatching { service.onBind(intent) }.getOrNull()
+            var binder = runCatching { service.onBind(intent) }.getOrNull()
             mark("onBind")
+            // 给 GMS 合规服务的 binder 套一层观察器。
+            //
+            // 现象（docs/53）：`GmsDeviceComplianceService` 创建成功、`onBind` 有 binder、
+            // 绑定也走到 `service bind`，但 Play Store 侧仍然是
+            //   GMS compliance query failed. TimeoutFutureException: Timed out
+            // 反编译 microG 的实现，它靠 `IGmsCallbacks.onConnectionSuccess(0, 内层binder, info)`
+            // 把结果送回去。所以要么这个方法没被调用（Play Store 没用我们的 binder），
+            // 要么调用了但回包没被接受。
+            //
+            // 套一层 BinderTap 只做观察（observer 计数 + 首次几个 code 打日志），
+            // 不改任何 parcel，转发给真实 binder，行为完全等价。
+            if (binder != null && service.javaClass.name.contains("GmsDeviceCompliance")) {
+                var seen = 0
+                binder = com.tony.opengbox.core.engine.servicehook.BinderTap(
+                    real = binder,
+                    label = "compliance",
+                    observer = { code ->
+                        seen++
+                        if (seen <= 6) {
+                            log(
+                                "合规 binder transact code=$code " +
+                                    "（desc=${service.javaClass.simpleName}）",
+                            )
+                        }
+                    },
+                    log = log,
+                )
+            }
             Running(instance, service, component, binder = binder).also { r ->
                 running[key(component)] = r
                 log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
@@ -953,8 +1068,21 @@ class GuestServiceHost(
             f.isAccessible = true
             f.set(service, atjk)
             ok++
+            // 把 arif 里的服务列表规模打出来 —— 直接决定会不会注册任何 gRPC 服务。
+            // `atjk.b()` 的后半段：`check-cast Larij;` → 取字段 `a`（List）→ 逐个 `bayf.j(bavp)`。
+            val listInfo = runCatching {
+                val f2 = p3?.javaClass?.getDeclaredField("a")
+                if (f2 == null) {
+                    "arif(${p3?.javaClass?.simpleName})=null 或无字段 a"
+                } else {
+                    f2.isAccessible = true
+                    val lst = f2.get(p3) as? List<*>
+                    "arif(${p3.javaClass.simpleName}).a=${lst?.size ?: "null"}" +
+                        (lst?.take(6)?.joinToString(",", " [", "]") { it?.javaClass?.simpleName ?: "null" } ?: "")
+                }
+            }.getOrElse { "读 arif 失败 ${it.javaClass.simpleName}" }
             log(
-                "端点注入 a(atjk)：executor=ok p2=${p2 != null} p3=${p3 != null} " +
+                "端点注入 a(atjk)：executor=ok p2=${p2 != null} p3=${p3 != null} $listInfo " +
                     "（${ctor.parameterTypes[2].simpleName}/${ctor.parameterTypes[3].simpleName}）",
             )
         }.onFailure { log("端点注入 a(atjk) 失败：${it.javaClass.simpleName}: ${it.message?.take(80)}") }

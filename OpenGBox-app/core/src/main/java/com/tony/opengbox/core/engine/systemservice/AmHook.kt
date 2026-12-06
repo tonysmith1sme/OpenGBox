@@ -373,11 +373,22 @@ class AmHook(
             // API_UNAVAILABLE 后拒绝进入非合规客户端流程，首页因此永远不初始化。
             // 这里直接给它一个"什么都能应答"的桩 Binder。
             if (intent.action == COMPLIANCE_ACTION) {
-                val stub = complianceStub
-                val conn0 = serviceConnectionArg(method, args)
-                if (conn0 != null) deliverConnected(label, conn0, intent.component, stub, false)
-                if (bindCalls++ < 20) log("$label.$name GMS 合规查询 → 桩 Binder（视为合规）")
-                return true
+                // **不再回那个空桩。**
+                //
+                // 原来这里 deliverConnected 一个 `complianceStub`：它只写
+                // `writeNoException()` + `writeInt(0)`，根本没实现 `IGmsServiceBroker`
+                // 协议。Play Store 拿到后发不出有意义的 transact
+                // （实测：合规 binder 零 transact 记录），随后
+                //   GMS compliance query failed. TimeoutFutureException: Timed out
+                // 每轮必现，把初始化链卡在最前面（docs/53）。
+                //
+                // 现在放行给容器内的真实 Service：microG 的
+                // `GmsDeviceComplianceService.handleServiceRequest` 会调
+                //   callback.onConnectionSuccess(0, 内层binder, ConnectionInfo{gmscompliance_api})
+                // 这才是客户端期望的应答。继续走下面的容器内绑定逻辑。
+                if (bindCalls++ < 20) {
+                    log("$label.$name GMS 合规查询 → 容器内真实 Service（不再回空桩）")
+                }
             }
             val cn = intent.component ?: return FORWARD
             val containers = containerPackages()
@@ -483,7 +494,21 @@ class AmHook(
             data.writeInterfaceToken("android.app.IServiceConnection")
             data.writeTypedObject(name, 0)
             data.writeStrongBinder(service)
-            data.writeInt(if (dead) 1 else 0)
+            // **必须 writeBoolean，不能 writeInt。**
+            //
+            // 系统侧 `IServiceConnection$Stub.onTransact`（framework classes.dex 反编译）：
+            //   readTypedObject(ComponentName.CREATOR)
+            //   readStrongBinder()
+            //   readBoolean()            ← 这里
+            //   enforceNoDataAvail()     ← 多一个字节就抛
+            //
+            // 原来写的是 writeInt(0/1)（4 字节），readBoolean 会取第一个字节，
+            // 值恰好对，但 `enforceNoDataAvail()` 发现还剩 3 字节 → 抛异常 →
+            // **客户端永远收不到 connected 回调**。
+            //
+            // 这就是"服务建起来了、binder 也有，但 Play Store 侧仍然
+            // `TimeoutFutureException: Timed out`"的真正原因（docs/53 §4）。
+            data.writeBoolean(dead)
             target.transact(
                 TRANSACTION_SERVICE_CONNECTED,
                 data,
