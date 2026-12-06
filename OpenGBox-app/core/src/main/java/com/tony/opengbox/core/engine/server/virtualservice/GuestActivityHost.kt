@@ -1242,6 +1242,23 @@ class GuestActivityHost(private val host: Activity) {
                 }.getOrDefault("!")
                 sb.append(" {").append(detail).append(" attached=")
                     .append(v.isAttachedToWindow).append('}')
+                // `fij` 是 Play Store 自己写的 Compose 宿主：
+                // 它把 Compose 的 AndroidComposeView 类/方法**反射**存在字段 a(Class) / b(Method) 里，
+                // 再在 onMeasure 里创建并测量。a 为 null = 反射没拿到 Compose 类 = 宿主里一个子 View 都没有。
+                if (v.javaClass.simpleName == "fij") {
+                    sb.append(" fij{")
+                    runCatching {
+                        val cls = v.javaClass.getDeclaredField("a").apply { isAccessible = true }.get(v)
+                        val mth = runCatching {
+                            v.javaClass.getDeclaredField("b").apply { isAccessible = true }.get(v)
+                        }.getOrNull()
+                        sb.append("a=").append(cls ?: "null").append(" b=").append(mth ?: "null")
+                    }.onFailure { sb.append("字段读不到:").append(it.javaClass.simpleName) }
+                    sb.append('}')
+                }
+            }
+            if (v is android.view.ViewGroup) {
+                sb.append(" children=").append(v.childCount)
             }
             if (v is android.view.ViewGroup) {
                 for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
@@ -1249,6 +1266,23 @@ class GuestActivityHost(private val host: Activity) {
         }
         walk(root, 0)
         com.tony.opengbox.core.engine.logger.Logger.i("TREE($tagName) nodes=$nodes $sb")
+
+        // Compose 的尺寸来自"窗口度量"，不是父容器：guest 页面如果没有真实窗口，
+        // WindowMetrics/insets 会是 0，Compose 内容就永远是 0x0。这条日志把两者摆在一起。
+        runCatching {
+            val dm = root.context.resources.displayMetrics
+            val metrics = runCatching {
+                val wm = root.context.getSystemService(android.content.Context.WINDOW_SERVICE)
+                    as? android.view.WindowManager
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    wm?.currentWindowMetrics?.bounds?.toShortString()
+                } else null
+            }.getOrNull()
+            com.tony.opengbox.core.engine.logger.Logger.i(
+                "WINDOW($tagName) rootView=${root.rootView.width}x${root.rootView.height} " +
+                    "density=${dm.density} dm=${dm.widthPixels}x${dm.heightPixels} metrics=$metrics",
+            )
+        }
     }
 
     private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent) {
