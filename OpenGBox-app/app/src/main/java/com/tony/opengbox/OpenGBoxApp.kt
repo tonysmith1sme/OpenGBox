@@ -22,6 +22,17 @@ class OpenGBoxApp : Application() {
         installCrashTolerance()
         runCatching { ContainerEngine.get(this) }
 
+        // 系统服务接管必须在这里装 —— **Application.onCreate 是进程里最早能跑我们自己代码的点**
+        // （ContentProvider 的 onCreate 在它之后才被 ActivityThread 调用）。
+        //
+        // 晚一步的代价是实打实的：Play Store 的 ClassicApplication.onCreate 里就会去取
+        // AccountManager，而 AccountManager 会把 `ServiceManager.getService("account")`
+        // 的结果缓存在静态字段里。等 boot provider 再换 `sCache["account"]` 时，
+        // 它手里已经握着真系统的 binder，之后 getAccountsByType/getAuthToken 全部绕过容器，
+        // 于是 Play Store 永远判定"未登录"。
+        runCatching { ContainerEngine.get(this).installObserveTaps() }
+            .onFailure { Logger.w("容器接管(Application.onCreate)失败：${it.javaClass.simpleName}: ${it.message}") }
+
         val hosting = runCatching { ContainerEngine.get(this).settings.activityThreadHosting }
             .getOrDefault(false)
         if (!hosting) {

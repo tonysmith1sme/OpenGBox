@@ -128,6 +128,46 @@ class ContainerEngine private constructor(context: Context) {
     /** 容器自己的账号存储：登录成功后 guest 写进来，读路径也由它应答。 */
     val containerAccounts by lazy { com.tony.opengbox.core.account.ContainerAccounts(appContext) }
 
+    @Volatile
+    private var accountTapInstalled = false
+
+    /**
+     * 账号服务中继，**幂等**，而且必须在 guest 的 Application 创建之前装好。
+     *
+     * 顺序问题是踩出来的：`AccountManager` 会把 `ServiceManager.getService("account")`
+     * 的结果缓存到静态字段里。如果 Play Store 的 `ClassicApplication.onCreate` 先跑、
+     * 先取了 AccountManager，我们再把 `ServiceManager.sCache["account"]` 换成 tap，
+     * 已经来不及了 —— 之后所有 `getAccountsByType` / `getAuthToken` 都绕过我们，
+     * 打到真系统 AccountManager（设备未登录 → 0 个账号 → Play Store 判定未登录）。
+     *
+     * 所以这条同时挂在 [installObserveTaps]（进程启动、任何 guest 代码之前）和
+     * [installFrameworkHooks]（兜底）两处。
+     */
+    fun installAccountTapOnce(): com.tony.opengbox.core.account.AccountServiceInjector.Result {
+        if (accountTapInstalled) {
+            return com.tony.opengbox.core.account.AccountServiceInjector.Result(true, "已安装（跳过）")
+        }
+        val result = runCatching {
+            com.tony.opengbox.core.account.AccountServiceInjector(
+                accountsProvider = {
+                    accounts.accounts().map { android.accounts.Account(it.name, it.type) }
+                },
+                store = containerAccounts,
+                context = appContext,
+                // 没有这条日志，账号中继就是黑盒：Play Store 到底问了哪个方法、
+                // token 类型是什么、有没有回调，全都看不见（之前就是默认 no-op）。
+                log = { com.tony.opengbox.core.engine.logger.Logger.i("account: $it") },
+            ).install()
+        }.getOrElse {
+            com.tony.opengbox.core.account.AccountServiceInjector.Result(
+                installed = false,
+                note = "${it.javaClass.simpleName}: ${it.message}",
+            )
+        }
+        if (result.installed) accountTapInstalled = true
+        return result
+    }
+
     /** 进程独占分配表（尽量让每个 guest 实例独占一个 `:gN`）。 */
     val processSlots by lazy { com.tony.opengbox.core.engine.proxy.ProcessSlotStore(appContext) }
 
@@ -290,20 +330,7 @@ class ContainerEngine private constructor(context: Context) {
         amHookResult = result
         amHookInstance = hook
 
-        accountInjectResult = runCatching {
-            com.tony.opengbox.core.account.AccountServiceInjector(
-                accountsProvider = {
-                    accounts.accounts().map { android.accounts.Account(it.name, it.type) }
-                },
-                store = containerAccounts,
-                context = appContext,
-            ).install()
-        }.getOrElse {
-            com.tony.opengbox.core.account.AccountServiceInjector.Result(
-                installed = false,
-                note = "${it.javaClass.simpleName}: ${it.message}",
-            )
-        }
+        accountInjectResult = installAccountTapOnce()
         com.tony.opengbox.core.engine.logger.Logger.i("account inject: $accountInjectResult")
 
         notificationResult = runCatching {
@@ -358,6 +385,10 @@ class ContainerEngine private constructor(context: Context) {
      * 调用，对应 GBox 由 SDK Provider 自动初始化的方式。
      */
     fun installObserveTaps(): com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result {
+        // 账号中继要抢在 guest 的 Application.onCreate 之前（见 installAccountTapOnce 的注释）
+        runCatching { installAccountTapOnce() }
+            .onFailure { com.tony.opengbox.core.engine.logger.Logger.w("account inject(early) 失败：${it.javaClass.simpleName}") }
+
         // 位置 / 运营商伪造必须赶在任何 guest 代码取系统服务之前：
         // 管理器在**构造时**就抓住服务 Binder，晚一步就会出现"接管了但仍是真实值"。
         runCatching {
