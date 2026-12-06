@@ -747,6 +747,22 @@ class GuestServiceHost(
                 .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             service.onCreate()
             mark("onCreate")
+            // `onCreate` 之后再看一次端点服务的两个字段：
+            // `atju.onCreate` 内部会走 Hilt 装配（`bakx.t()` → `bakd.b(service)`），
+            // 如果 Hilt 真的注入成功，我们之前手填的值会被覆盖成真实依赖。
+            // 这能直接回答"到底是我们注入生效、还是 Hilt 生效、还是都没生效"。
+            if (service.javaClass.name.endsWith("BackgroundProcessEndpointService")) {
+                runCatching {
+                    val a = service.javaClass.getDeclaredField("a").apply { isAccessible = true }
+                        .get(service)
+                    val b = service.javaClass.getDeclaredField("b").apply { isAccessible = true }
+                        .get(service)
+                    log(
+                        "端点 onCreate 后：a=${a?.javaClass?.simpleName ?: "null"} " +
+                            "b=${b?.javaClass?.simpleName ?: "null"}",
+                    )
+                }.onFailure { log("端点 onCreate 后探测失败：${it.javaClass.simpleName}") }
+            }
             var binder = runCatching { service.onBind(intent) }.getOrNull()
             mark("onBind")
             // 给 GMS 合规服务的 binder 套一层观察器。
@@ -1165,8 +1181,22 @@ class GuestServiceHost(
             // 这里先塞一个**空 List**：能让 `atjk.b()` 把 bawk 那套初始化走完
             // （验证注册路径真的会跑），具体服务由下一步再补。
             val p2 = app?.let { findInApplication(it, ctor.parameterTypes[2]) }
-            val p3 = app?.let { findInApplication(it, ctor.parameterTypes[3]) }
-                ?: fakeServiceList(loader)
+            // `arif`（字段 e）必须是**含 bawx 的列表**，否则 `atjk.b()` 的注册循环
+            // 一条都不跑（反编译：`check-cast Larij;` → 取字段 a（List）→ 逐个 `bayf.j(bavp)`）。
+            //
+            // 实测 Play Store 从 Application 里找到的那个 `arif` 是 **空列表**
+            // （`arif(arij).a=0 []`），所以不能优先用它 —— 直接用自己的。
+            val fromApp = app?.let { findInApplication(it, ctor.parameterTypes[3]) }
+            val appListSize = runCatching {
+                val f = fromApp?.javaClass?.getDeclaredField("a") ?: return@runCatching -1
+                f.isAccessible = true
+                (f.get(fromApp) as? List<*>)?.size ?: -1
+            }.getOrDefault(-1)
+            val p3 = if (appListSize > 0) {
+                fromApp
+            } else {
+                fakeServiceList(loader, executor)
+            }
             val atjk = ctor.newInstance(service, executor, p2, p3)
             val f = cls.getDeclaredField("a")
             f.isAccessible = true
@@ -1219,12 +1249,24 @@ class GuestServiceHost(
      *   构造   : (Object)
      * ```
      */
-    private fun fakeServiceList(loader: ClassLoader): Any? = runCatching {
-        val arijCls = loader.loadClass("arij")
-        arijCls.getDeclaredConstructor(Any::class.java).newInstance(emptyList<Any>())
-    }.onFailure {
-        log("端点注入 arif：造空服务列表失败 ${it.javaClass.simpleName}: ${it.message?.take(60)}")
-    }.getOrNull()
+    private fun fakeServiceList(loader: ClassLoader, executor: java.util.concurrent.Executor): Any? =
+        runCatching {
+            // `bavp`（gRPC 服务注册位）的唯一实现是 `bawx(Executor)`。
+            // 它是个**通用分发器**：调用时按 `bavn` 里的服务名从内部
+            // ConcurrentHashMap 查 handler（见 docs/56 §5）。
+            // 所以列表里放一个 `bawx` 就够了 —— 多个只是多个注册位。
+            val bawxCls = loader.loadClass("bawx")
+            val bawx = bawxCls.getDeclaredConstructor(
+                java.util.concurrent.Executor::class.java,
+            ).newInstance(executor)
+            val arijCls = loader.loadClass("arij")
+            val list = java.util.ArrayList<Any>(1).apply { add(bawx) }
+            val arij = arijCls.getDeclaredConstructor(Any::class.java).newInstance(list)
+            log("端点注入 arif：列表 1 项（bawx）")
+            arij
+        }.onFailure {
+            log("端点注入 arif：造服务列表失败 ${it.javaClass.simpleName}: ${it.message?.take(60)}")
+        }.getOrNull()
 
     private fun injectServiceDeps(service: Service, instance: GuestAppInstance) {
         val nullFields = service.javaClass.declaredFields.filter { f ->
