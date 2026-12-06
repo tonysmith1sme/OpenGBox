@@ -159,6 +159,15 @@ class ProbeActivity : Activity() {
             runSpoofToggle(spoofArg, intent?.getStringExtra("probe.value"))
             return
         }
+        // ActivityThread 托管开关（GBox 默认开的就是这条：Instrumentation 代理 newActivity）：
+        //   --ez probe.hosting true|false
+        if (intent?.hasExtra("probe.hosting") == true) {
+            val on = intent.getBooleanExtra("probe.hosting", false)
+            com.tony.opengbox.core.ContainerEngine.get(this).settings.activityThreadHosting = on
+            com.tony.opengbox.core.engine.logger.Logger.i("probe.hosting: activityThreadHosting=$on")
+            finish()
+            return
+        }
         val launchPkg = intent?.getStringExtra("probe.launch")
         if (!launchPkg.isNullOrEmpty()) {
             val component = intent?.getStringExtra("probe.component")

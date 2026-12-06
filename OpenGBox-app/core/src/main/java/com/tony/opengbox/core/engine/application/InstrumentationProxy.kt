@@ -87,8 +87,115 @@ class InstrumentationProxy(
 
     // ---- 生命周期：全部转发给原对象 ----
 
-    override fun callActivityOnCreate(activity: Activity?, icicle: Bundle?) =
+    override fun callActivityOnCreate(activity: Activity?, icicle: Bundle?) {
+        if (activity != null) bindGuestIdentity(activity)
         base.callActivityOnCreate(activity, icicle)
+    }
+
+    /**
+     * 把系统刚造出来的 guest Activity 认回 guest 自己。
+     *
+     * 系统走的是宿主进程的 ActivityThread，`Activity.mApplication` 是**宿主** Application。
+     * 于是 guest 一进 `onCreate` 就会看到：
+     * ```
+     * IllegalStateException: Hilt Activity must be attached to an @HiltAndroidApp Application.
+     *   Found: class com.tony.opengbox.OpenGBoxApp
+     *   at bakm.t  ← Play Store 的 Hilt activity 基类
+     * ```
+     * Play Store 的 Application 链是
+     * `ClassicApplication → kwy → kwv → kwx(implements bald extends balc) → lad → Application`，
+     * 也就是说 `balc`（@HiltAndroidApp 标记）是**沿继承链**满足的 —— 只有真正的
+     * ClassicApplication 实例才算数，宿主的 OpenGBoxApp 不是。
+     *
+     * 这里在 `onCreate` 之前把 `mApplication` 换成容器里那一份 guest Application，
+     * 同时把 `mBase`（Activity 的 Context）指向 guest 的 GuestContext：
+     * 之后 Activity 里所有 `getApplication()` / `getResources()` / `getPackageManager()`
+     * 都回到 guest 自己 —— 这正是 GBox 的 InstrumentationProxy 做的事。
+     */
+    private fun bindGuestIdentity(activity: Activity) {
+        // 容器自己的页面（Slot 页 / ProxyActivity）不能被认成 guest：
+        // guest 的 startActivity 会被我们改写成 `Slot1Activity`，那一页要照常跑容器逻辑。
+        // 注意不能用 `activity.packageName` 判断 —— 这一步发生在绑定之前，
+        // 那时 `mBase` 还是宿主 Context，guest 页面也会报宿主包名。
+        if (activity.javaClass.name.startsWith("com.tony.opengbox.")) return
+
+        val intent = activity.intent ?: return
+        val guestPkg = LaunchClassResolver.guestPackage(intent) ?: return
+        val engine = ContainerEngine.get(hostContext)
+        val app = engine.registry.find(guestPkg, intent.getIntExtra(EXTRA_INSTANCE, 1))
+            ?: engine.registry.find(guestPkg)
+            ?: return
+        val instance = GuestAppRuntime.get(app, hostContext) { Logger.i("instrumentation: $it") }
+
+        // 框架 Hook 必须就位：托管路径不经过 ProxyActivity，没人替我们装 AMS 代理。
+        // 少了它，guest 在 onCreate 里 startActivity 会直接打到真 AMS →
+        //   ActivityNotFoundException: Unable to find explicit activity class
+        //   {com.android.vending/com.google.android.finsky.activities...}
+        runCatching { engine.installFrameworkHooks() }
+            .onFailure { Logger.w("instrumentation: 框架 Hook 安装失败：${it.javaClass.simpleName}: ${it.message}") }
+
+        val appOk = runCatching {
+            HiddenApi.setInstanceObject(activity, "mApplication", instance.application)
+        }.getOrDefault(false)
+        val baseOk = runCatching {
+            HiddenApi.setInstanceObject(activity, "mBase", instance.context)
+        }.getOrDefault(false)
+        // `Activity.mResources` 是 attach 时从 base context 抓的**宿主** Resources。
+        // 只换 mBase 不换它，guest 代码查自己的资源 id 就会
+        // `Resources$NotFoundException: Resource ID #0x7f0801d4`（AGP 打包的 Play Store 资源）。
+        val resOk = runCatching {
+            HiddenApi.setInstanceObject(activity, "mResources", instance.resources)
+        }.getOrDefault(false)
+        // 主题：AMS 是按**桩**的 manifest 解析的，宿主桩只声明了一个 framework 主题，
+        // 于是 guest 里所有 `com.android.vending:attr/...` 都解析不到。这里按 guest 自己
+        // 的 ActivityInfo 重建 Theme（用 guest Resources 解析）。
+        val themeOk = runCatching {
+            // 主题来源优先级：
+            // 1) 宿主 PM 解析 guest APK 得到的真实 ActivityInfo（`theme` 字段是 @hide，反射读）；
+            // 2) 我们自己扫 AXML 的结果；
+            // 3) PM 应答层。
+            val fromArchive = runCatching {
+                val pm = hostContext.packageManager
+                val pi = pm.getPackageArchiveInfo(
+                    instance.apk.absolutePath,
+                    android.content.pm.PackageManager.GET_ACTIVITIES,
+                )
+                val act = pi?.activities?.firstOrNull { it.name == activity.javaClass.name }
+                fun themeOf(o: Any?): Int {
+                    if (o == null) return 0
+                    val f = o.javaClass.getField("theme")
+                    f.isAccessible = true
+                    return (f.get(o) as? Int) ?: 0
+                }
+                themeOf(act).takeIf { it > 0 } ?: themeOf(pi?.applicationInfo)
+            }.getOrDefault(0)
+            val fromManifest = GuestTheme.activityTheme(instance.apk, activity.javaClass.name)
+            val themeRes = fromArchive.takeIf { it > 0 }
+                ?: fromManifest
+                ?: runCatching {
+                    val cn = android.content.ComponentName(app.packageName, activity.javaClass.name)
+                    val info = instance.packageManager.getActivityInfo(cn, 0)
+                    (info.javaClass.getMethod("getThemeResource").invoke(info) as? Int) ?: 0
+                }.getOrDefault(0)
+            Logger.i(
+                "instrumentation: 主题解析 ${activity.javaClass.name} " +
+                    "archive=$fromArchive axml=$fromManifest 最终=$themeRes",
+            )
+            if (themeRes == 0) return@runCatching false
+            val theme = instance.resources.newTheme()
+            theme.applyStyle(themeRes, true)
+            HiddenApi.setInstanceObject(activity, "mTheme", theme)
+            HiddenApi.setInstanceObject(activity, "mThemeResource", themeRes)
+            // 字段名在各版本会变，公开 API 这条路也走一遍（setTheme 用的是刚换好的 guest Resources）
+            runCatching { activity.setTheme(themeRes) }
+            true
+        }.getOrDefault(false)
+
+        Logger.i(
+            "instrumentation.onCreate 身份绑定：${activity.javaClass.name} " +
+                "application=$appOk base=$baseOk resources=$resOk theme=$themeOk (${app.packageName})",
+        )
+    }
 
     override fun callActivityOnStart(activity: Activity?) = base.callActivityOnStart(activity)
 
