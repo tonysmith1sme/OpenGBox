@@ -49,6 +49,14 @@ class AmHook(
      * 由 `ContainerEngine` 在装配时传入。
      */
     private val settingsHolder: (() -> Any?)? = null,
+    /**
+     * ActivityThread 托管是否开启（GBox 默认开）。
+     *
+     * 开了的时候，guest 的页面要改成**组件桩**（`ComponentProxyStubs$ActivityNN`）：
+     * 由系统的 `Instrumentation.newActivity` 换成 guest 真实类，页面拿到真实窗口与任务；
+     * 关着的时候才用 `SlotN` 页（容器内反射 attach 那条老路）。
+     */
+    private val hostingEnabled: () -> Boolean = { false },
     private val log: (String) -> Unit,
 ) {
 
@@ -737,8 +745,16 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         // 目标应用所在实例 → 对应的独立进程入口页（进程独占分配表优先）
         val instance = instanceOf(route.guestPackage)
         val index = processIndexOf(route.guestPackage)
-        val page = com.tony.opengbox.core.engine.proxy.SlotProcesses
-            .componentForIndex(hostPackage, index)
+        val hosting = runCatching { hostingEnabled() }.getOrDefault(false)
+        val page = if (hosting) {
+            // 托管：交给组件桩，系统 newActivity 时换成 guest 真实类（GBox 的做法）
+            android.content.ComponentName(
+                hostPackage,
+                com.tony.opengbox.core.engine.proxy.StubRegistry.activityClass(index),
+            )
+        } else {
+            com.tony.opengbox.core.engine.proxy.SlotProcesses.componentForIndex(hostPackage, index)
+        }
 
         return Intent().apply {
             component = page

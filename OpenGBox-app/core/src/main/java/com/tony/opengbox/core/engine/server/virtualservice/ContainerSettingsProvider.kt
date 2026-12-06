@@ -162,6 +162,11 @@ class ContainerSettingsProvider : ContentProvider() {
                 name = ContainerSettingsProvider::class.java.name
                 packageName = context.packageName
                 exported = false
+                // `ActivityThread.installProviderAuthoritiesLocked` 会读 `info.applicationInfo.uid`，
+                // 这里是 null 就是 `NullPointerException: Attempt to read from field 'int
+                // android.content.pm.ApplicationInfo.uid' on a null object reference`
+                // —— Play Store 的 Settings.NameValueCache 一读系统设置就崩在这。
+                applicationInfo = context.applicationInfo
             }
             runCatching { p.attachInfo(context, info) }
                 .onFailure { p.contextFallback(context) }
@@ -182,6 +187,9 @@ class ContainerSettingsProvider : ContentProvider() {
                 name = ContainerSettingsProvider::class.java.name
                 packageName = context.packageName
                 exported = false
+                // 同上：holder 里的 ProviderInfo 也必须带 applicationInfo，否则
+                // acquireProvider → installProvider 会 NPE
+                applicationInfo = context.applicationInfo
             }
             val holder = holderCls.getDeclaredConstructor(android.content.pm.ProviderInfo::class.java)
                 .newInstance(info)

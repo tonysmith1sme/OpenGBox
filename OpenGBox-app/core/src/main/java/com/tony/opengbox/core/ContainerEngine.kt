@@ -264,6 +264,7 @@ class ContainerEngine private constructor(context: Context) {
                     ).index
                 }.getOrDefault(1)
             },
+            hostingEnabled = { runCatching { settings.activityThreadHosting }.getOrDefault(false) },
             log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             // 前台服务 / stopSelf：guest 的 Service 没有系统 token，AM/ATMS 代理由此改投容器
             servicesProvider = { services },
@@ -296,7 +297,6 @@ class ContainerEngine private constructor(context: Context) {
                 },
                 store = containerAccounts,
                 context = appContext,
-                log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             ).install()
         }.getOrElse {
             com.tony.opengbox.core.account.AccountServiceInjector.Result(
