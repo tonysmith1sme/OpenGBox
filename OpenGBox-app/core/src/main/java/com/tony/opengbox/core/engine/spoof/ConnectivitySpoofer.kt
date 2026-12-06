@@ -113,15 +113,24 @@ class ConnectivitySpoofer(
      * 用公开构造 + `setDetailedState` 重建一份 NetworkInfo：
      * 连接状态、类型都沿真实值，`extraInfo` 置空。
      */
+    /**
+     * 只抹 `extraInfo`（SSID），**原对象原地改**，不重建。
+     *
+     * 重建过一版 `NetworkInfo(type, subtype, typeName, subtypeName)` + `setDetailedState`，
+     * 结果是 Play Store 认为"没网"：首页永远显示"请重试"，而设备其实能直连
+     * `play.googleapis.com`（宿主自检 200 / 199ms）。原因在于新建对象丢了
+     * `mIsAvailable` / `mExtraInfo` 之类的内部位，跨 binder 回包后客户端拿到的
+     * 连接状态和系统本来给的**不是同一个东西**。
+     *
+     * 现在的原则就一条：**在线/离线一律沿用系统的真实值**，只把身份线索（SSID）清掉。
+     */
     private fun sanitize(real: NetworkInfo?): NetworkInfo? {
         if (real == null) return null
-        return runCatching {
-            val copy = NetworkInfo(real.type, real.subtype, real.typeName, real.subtypeName)
-            copy.setDetailedState(real.detailedState, real.reason, null)
-            copy
-        }.getOrElse {
-            log("网络隔离：重建 NetworkInfo 失败 ${it.javaClass.simpleName}: ${it.message}")
-            null
-        }
+        runCatching {
+            val f = NetworkInfo::class.java.getDeclaredField("mExtraInfo")
+            f.isAccessible = true
+            if (f.get(real) != null) f.set(real, null)
+        }.onFailure { log("网络隔离：抹 extraInfo 失败 ${it.javaClass.simpleName}: ${it.message}") }
+        return real
     }
 }
