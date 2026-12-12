@@ -46,7 +46,7 @@ object GoogleAccountCenter {
                 signedIn -> "已登录"
                 // Google 的登录页不接受“设备上已存在的账号”重复登录，
                 // 所以提示语不能写成“点刷新登录”，只能是先退出再登。
-                !hasPlayToken -> "未授权 Play，点此退出后重新登录"
+                !hasPlayToken -> "账号已添加，打开 Play 商店完成授权"
                 else -> "登录已过期，点此退出后重新登录"
             }
     }
@@ -97,16 +97,9 @@ object GoogleAccountCenter {
      */
     fun logout(context: Context, store: ContainerAccounts, names: Collection<String>? = null): Int {
         val targets = store.list().filter { names == null || it.name in names }
-        targets.forEach { acc ->
-            runCatching { store.setToken(acc, PLAY_SCOPE, null) }
-            runCatching { store.remove(acc) }
-        }
-        // microG 侧：通过容器里的 AccountManager 删（我们自己的中继会拦到 removeAccountExplicitly）
-        runCatching {
-            val am = android.accounts.AccountManager.get(context)
-            targets.forEach { acc -> runCatching { am.removeAccountExplicitly(acc) } }
-        }
-        return targets.size
+        // The injector is the AccountManager backing store, not a second mirror.
+        // Removing twice can race with a new login and delete the newly added account.
+        return targets.count { store.remove(it) }
     }
 
     /**

@@ -27,7 +27,10 @@ object ProvisionPlan {
      */
     fun plan(bundled: List<BundledPreset>, installed: Map<String, Long>): List<BundledPreset> =
         bundled
-            .filter { (installed[it.packageName] ?: -1L) < it.versionCode }
+            // Bundled presets bootstrap missing packages. A manually imported
+            // implementation may share its package name (Play Store vs microG
+            // Companion); their version codes must never be compared as updates.
+            .filter { it.packageName !in installed }
             .sortedByDescending { it.required }
 }
 

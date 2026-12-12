@@ -28,6 +28,12 @@ internal class SilentToastWindowManager(
 ) : WindowManager by real {
 
     override fun addView(view: View?, params: ViewGroup.LayoutParams?) {
+        fun text(node: View?): String = when (node) {
+            is android.widget.TextView -> node.text?.toString().orEmpty()
+            is ViewGroup -> (0 until node.childCount).joinToString(" ") { text(node.getChildAt(it)) }
+            else -> ""
+        }
+        com.tony.opengbox.core.engine.logger.Logger.i("guest toast: ${text(view).take(240)}")
         // 容器内没有合法的 Toast 窗口身份，加窗必失败；直接丢弃请求即可。
         // ToastPresenter 后续用 `isAttachedToWindow()` 判断，未挂载就不会再动它。
     }

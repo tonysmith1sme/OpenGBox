@@ -234,6 +234,14 @@ class NotificationBridge(
             log = log,
         )
         cache[SERVICE] = tap
+        // Toast/NotificationManager cache INotificationManager independently of
+        // ServiceManager. Replace an earlier reference as well as future lookups.
+        runCatching {
+            val iface = Class.forName("android.app.INotificationManager\$Stub")
+                .getMethod("asInterface", IBinder::class.java).invoke(null, tap)
+            val manager = Class.forName("android.app.NotificationManager")
+            check(HiddenApi.setStaticObject(manager, "sService", iface))
+        }.onFailure { log("notify: cached service replacement failed: ${it.javaClass.simpleName}") }
         ensureChannel()
         log("通知服务已接管：${codes.values.joinToString(",")}")
         return Result(true, "已接管 ${codes.size} 个通知方法", codes.size)

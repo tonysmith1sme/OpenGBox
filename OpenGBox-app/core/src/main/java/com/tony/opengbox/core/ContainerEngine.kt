@@ -355,12 +355,11 @@ class ContainerEngine private constructor(context: Context) {
             }
         }
 
-        // JobScheduler：guest 注册的后台任务归属宿主 uid，系统会以"包未安装"拒绝；
-        // 这里直接应答成功但不真的调度（容器里不该跑后台任务）。
+        // Submit real host jobs through the component proxy; never acknowledge
+        // guest jobs without executing them.
         jobSchedulerResult = runCatching {
-            com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge(
-                log = { com.tony.opengbox.core.engine.logger.Logger.i("jobscheduler: $it") },
-            ).install()
+            com.tony.opengbox.core.engine.systemservice.VirtualJobScheduler.install(appContext)
+            com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result(true, "真实任务组件代理已安装")
         }.getOrElse {
             com.tony.opengbox.core.engine.systemservice.JobSchedulerBridge.Result(
                 false, "${it.javaClass.simpleName}: ${it.message}",

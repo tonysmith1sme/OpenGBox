@@ -6,6 +6,7 @@ import android.os.Bundle
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 
 /**
  * 容器自己的账号存储。
@@ -27,6 +28,7 @@ import java.io.File
  * 持久化为 `files/container/accounts.json`，多进程共享（同 uid 数据目录）。
  */
 class ContainerAccounts(context: Context) {
+    private val changeContext = context
 
     /** 一个账号的完整数据。 */
     data class Entry(
@@ -40,10 +42,25 @@ class ContainerAccounts(context: Context) {
     /** key = "name\u0000type" */
     private val entries = LinkedHashMap<String, Entry>()
 
-    private val lock = Any()
+    private companion object {
+        // File locks overlap within a JVM; serialize all instances here first.
+        val processLock = Any()
+    }
+
+    private val lock = processLock
+
+    /** Reload under an interprocess lock before every read or mutation. */
+    private inline fun <T> access(block: () -> T): T = synchronized(lock) {
+        RandomAccessFile(File(file.parentFile, "accounts.lock"), "rw").use { guard ->
+            guard.channel.lock().use {
+                load()
+                block()
+            }
+        }
+    }
 
     init {
-        load()
+        access { }
     }
 
     private fun key(name: String, type: String): String = "$name\u0000$type"
@@ -52,7 +69,7 @@ class ContainerAccounts(context: Context) {
         synchronized(lock) {
             entries.clear()
             if (!file.isFile) return
-            runCatching {
+            run {
                 val root = JSONObject(file.readText())
                 val arr = root.optJSONArray("accounts") ?: return
                 for (i in 0 until arr.length()) {
@@ -75,7 +92,7 @@ class ContainerAccounts(context: Context) {
 
     private fun save() {
         synchronized(lock) {
-            runCatching {
+            run {
                 val arr = JSONArray()
                 entries.forEach { (k, e) ->
                     val parts = k.split('\u0000')
@@ -98,16 +115,16 @@ class ContainerAccounts(context: Context) {
         }
     }
 
-    fun list(): List<Account> = synchronized(lock) {
+    fun list(): List<Account> = access {
         entries.keys.mapNotNull { k ->
             val parts = k.split('\u0000')
             if (parts.size != 2) null else Account(parts[0], parts[1])
         }
     }
 
-    fun size(): Int = synchronized(lock) { entries.size }
+    fun size(): Int = access { entries.size }
 
-    fun add(account: Account, password: String?, extras: Bundle?): Boolean = synchronized(lock) {
+    fun add(account: Account, password: String?, extras: Bundle?): Boolean = access {
         val k = key(account.name, account.type)
         if (entries.containsKey(k)) return false
         val entry = Entry(password = password)
@@ -116,33 +133,37 @@ class ContainerAccounts(context: Context) {
         }
         entries[k] = entry
         save()
+        AccountChanges.send(changeContext)
         true
     }
 
-    fun remove(account: Account): Boolean = synchronized(lock) {
+    fun remove(account: Account): Boolean = access {
         val removed = entries.remove(key(account.name, account.type)) != null
-        if (removed) save()
+        if (removed) {
+            save()
+            AccountChanges.send(changeContext)
+        }
         removed
     }
 
-    fun setPassword(account: Account, password: String?) = synchronized(lock) {
+    fun setPassword(account: Account, password: String?) = access {
         entries[key(account.name, account.type)]?.let {
             it.password = password
             save()
         }
     }
 
-    fun password(account: Account): String? = synchronized(lock) {
+    fun password(account: Account): String? = access {
         entries[key(account.name, account.type)]?.password
     }
 
-    fun setToken(account: Account, tokenType: String, token: String?) = synchronized(lock) {
+    fun setToken(account: Account, tokenType: String, token: String?) = access {
         val entry = entries[key(account.name, account.type)] ?: return
         if (token.isNullOrEmpty()) entry.tokens.remove(tokenType) else entry.tokens[tokenType] = token
         save()
     }
 
-    fun peekToken(account: Account, tokenType: String): String? = synchronized(lock) {
+    fun peekToken(account: Account, tokenType: String): String? = access {
         entries[key(account.name, account.type)]?.tokens?.get(tokenType)
     }
 
@@ -159,7 +180,7 @@ class ContainerAccounts(context: Context) {
      *
      * @param tokenType 调用方点名的作用域；空串表示"随便哪个"，此时看 googleplay 那条
      */
-    fun isTokenExpired(account: Account, tokenType: String): Boolean = synchronized(lock) {
+    fun isTokenExpired(account: Account, tokenType: String): Boolean = access {
         val entry = entries[key(account.name, account.type)] ?: return true
         val scope = tokenType.ifBlank { "https://www.googleapis.com/auth/googleplay" }
         val now = System.currentTimeMillis() / 1000
@@ -179,7 +200,7 @@ class ContainerAccounts(context: Context) {
      *
      * @return tokenType to token，没有或有多个时返回 null（多个时不猜）
      */
-    fun singleToken(account: Account): Pair<String, String>? = synchronized(lock) {
+    fun singleToken(account: Account): Pair<String, String>? = access {
         val entry = entries[key(account.name, account.type)] ?: return null
         if (entry.tokens.size != 1) return null
         entry.tokens.entries.firstOrNull()?.let { it.key to it.value }
@@ -190,7 +211,7 @@ class ContainerAccounts(context: Context) {
      *
      * @return 是否真的删掉了东西
      */
-    fun invalidateToken(type: String, token: String): Boolean = synchronized(lock) {
+    fun invalidateToken(type: String, token: String): Boolean = access {
         var changed = false
         entries.entries.forEach { (key, entry) ->
             if (!key.endsWith("\u0000$type")) return@forEach
@@ -201,17 +222,17 @@ class ContainerAccounts(context: Context) {
         changed
     }
 
-    fun setUserData(account: Account, key: String, value: String?) = synchronized(lock) {
+    fun setUserData(account: Account, key: String, value: String?) = access {
         val entry = entries[key(account.name, account.type)] ?: return
         if (value.isNullOrEmpty()) entry.userData.remove(key) else entry.userData[key] = value
         save()
     }
 
-    fun userData(account: Account, key: String): String? = synchronized(lock) {
+    fun userData(account: Account, key: String): String? = access {
         entries[key(account.name, account.type)]?.userData?.get(key)
     }
 
-    fun exists(account: Account): Boolean = synchronized(lock) {
+    fun exists(account: Account): Boolean = access {
         entries.containsKey(key(account.name, account.type))
     }
 }

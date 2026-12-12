@@ -29,6 +29,18 @@ import com.tony.opengbox.core.engine.server.virtualservice.ActivityResultRouter
 open class ProxyActivity : androidx.activity.ComponentActivity() {
 
     private var guestHost: GuestActivityHost? = null
+    private val guestFinishHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val guestFinishCheck = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (guestHost?.isFinishing() == true) {
+                Logger.i("guest 异步结束 → 关闭容器代理页")
+                finish()
+                return
+            }
+            guestFinishHandler.postDelayed(this, 200)
+        }
+    }
     /** guest 实例键（结果回传/多开路由用）。 */
     private var guestInstanceKey: String = ""
 
@@ -425,6 +437,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     override fun onResume() {
         super.onResume()
         guestHost?.resume()
+        guestFinishHandler.removeCallbacks(guestFinishCheck)
+        guestFinishHandler.post(guestFinishCheck)
     }
 
     /**
@@ -442,6 +456,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }
 
     override fun onPause() {
+        guestFinishHandler.removeCallbacks(guestFinishCheck)
         guestHost?.pause()
         super.onPause()
     }
@@ -452,6 +467,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }
 
     override fun onDestroy() {
+        guestFinishHandler.removeCallbacks(guestFinishCheck)
         com.tony.opengbox.core.engine.systemservice.GuestPipBridge.unregister(pipTarget)
         guestHost?.destroy()
         guestHost = null

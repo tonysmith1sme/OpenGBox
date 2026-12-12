@@ -61,12 +61,16 @@ class GuestAppInstance(
 
 /** 实例缓存 + 构建入口。 */
 object GuestAppRuntime {
+    @Volatile
+    var processOwner: String? = null
+        private set
 
     // 键是 instanceKey（多开时同一包名的不同实例必须各自一份）
     private val instances = HashMap<String, GuestAppInstance>()
 
     @Synchronized
     fun get(app: InstalledApp, hostContext: Context, log: (String) -> Unit = {}): GuestAppInstance {
+        if (processOwner == null) processOwner = app.packageName
         instances[app.instanceKey]?.let { return it }
         return build(app, hostContext, log).also { instances[app.instanceKey] = it }
     }

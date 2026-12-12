@@ -72,15 +72,15 @@ class ContainerSettingsProvider : ContentProvider() {
         val key = arg ?: extras?.getString("key")
         if (key != null) {
             val v = runCatching { overlay.all[key] }.getOrNull()
+                ?: when (key) {
+                    "device_provisioned", "user_setup_complete" -> "1"
+                    else -> null
+                }
             if (v != null) {
                 return Bundle().apply {
-                    when (v) {
-                        is Int -> putInt("value", v)
-                        is Long -> putLong("value", v)
-                        is Float -> putFloat("value", v)
-                        is Boolean -> putBoolean("value", v)
-                        else -> putString("value", v.toString())
-                    }
+                    // Settings.NameValueCache reads value with getString even
+                    // when the public caller requested getInt/getLong.
+                    putString("value", v.toString())
                 }
             }
         }
@@ -95,9 +95,13 @@ class ContainerSettingsProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor? {
         // 系统会带 "name" 列来查单个键；能查到容器值就自己应答
-        val name = uri.lastPathSegment
+        val name = selectionArgs?.firstOrNull() ?: uri.lastPathSegment
         if (name != null) {
             val v = runCatching { overlay.all[name] }.getOrNull()
+                ?: when (name) {
+                    "device_provisioned", "user_setup_complete" -> "1"
+                    else -> null
+                }
             if (v != null) {
                 return MatrixCursor(arrayOf("value")).apply { addRow(arrayOf(v)) }
             }

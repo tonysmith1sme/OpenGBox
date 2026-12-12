@@ -381,8 +381,17 @@ class GuestServiceHost(
      *
      * 调用方是 `ProcessAgent`（另一个进程的 Binder 线程），所以这里不回调任何 guest 代码。
      */
-    @Synchronized
     fun bindAndGet(intent: Intent, callerPackage: String): IBinder? {
+        // Never hold the host monitor on a Binder thread while waiting for main.
+        // Guest Application/providers can synchronously start another service.
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val task = java.util.concurrent.FutureTask<IBinder?> {
+                bindAndGet(intent, callerPackage)
+            }
+            if (!android.os.Handler(Looper.getMainLooper()).post(task)) return null
+            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        return synchronized(this) {
         val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: run {
             log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
             return null
@@ -390,7 +399,8 @@ class GuestServiceHost(
         val r = ensureRunning(resolved, intent) ?: return null
         r.connections++
         log("crossproc: 已提供给 ${intent.`package` ?: callerPackage} → ${r.component.flattenToShortString()}")
-        return r.binder
+        r.binder
+        }
     }
 
     /** 跨进程解绑：按组件名减引用。 */
@@ -856,6 +866,14 @@ class GuestServiceHost(
                 }.onFailure { log("端点 onCreate 后探测失败：${it.javaClass.simpleName}") }
             }
             var binder = runCatching { service.onBind(intent) }.getOrNull()
+            if (service.javaClass.name == "org.microg.gms.auth.loginservice.GoogleLoginService") {
+                val authenticator = service.javaClass.getDeclaredField("authenticator").apply {
+                    isAccessible = true
+                }.get(service)
+                if (authenticator != null) {
+                    binder = com.tony.opengbox.core.account.VirtualAuthenticatorBinder(authenticator)
+                }
+            }
             mark("onBind")
             // 给 GMS 合规服务的 binder 套一层观察器。
             //

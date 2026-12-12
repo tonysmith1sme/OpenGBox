@@ -59,10 +59,15 @@ class ProvisionPlanTest {
     }
 
     @Test
-    fun `已装旧版本时会补装`() {
+    fun `已有应用即使版本更低也不被内置包覆盖`() {
         val installed = mapOf("com.google.android.gms" to gms.versionCode - 1)
         val plan = ProvisionPlan.plan(bundled, installed)
-        assertEquals(listOf(gms, vending), plan)
+        assertEquals(listOf(vending), plan)
+    }
+
+    @Test
+    fun `Play40不被同包名microG伴侣覆盖`() {
+        assertTrue(ProvisionPlan.plan(listOf(vending), mapOf("com.android.vending" to 84_001_300L)).isEmpty())
     }
 
     @Test

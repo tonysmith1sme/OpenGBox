@@ -49,6 +49,14 @@ fun OpenGBoxApp(
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val engine = remember { com.tony.opengbox.core.ContainerEngine.get(context) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, vm) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var integrityStrategy by remember {
         mutableStateOf(com.tony.opengbox.core.engine.gms.proxy.IntegrityStrategy.from(engine.integrity.settings.strategy.id))

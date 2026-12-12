@@ -74,6 +74,11 @@ class AccountServiceInjector(
         "invalidateAuthToken",
         "updateAppPermission",
         "getAuthenticatorTypes",
+        "setAccountVisibility",
+        "getAccountVisibility",
+        "removeAccountAsUser",
+        "addAccountExplicitlyWithVisibility",
+        "updateCredentials",
     )
 
     /**
@@ -89,6 +94,7 @@ class AccountServiceInjector(
         "getAccountsByFeatures",
         "getAccountByTypeAndFeatures",
         "getAuthTokenLabel",
+        "removeAccountAsUser",
     )
 
     /**
@@ -110,6 +116,7 @@ class AccountServiceInjector(
         8 to "getAccountByTypeAndFeatures",
         9 to "getAccountsByFeatures",
         10 to "addAccountExplicitly",
+        11 to "removeAccountAsUser",
         12 to "removeAccountExplicitly",
         14 to "invalidateAuthToken",
         15 to "peekAuthToken",
@@ -120,9 +127,13 @@ class AccountServiceInjector(
         20 to "updateAppPermission",
         21 to "getAuthToken",
         22 to "addAccount",
+        24 to "updateCredentials",
         28 to "getAuthTokenLabel",
         32 to "startAddAccountSession",
         33 to "startUpdateCredentialsSession",
+        38 to "addAccountExplicitlyWithVisibility",
+        39 to "setAccountVisibility",
+        40 to "getAccountVisibility",
         42 to "registerAccountListener",
         43 to "unregisterAccountListener",
     )
@@ -131,6 +142,7 @@ class AccountServiceInjector(
     private val observedCodes = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
     private var authRequests = 0
+    private val authenticator by lazy { context?.let { AuthenticatorSession(it) } }
 
     /** 尝试反查 transaction code 对应的 AIDL 方法名（Android 13+ 的 Stub 自带名字表）。 */
     private fun transactionName(code: Int): String = runCatching {
@@ -200,7 +212,19 @@ class AccountServiceInjector(
         // 统一按方法名分发：不再"猜 code"（历史上 42 被当成 addAccount，
         // 实际是 registerAccountListener，导致 Play Store 的 token 请求永远没人应答）。
         val allHandlers = codes.mapValues { (code, name) ->
-            { data: Parcel, reply: Parcel? -> handle(code, name, data, reply) }
+            { data: Parcel, reply: Parcel? ->
+                try {
+                    handle(code, name, data, reply)
+                } catch (error: Exception) {
+                    // Never forward a failed virtual-account mutation to host AMS.
+                    // Clear partial output so callers receive a valid exception parcel.
+                    log("account.$name failed=${error.javaClass.simpleName}")
+                    reply?.setDataSize(0)
+                    reply?.setDataPosition(0)
+                    reply?.writeException(IllegalStateException("Container account operation failed: $name"))
+                    true
+                }
+            }
         }
         val tap = BinderTap(
             real,
@@ -218,6 +242,7 @@ class AccountServiceInjector(
             },
         )
         cache[ACCOUNT_SERVICE] = tap
+        context?.let { AccountChanges.install(it) }
         log("account 服务已注入：${codes.values.joinToString(",")}")
         return Result(true, "已接管 ${codes.size} 个账号查询方法", codes.size)
     }
@@ -271,6 +296,11 @@ class AccountServiceInjector(
         // 而不是把死 token 交出去 —— 交了 Play Store 只会显示
         // 「出了点问题 / 需要进行身份验证」，连重试都不会自己刷新。
         val expired = account != null && store?.isTokenExpired(account, tokenType) == true
+        if (method == "getAuthToken" && account != null && tokenType.isNotBlank() &&
+            (token.isNullOrBlank() || expired) && call.response != null && authenticator != null) {
+            authenticator!!.token(account, tokenType, call.options) { result -> respond(call.response, result) }
+            return
+        }
         if (expired) {
             // 死 token 直接扔掉，别让它被下一次调用又捞出来
             token?.let { store?.invalidateToken(type, it) }
@@ -311,6 +341,7 @@ class AccountServiceInjector(
         val accountType: String? = null,
         val tokenType: String? = null,
         val features: List<String> = emptyList(),
+        val options: android.os.Bundle = android.os.Bundle(),
     )
 
     /**
@@ -330,7 +361,27 @@ class AccountServiceInjector(
                 "getAuthToken" -> {
                     val account = readAccount(data)
                     val tokenType = runCatching { data.readString() }.getOrNull()
-                    AccountCall(response, account?.first, account?.second, tokenType)
+                    data.readInt() // notifyOnAuthFailure
+                    data.readInt() // expectActivityLaunch
+                    val options = data.readTypedObject(android.os.Bundle.CREATOR) ?: android.os.Bundle()
+                    options.putInt("callerUid", android.os.Binder.getCallingUid())
+                    options.putInt("callerPid", android.os.Binder.getCallingPid())
+                    // Local Binder interception can retain the identity of an
+                    // unrelated outer transaction. Resolve the requested guest
+                    // through the container registry instead of forwarding it.
+                    val runtimePackage = com.tony.opengbox.core.engine.client.GuestAppRuntime.processOwner
+                        ?: com.tony.opengbox.core.engine.spoof.SpoofRuntime.currentPackage()
+                    val callerPackage = if (options.getString("androidPackageName") == context?.packageName) {
+                        runtimePackage.also { options.putString("androidPackageName", it) }
+                    } else options.getString("androidPackageName")
+                    val caller = context?.let {
+                        com.tony.opengbox.core.ContainerEngine.get(it).registry.find(callerPackage.orEmpty())
+                    }
+                    if (caller != null) {
+                        options.putInt("callerUid", caller.virtualUid)
+                        options.putInt("callerPid", 0)
+                    }
+                    AccountCall(response, account?.first, account?.second, tokenType, options = options)
                 }
 
                 "addAccount", "startAddAccountSession" -> {
@@ -412,10 +463,7 @@ class AccountServiceInjector(
 
     /** 读一个可空的 `Account`（先 presence int，再 name/type 两个字符串）。 */
     private fun readAccount(data: Parcel): Pair<String, String>? = runCatching {
-        if (data.readInt() == 0) return null
-        val name = data.readString() ?: return null
-        val type = data.readString() ?: return null
-        name to type
+        data.readTypedObject(Account.CREATOR)?.let { it.name to it.type }
     }.getOrNull()
 
     /** 通过隐藏的 `IAccountManagerResponse.Stub.asInterface(...)` 回调结果。 */
@@ -504,14 +552,54 @@ class AccountServiceInjector(
                 "getAccountsByFeatures" -> handleAccountsByFeatures(data)
                 "getAccountByTypeAndFeatures" -> handleAccountByTypeAndFeatures(data)
                 "getAuthTokenLabel" -> handleAuthTokenLabel(data)
+                "removeAccountAsUser" -> {
+                    check(skipInterfaceToken(data))
+                    val response = data.readStrongBinder()
+                    val account = data.readTypedObject(Account.CREATOR)
+                    val removed = account != null && store?.remove(account) == true
+                    response?.let {
+                        respond(it, android.os.Bundle().apply {
+                            putBoolean(android.accounts.AccountManager.KEY_BOOLEAN_RESULT, removed)
+                        })
+                    }
+                }
             }
             reply.writeNoException()
             return true
         }
 
+        // Decode typed objects using their CREATOR. Scanning strings discards nulls
+        // and mistakes Account.accessId for a password/token type on recent Android.
+        val writeMethods = setOf(
+            "addAccountExplicitly", "addAccountExplicitlyWithVisibility",
+            "removeAccountExplicitly", "setPassword", "getPassword", "clearPassword",
+            "setAuthToken", "peekAuthToken", "setUserData", "getUserData", "getUserDataWithUser",
+        )
+        if (method in writeMethods) return handleAccountData(method, data, reply)
         val args = stringArgs(data)
         val account = accountOf(args)
         return when (method) {
+            "setAccountVisibility", "getAccountVisibility" -> {
+                // These accounts belong to the container, never the host AMS.
+                // microG calls setAccountVisibility after obtaining its GMS token.
+                check(skipInterfaceToken(data)) { "Invalid account interface token" }
+                val pair = readAccount(data)
+                val target = pair?.let { Account(it.first, it.second) }
+                val packageName = data.readString()
+                val key = "opengbox.visibility.$packageName"
+                reply.writeNoException()
+                if (method == "setAccountVisibility") {
+                    val visibility = data.readInt()
+                    val exists = target != null && store?.exists(target) == true
+                    if (exists) store?.setUserData(target!!, key, visibility.toString())
+                    reply.writeInt(if (exists) 1 else 0)
+                } else {
+                    val visibility = target?.let { store?.userData(it, key)?.toIntOrNull() } ?: 0
+                    reply.writeInt(visibility)
+                }
+                true
+            }
+
             "registerAccountListener", "unregisterAccountListener", "updateAppPermission" -> {
                 // 系统侧 AccountManagerService 只认它自己认得的账号类型，转发过去必然抛
                 // SecurityException（Play Store 一启动就会注册监听），这里当作"已登记"。
@@ -533,72 +621,6 @@ class AccountServiceInjector(
                 reply.writeNoException()
                 reply.writeTypedArray(authenticatorTypes(), 0)
                 log("account.getAuthenticatorTypes → ${authenticatorTypes().size} 个")
-                true
-            }
-
-            "addAccountExplicitly" -> {
-                val password = args.getOrNull(2)
-                val ok = account != null && (store?.add(account, password, null) ?: false)
-                reply.writeNoException()
-                reply.writeInt(if (ok) 1 else 0)
-                log("account.addAccountExplicitly ${account?.name}/${account?.type} → $ok")
-                true
-            }
-
-            "removeAccountExplicitly" -> {
-                val ok = account != null && (store?.remove(account) ?: false)
-                reply.writeNoException()
-                reply.writeInt(if (ok) 1 else 0)
-                log("account.removeAccountExplicitly ${account?.name} → $ok")
-                true
-            }
-
-            "setPassword" -> {
-                if (account != null) store?.setPassword(account, args.getOrNull(2))
-                reply.writeNoException()
-                true
-            }
-
-            "clearPassword" -> {
-                if (account != null) store?.setPassword(account, null)
-                reply.writeNoException()
-                true
-            }
-
-            "getPassword" -> {
-                reply.writeNoException()
-                reply.writeString(account?.let { store?.password(it) })
-                true
-            }
-
-            "setAuthToken" -> {
-                val type = args.getOrNull(2)
-                val token = args.getOrNull(3)
-                if (account != null && type != null) store?.setToken(account, type, token)
-                reply.writeNoException()
-                log("account.setAuthToken ${account?.name} type=$type len=${token?.length ?: 0}")
-                true
-            }
-
-            "peekAuthToken" -> {
-                val type = args.getOrNull(2)
-                reply.writeNoException()
-                reply.writeString(account?.let { a -> type?.let { store?.peekToken(a, it) } })
-                true
-            }
-
-            "setUserData" -> {
-                val key = args.getOrNull(2)
-                val value = args.getOrNull(3)
-                if (account != null && key != null) store?.setUserData(account, key, value)
-                reply.writeNoException()
-                true
-            }
-
-            "getUserData", "getUserDataWithUser" -> {
-                val key = args.getOrNull(2)
-                reply.writeNoException()
-                reply.writeString(account?.let { a -> key?.let { store?.userData(a, it) } })
                 true
             }
 
@@ -626,6 +648,60 @@ class AccountServiceInjector(
                 true
             }
         }
+    }
+
+    /** Exact IAccountManager data contract, also exercised with real device Parcels. */
+    internal fun handleAccountData(method: String, data: Parcel, reply: Parcel): Boolean {
+        check(skipInterfaceToken(data)) { "Invalid account interface token" }
+        val account = requireNotNull(data.readTypedObject(Account.CREATOR)) { "Missing account" }
+        when (method) {
+            "addAccountExplicitly", "addAccountExplicitlyWithVisibility" -> {
+                val password = data.readString()
+                val extras = data.readTypedObject(android.os.Bundle.CREATOR)
+                val visibility = if (method == "addAccountExplicitlyWithVisibility") {
+                    data.readHashMap(javaClass.classLoader)
+                } else null
+                val added = store?.add(account, password, extras) == true
+                if (added) visibility?.forEach { (pkg, value) ->
+                    if (pkg is String && value is Int) {
+                        store?.setUserData(account, "opengbox.visibility.$pkg", value.toString())
+                    }
+                }
+                reply.writeNoException()
+                reply.writeInt(if (added) 1 else 0)
+                log("account.$method result=$added reason=${if (added) "created" else "duplicate-or-store-unavailable"}")
+            }
+            "removeAccountExplicitly" -> {
+                val removed = store?.remove(account) == true
+                reply.writeNoException()
+                reply.writeInt(if (removed) 1 else 0)
+            }
+            "getPassword", "peekAuthToken", "getUserData", "getUserDataWithUser" -> {
+                val value = when (method) {
+                    "getPassword" -> store?.password(account)
+                    "peekAuthToken" -> data.readString()?.let { store?.peekToken(account, it) }
+                    else -> data.readString()?.let { store?.userData(account, it) }
+                }
+                reply.writeNoException()
+                reply.writeString(value)
+            }
+            else -> {
+                when (method) {
+                    "setPassword" -> store?.setPassword(account, data.readString())
+                    "clearPassword" -> store?.setPassword(account, null)
+                    "setAuthToken" -> {
+                        val type = requireNotNull(data.readString())
+                        store?.setToken(account, type, data.readString())
+                    }
+                    "setUserData" -> {
+                        val key = requireNotNull(data.readString())
+                        store?.setUserData(account, key, data.readString())
+                    }
+                }
+                reply.writeNoException()
+            }
+        }
+        return true
     }
 
     /** `hasFeatures`：Play Store 用它判断"这个账号能不能用于商店"（如 `service_googleplay`）。 */
