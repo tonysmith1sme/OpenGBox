@@ -105,7 +105,6 @@ class GuestServiceHost(
      * 注意：guest 可能从任意线程调用 `bindService`，因此内部表（running/connectionOf）
      * 的读写一律加锁；真正的 `onServiceConnected` 仍回主线程。
      */
-    @Synchronized
     fun bind(
         intent: Intent,
         conn: ServiceConnection?,
@@ -119,6 +118,20 @@ class GuestServiceHost(
          * 用改写后的去回调会让它找不到条目（见 docs/54 §3）。
          */
         notifyName: ComponentName? = null,
+    ): Boolean {
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val task = java.util.concurrent.FutureTask<Boolean> {
+                bind(intent, conn, callerPackage, callerInstanceId, notifyName)
+            }
+            if (!android.os.Handler(Looper.getMainLooper()).post(task)) return false
+            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        return synchronized(this) { bindOnMain(intent, conn, callerPackage, callerInstanceId, notifyName) }
+    }
+
+    private fun bindOnMain(
+        intent: Intent, conn: ServiceConnection?, callerPackage: String,
+        callerInstanceId: Int, notifyName: ComponentName?,
     ): Boolean {
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
