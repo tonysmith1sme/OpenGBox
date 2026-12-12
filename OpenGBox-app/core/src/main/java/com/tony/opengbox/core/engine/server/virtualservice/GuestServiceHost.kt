@@ -286,8 +286,12 @@ class GuestServiceHost(
 
     // ---------------------------------------------------------------- start/stop
 
-    @Synchronized
     fun start(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val component = resolve(intent, callerPackage, callerInstanceId) ?: return null
+            android.os.Handler(Looper.getMainLooper()).post { start(intent, callerPackage, callerInstanceId) }
+            return component
+        }
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
         r.started = true
@@ -365,7 +369,6 @@ class GuestServiceHost(
     }
 
     /** 启动方式（`startForegroundService` 必须比 `startService` 更早给出前台通知才不算违规）。 */
-    @Synchronized
     fun startForegroundService(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
         val cn = start(intent, callerPackage, callerInstanceId) ?: return null
         markForegroundRequired(cn)
