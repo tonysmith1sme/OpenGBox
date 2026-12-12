@@ -96,12 +96,19 @@ fun SettingsScreen(
     val context = LocalContext.current
     val engine = remember { com.tony.opengbox.core.ContainerEngine.get(context) }
 
-    // 0 = 根页面，1 = 容器引擎，2 = 完整性与反检测
+    // 0 = 根页面，1 = 容器引擎，2 = 完整性与反检测，3 = Google 账号（对应 GBox 的账号管理页）
     var page by rememberSaveable { mutableStateOf(0) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
 
     var accountCount by remember { mutableStateOf(engine.accounts.count()) }
+    // 容器里的 Google 账号（GBox 的设置里也有一页这个，见 core/account/GoogleAccountCenter）
+    var accountSummary by remember {
+        mutableStateOf(
+            com.tony.opengbox.core.account.GoogleAccountCenter
+                .summary(engine.containerAccounts),
+        )
+    }
     var rewriteIdentity by remember { mutableStateOf(engine.integrity.settings.rewriteIdentity) }
     var hookStatus by remember { mutableStateOf(engine.frameworkHookStatus()) }
     var accountHook by remember { mutableStateOf(engine.accountHookStatus()) }
@@ -223,6 +230,21 @@ fun SettingsScreen(
             onBack = { page = 0 },
         )
 
+        3 -> GoogleAccountsScreen(
+            engine = engine,
+            onBack = {
+                accountSummary =
+                    com.tony.opengbox.core.account.GoogleAccountCenter.summary(engine.containerAccounts)
+                accountCount = engine.accounts.count()
+                page = 0
+            },
+            onChanged = {
+                accountSummary =
+                    com.tony.opengbox.core.account.GoogleAccountCenter.summary(engine.containerAccounts)
+                accountCount = engine.accounts.count()
+            },
+        )
+
         else -> Scaffold(
             topBar = { TopAppBar(title = { Text("设置") }) },
             bottomBar = bottomBar,
@@ -281,20 +303,9 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Outlined.AccountCircle,
                     title = "Google 账号",
-                    summary = when {
-                        !engine.accounts.hasPermission() -> "未授权读取账号"
-                        accountCount == 0 -> "未找到 com.google 账号"
-                        else -> "$accountCount 个账号（账号桥已就绪）"
-                    },
-                    trailing = if (!engine.accounts.hasPermission()) {
-                        {
-                            TextButton(onClick = {
-                                requestAccounts.launch(android.Manifest.permission.GET_ACCOUNTS)
-                            }) { Text("授权") }
-                        }
-                    } else {
-                        null
-                    },
+                    summary = accountSummary,
+                    chevron = true,
+                    onClick = { page = 3 },
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
