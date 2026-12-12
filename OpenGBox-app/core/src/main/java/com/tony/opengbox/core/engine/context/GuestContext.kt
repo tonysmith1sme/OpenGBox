@@ -826,6 +826,16 @@ class GuestContext(
      */
     val receivers: GuestReceivers by lazy { GuestReceivers { onLog(it) } }
 
+    private fun routeGuestBroadcast(intent: Intent): Intent {
+        if (intent.`package` != guestPackage || intent.component != null) return intent
+        // Dynamic receivers are registered by the host UID in every guest slot.
+        return Intent(intent).setPackage(baseContext.packageName)
+    }
+
+    override fun sendBroadcast(intent: Intent) = super.sendBroadcast(routeGuestBroadcast(intent))
+
+    override fun sendBroadcast(intent: Intent, receiverPermission: String?) =
+        super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission)
     override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
         if (receiver != null && filter != null) receivers.register(receiver, filter, this)
         return super.registerReceiver(receiver, filter)
