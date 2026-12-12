@@ -39,6 +39,8 @@ internal class VirtualInstallSessions(private val context: Context) {
                 val list = root.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.map(::info)
                 Class.forName("android.content.pm.ParceledListSlice").getConstructor(List::class.java).newInstance(list)
             }
+            "getStagedSessions" -> Class.forName("android.content.pm.ParceledListSlice")
+                .getConstructor(List::class.java).newInstance(emptyList<Any>())
             "abandonSession" -> { dir(values[0] as Int).deleteRecursively(); null }
             "registerCallback", "unregisterCallback", "updateSessionAppIcon", "updateSessionAppLabel" -> null
             "toString" -> "VirtualInstallSessions"

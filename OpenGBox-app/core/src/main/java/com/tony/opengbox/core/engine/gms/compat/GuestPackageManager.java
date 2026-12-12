@@ -556,7 +556,7 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.util.List getSharedLibraries(int p0) {
-        return base.getSharedLibraries(p0);
+        return base.getSharedLibraries(p0 & ~0x00400000);
     }
 
     @Override
