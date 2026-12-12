@@ -829,7 +829,12 @@ class GuestContext(
     private fun routeGuestBroadcast(intent: Intent): Intent {
         if (intent.`package` != guestPackage || intent.component != null) return intent
         // Dynamic receivers are registered by the host UID in every guest slot.
-        return Intent(intent).setPackage(baseContext.packageName)
+        val routed = Intent(intent).setPackage(baseContext.packageName)
+        // Completion is a manifest receiver in Play; forward it to the registered
+        // state listener in the destination process, preserving the state bundle.
+        routed.action?.takeIf { it.contains(".downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST") }
+            ?.let { routed.action = it.replace("WAKING_STATE_UPDATE_BROADCAST", "STATE_UPDATE_BROADCAST") }
+        return routed
     }
 
     override fun sendBroadcast(intent: Intent) = super.sendBroadcast(routeGuestBroadcast(intent))
