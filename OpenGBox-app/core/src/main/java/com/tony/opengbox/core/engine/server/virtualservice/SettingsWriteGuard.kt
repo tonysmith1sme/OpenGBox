@@ -89,7 +89,9 @@ object SettingsWriteGuard {
             holder.javaClass.getDeclaredField("mContentProvider")
         }.getOrNull() ?: return false
         providerField.isAccessible = true
-        val original = providerField.get(holder) as? IBinder
+        val originalInterface = providerField.get(holder)
+        val original = (originalInterface as? android.os.IInterface)?.asBinder()
+            ?: originalInterface as? IBinder
         // 已经是我们的包装就不重复包
         if (original is GuardBinder) return false
 
@@ -106,7 +108,18 @@ object SettingsWriteGuard {
                 "toString" -> "OpenGBoxSettingsGuard(proxy)"
                 "hashCode" -> System.identityHashCode(holder)
                 "equals" -> false
-                else -> invokeDelegate(original, method, args)
+                "call" -> {
+                    val strings = args.orEmpty().filterIsInstance<String>()
+                    val methodName = strings.firstOrNull { it.startsWith("GET_") || it.startsWith("PUT_") }
+                    val at = strings.indexOf(methodName)
+                    val key = strings.getOrNull(at + 1)
+                    if (methodName != null) {
+                        ContainerSettingsProvider.provider(context).call(methodName, key,
+                            args.orEmpty().filterIsInstance<android.os.Bundle>().firstOrNull())
+                    } else if (originalInterface != null) method.invoke(originalInterface, *(args ?: emptyArray())) else null
+                }
+                else -> if (originalInterface != null) method.invoke(originalInterface, *(args ?: emptyArray()))
+                    else invokeDelegate(original, method, args)
             }
         }
         providerField.set(holder, guard)
