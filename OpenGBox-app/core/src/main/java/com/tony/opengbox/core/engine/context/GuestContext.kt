@@ -246,8 +246,9 @@ class GuestContext(
     override fun getSystemService(name: String): Any? {
         val service = super.getSystemService(name)
         if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
-            com.tony.opengbox.core.engine.systemservice.VirtualJobScheduler.wrap(baseContext, service)
-            return service
+            return com.tony.opengbox.core.engine.systemservice.GuestJobScheduler(
+                baseContext, guestPackage, service as android.app.job.JobScheduler,
+            )
         }
         // 位置 / 运营商：用进程级的伪造实例（真实实例不动，宿主不受影响）
         if (name == Context.LOCATION_SERVICE && spoof.fakeLocation) {
