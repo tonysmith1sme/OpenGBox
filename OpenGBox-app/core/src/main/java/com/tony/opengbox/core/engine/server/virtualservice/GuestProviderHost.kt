@@ -38,7 +38,10 @@ class GuestProviderHost(
         context: Context,
         fillApplicationInfo: (android.content.pm.ApplicationInfo) -> Unit = {},
     ): Result {
-        val providers = archiveProviders(app)
+        val providers = archiveProviders(app).filter { info ->
+            val current = GuestAppRuntime.requestedProcessName ?: app.packageName
+            (info.processName ?: app.packageName) == current
+        }
         if (providers.isEmpty()) return Result(emptyList(), emptyList())
 
         val created = ArrayList<String>(providers.size)
