@@ -32,7 +32,7 @@ internal class GuestJobScheduler(
             .setRequiresDeviceIdle(job.isRequireDeviceIdle)
             .setRequiresBatteryNotLow(job.isRequireBatteryNotLow)
             .setRequiresStorageNotLow(job.isRequireStorageNotLow)
-            .setBackoffCriteria(job.initialBackoffMillis, job.backoffPolicy)
+        if (!job.isRequireDeviceIdle) builder.setBackoffCriteria(job.initialBackoffMillis, job.backoffPolicy)
         if (job.isPeriodic) builder.setPeriodic(job.intervalMillis, job.flexMillis)
         else {
             if (job.minLatencyMillis > 0) builder.setMinimumLatency(job.minLatencyMillis)
