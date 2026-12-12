@@ -175,7 +175,12 @@ internal class VirtualInstallSessions(private val context: Context) {
                         zip.putNextEntry(ZipEntry(if (file.name.endsWith(".apk")) file.name else "${file.name}.apk")); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
                     } }
                 }
-                kotlinx.coroutines.runBlocking { ContainerEngine.get(context).installer.installFile(input) }
+                val packageName = metadata(id).optString("package")
+                val base = files.firstOrNull { it.name == "$packageName.apk" || it.name == "base.apk" }
+                    ?: error("Session base APK missing")
+                kotlinx.coroutines.runBlocking {
+                    ContainerEngine.get(context).installer.installSession(base, files.filter { it != base })
+                }
             }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session") }
             val success = outcome is InstallOutcome.Success
             val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)

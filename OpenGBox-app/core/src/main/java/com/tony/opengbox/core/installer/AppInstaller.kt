@@ -117,6 +117,13 @@ class AppInstaller(
         }
     }
 
+    /** Session payloads already identify base and selected configuration splits. */
+    suspend fun installSession(base: File, splits: List<File>): InstallOutcome = withContext(Dispatchers.IO) {
+        when (val result = inspector.inspect(base)) {
+            is InspectResult.Error -> InstallOutcome.Failure(result.reason)
+            is InspectResult.Ok -> commit(result.info, base, splits = splits, userId = ContainerPaths.DEFAULT_USER_ID)
+        }
+    }
     private fun commit(
         info: ApkInfo,
         apk: File,
