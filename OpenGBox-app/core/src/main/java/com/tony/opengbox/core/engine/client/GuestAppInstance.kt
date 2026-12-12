@@ -168,7 +168,7 @@ object GuestAppRuntime {
             }
 
             // uid 伪造的 native 半边：让进程内 getuid()/geteuid() 也返回伪值
-            val processUid = FakeUid.of(processOwner ?: app.packageName, app.instanceId)
+            val processUid = -1 // Binder/Looper require the real process UID; virtual identity stays in PackageManager.
             if (NativeIo.setFakeUid(processUid)) {
                 log("uid 伪造：$fakeUid（真实 ${NativeIo.realUid()}）")
             } else {
@@ -381,7 +381,7 @@ object GuestAppRuntime {
             runCatching {
                 val policy = Class.forName("bawq", true, loader)
                 val field = policy.getDeclaredField("a").apply { isAccessible = true }
-                field.setInt(null, android.os.Process.myUid())
+                field.setInt(null, NativeIo.realUid() ?: android.os.Process.myUid())
                 log("Play internal endpoint UID aligned to Binder owner")
             }.onFailure { log("Play endpoint UID alignment failed: ${it.javaClass.simpleName}") }
         }
