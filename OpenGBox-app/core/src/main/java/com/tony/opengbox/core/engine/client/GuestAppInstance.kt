@@ -380,7 +380,7 @@ object GuestAppRuntime {
             runCatching {
                 val policy = Class.forName("bawq", true, loader)
                 val field = policy.getDeclaredField("a").apply { isAccessible = true }
-                field.setInt(null, android.os.Process.myUid())
+                field.setInt(null, if (requestedProcessName != null) NativeIo.realUid() ?: android.os.Process.myUid() else android.os.Process.myUid())
                 log("Play internal endpoint UID aligned to Binder owner")
             }.onFailure { log("Play endpoint UID alignment failed: ${it.javaClass.simpleName}") }
         }
