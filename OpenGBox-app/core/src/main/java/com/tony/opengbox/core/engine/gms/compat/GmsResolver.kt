@@ -147,6 +147,13 @@ object GmsResolver {
     ): ApplicationInfo {
         val info = synthesize(state, name)?.applicationInfo
             ?: base.getApplicationInfo(name, flags and 0x00400000.inv())
+        state.installed(name)?.let { app ->
+            val archive = runCatching { base.getPackageArchiveInfo(app.apkPath, flags or android.content.pm.PackageManager.GET_META_DATA) }.getOrNull()
+            archive?.applicationInfo?.let { original ->
+                info.metaData = original.metaData
+                info.className = original.className
+            }
+        }
         // GMS SDK 会检查 <meta-data android:name="com.google.android.gms.version">，
         // 缺了直接抛 GooglePlayServicesMissingManifestValueException 把 Play Store 打死
         // （容器里 ApplicationInfo 是容器自己合成的，metaData 往往为空）。
