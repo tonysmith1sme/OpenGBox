@@ -227,9 +227,46 @@ class GuestServiceHost(
         val r = running[k] ?: return false
         r.connections = (r.connections - 1).coerceAtLeast(0)
         if (r.connections == 0 && !r.started) {
-            stopInstance(r)
+            // 不立刻销毁：Play Store 的 gRPC 端点是"绑定 → 用 → 立刻解绑 → 稍后再绑回来"。
+            // 一解绑就 onDestroy，端点里的服务注册表跟着没了，客户端下一次调用
+            // 直接 `UNIMPLEMENTED`，表现就是"点安装毫无反应"。
+            scheduleIdleStop(r)
         }
         return true
+    }
+
+    /** 空闲延迟销毁的定时器（key → 待执行任务）。 */
+    private val pendingStops = HashMap<String, Runnable>()
+
+    /** 解绑后多久才真正销毁（毫秒）。 */
+    private val SERVICE_IDLE_GRACE_MS = 20_000L
+
+    /**
+     * 空闲后延迟销毁。
+     *
+     * Android 的真实语义是"最后一个客户端解绑即销毁"，但 GBox/容器里这条太伤：
+     * 端点服务（`BackgroundProcessEndpointService`）承载 gRPC 服务注册表，
+     * 客户端解绑后马上又绑回来（Play Store 的 `alfk` 就是这么干的），
+     * 中间只要销毁一次，服务表就空了 —— 下载/安装链路整条断掉。
+     */
+    private fun scheduleIdleStop(r: Running) {
+        val k = key(r.component)
+        pendingStops.remove(k)?.let {
+            runCatching { android.os.Handler(android.os.Looper.getMainLooper()).removeCallbacks(it) }
+        }
+        val task = Runnable {
+            synchronized(this) {
+                if (pendingStops.remove(k) == null) return@Runnable
+                val still = running[k] ?: return@Runnable
+                if (still.connections == 0 && !still.started) {
+                    log("service 空闲到期，销毁：${still.component.flattenToShortString()}")
+                    stopInstance(still)
+                }
+            }
+        }
+        pendingStops[k] = task
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(task, SERVICE_IDLE_GRACE_MS)
+        log("service 空闲，${SERVICE_IDLE_GRACE_MS}ms 后再停：${r.component.flattenToShortString()}")
     }
 
     // ---------------------------------------------------------------- start/stop
@@ -415,6 +452,27 @@ class GuestServiceHost(
                 }
             }
             runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        } else if (Looper.myLooper() !== Looper.getMainLooper()) {
+            // 非主线程调进来的 onUnbind/onDestroy 一样会踩 Lifecycle 的主线程断言。
+            // `lifecycleAffinity` 只记了"非主线程创建的"服务，那些在主线程建的服务
+            // （端点服务就是）从 binder 线程被解绑时会绕过上面那条分支 —— 实测就是
+            // `IllegalStateException: Method handleLifecycleEvent must be called on
+            // the main thread`，服务当场被销毁，Play Store 的 gRPC 端点随之消失，
+            // 于是"点安装毫无反应"。
+            val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(Looper.getMainLooper()).post {
+                try {
+                    destroy()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            val ok = runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+            if (!ok) {
+                // 主线程队列被 guest 清过时不硬等：就地跑，至少把资源放开
+                log("service 停止：主线程 5s 内没跑到，就地销毁")
+                destroy()
+            }
         } else {
             destroy()
         }
@@ -422,7 +480,13 @@ class GuestServiceHost(
     }
 
     private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
-        running[key(component)]?.let { return it }
+        running[key(component)]?.let { existing ->
+            // 又被绑回来了：取消空闲销毁，别把刚建好的端点服务拆掉
+            pendingStops.remove(key(component))?.let {
+                runCatching { android.os.Handler(android.os.Looper.getMainLooper()).removeCallbacks(it) }
+            }
+            return existing
+        }
         // Service 创建线程的选择，走过三段弯路（记录在此，避免重走）：
         //
         // 1. 一律主线程（原始）：端点服务构造里要 `new Handler()`，
@@ -741,8 +805,36 @@ class GuestServiceHost(
             //   UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads
             //   InstallQueue/Init 永久 PENDING
             // 这里尝试从 guest 的 Application 里把可用的依赖填进去。
-            runCatching { injectEndpointDeps(service, instance) }
-                .onFailure { log("端点定向注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+            //
+            // 但**先让 Hilt 自己注入**：`atju.onCreate` 里的 `bakx(this).t()` 才是真正的
+            // 依赖图来源（`bakd.b(service)` → `bakw.es()`），它注入的 `atjk.e`（`arif`）
+            // 里含真实的 gRPC 服务模块列表；我们手工造的列表只有一个通用分发器 `bawx`，
+            // 服务表实际是空的 → 客户端每个请求都 `UNIMPLEMENTED`，点安装毫无反应。
+            val isEndpoint = service.javaClass.name.endsWith("BackgroundProcessEndpointService")
+            var hiltFilled = false
+            if (isEndpoint) {
+                val attempt = runCatching {
+                    val bakxCls = instance.loader.loadClass("bakx")
+                    val ctor = bakxCls.getDeclaredConstructor(Service::class.java)
+                        .apply { isAccessible = true }
+                    val entry = ctor.newInstance(service)
+                    bakxCls.getDeclaredMethod("t").apply { isAccessible = true }.invoke(entry)
+                }
+                hiltFilled = runCatching {
+                    val a = service.javaClass.getDeclaredField("a").apply { isAccessible = true }
+                        .get(service)
+                    a != null
+                }.getOrDefault(false)
+                val err = attempt.exceptionOrNull()
+                log(
+                    "端点 Hilt 直调：成功=${attempt.isSuccess} 注入生效=$hiltFilled" +
+                        (err?.let { " 异常=${it.javaClass.name}: ${it.message?.take(140)}" } ?: ""),
+                )
+            }
+            if (isEndpoint && !hiltFilled) {
+                runCatching { injectEndpointDeps(service, instance) }
+                    .onFailure { log("端点定向注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+            }
             runCatching { injectServiceDeps(service, instance) }
                 .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
             service.onCreate()
