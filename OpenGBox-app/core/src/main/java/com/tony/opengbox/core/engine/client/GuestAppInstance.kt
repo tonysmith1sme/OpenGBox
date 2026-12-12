@@ -367,6 +367,17 @@ object GuestAppRuntime {
         // `Lapya.override(Object)` 是公开方法，反射调一次即可，不需要改 Phenotype 协议。
         runCatching { forceCronetHttpStack(target, loader) }
             .onFailure { log("Cronet 强制开关跳过：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+        if (target.packageName == "com.android.vending") {
+            // Binder credentials are assigned by the kernel to the host UID.
+            // Play's internal endpoint caches Process.myUid(), which native
+            // guest identity hooks virtualize; compare against the real owner.
+            runCatching {
+                val policy = Class.forName("bawq", true, loader)
+                val field = policy.getDeclaredField("a").apply { isAccessible = true }
+                field.setInt(null, requireNotNull(NativeIo.realUid()))
+                log("Play internal endpoint UID aligned to Binder owner")
+            }.onFailure { log("Play endpoint UID alignment failed: ${it.javaClass.simpleName}") }
+        }
         // 接管系统 Settings 的写入路径。
         //
         // guest 跑在宿主进程里，Play Store 写 Settings.Global/Secure 带的是宿主真实 uid，
