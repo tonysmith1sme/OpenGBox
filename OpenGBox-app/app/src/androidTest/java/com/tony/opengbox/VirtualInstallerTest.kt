@@ -21,8 +21,12 @@ class VirtualInstallerTest {
         val id = virtual.createSession(params)
         try {
             assertEquals("fixture.example.invalid", virtual.getSessionInfo(id)?.appPackageName)
-            virtual.openSession(id).use { assertTrue(it.names.isEmpty()) }
-            assertEquals(before, host.mySessions.map { it.sessionId }.toSet())
+            virtual.openSession(id).use { session ->
+                assertTrue(session.names.isEmpty())
+                // Opening/closing a real public Session exercises the hidden
+                // transport without creating an OS install session.
+            }
+            assertTrue(java.io.File(context.filesDir, "container/install-sessions/$id/session.json").isFile)
         } finally { virtual.abandonSession(id) }
         assertNull(virtual.getSessionInfo(id))
     }

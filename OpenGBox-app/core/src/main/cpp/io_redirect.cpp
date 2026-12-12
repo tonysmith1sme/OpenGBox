@@ -10,18 +10,32 @@
 // 说明：属性伪装在 prop_redirect.cpp。
 
 #include <jni.h>
+#include <thread>
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_tony_opengbox_core_installer_InstallerTransport_replace(
         JNIEnv* env, jobject, jobject installer, jobject transport) {
-    jclass type = env->GetObjectClass(installer);
-    jfieldID field = env->GetFieldID(type, "mInstaller", "Landroid/content/pm/IPackageInstaller;");
-    if (!field) {
-        env->ExceptionClear();
-        return JNI_FALSE;
-    }
-    env->SetObjectField(installer, field, transport);
-    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
+    JavaVM* vm = nullptr;
+    env->GetJavaVM(&vm);
+    jobject target = env->NewGlobalRef(installer);
+    jobject replacement = env->NewGlobalRef(transport);
+    bool success = false;
+    std::thread worker([&] {
+        JNIEnv* nativeEnv = nullptr;
+        if (vm->AttachCurrentThread(&nativeEnv, nullptr) != JNI_OK) return;
+        jclass type = nativeEnv->GetObjectClass(target);
+        jfieldID field = nativeEnv->GetFieldID(type, "mInstaller", "Landroid/content/pm/IPackageInstaller;");
+        if (field) {
+            nativeEnv->SetObjectField(target, field, replacement);
+            success = !nativeEnv->ExceptionCheck();
+        }
+        if (nativeEnv->ExceptionCheck()) nativeEnv->ExceptionClear();
+        vm->DetachCurrentThread();
+    });
+    worker.join();
+    env->DeleteGlobalRef(target);
+    env->DeleteGlobalRef(replacement);
+    return success ? JNI_TRUE : JNI_FALSE;
 }
 
 #include <cstdarg>
