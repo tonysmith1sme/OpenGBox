@@ -66,6 +66,17 @@ class StorageSpoofer(
         returnType: Class<*>?,
         forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? = when {
+        method.startsWith("queryStatsFor") -> {
+            val parcel = android.os.Parcel.obtain()
+            val stats = try {
+                parcel.writeLong(usedContainerBytes())
+                parcel.writeLong(0L)
+                parcel.writeLong(0L)
+                parcel.setDataPosition(0)
+                android.app.usage.StorageStats.CREATOR.createFromParcel(parcel)
+            } finally { parcel.recycle() }
+            ServiceBinderSpoofer.fabricated(stats)
+        }
         method.startsWith("getTotalBytes") -> ServiceBinderSpoofer.fabricated(quotaBytes())
         method.startsWith("getFreeBytes") ->
             ServiceBinderSpoofer.fabricated((quotaBytes() - usedContainerBytes()).coerceAtLeast(0L))
