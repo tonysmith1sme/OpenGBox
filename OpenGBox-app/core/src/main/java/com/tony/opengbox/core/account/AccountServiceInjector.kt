@@ -267,7 +267,16 @@ class AccountServiceInjector(
         }
 
         val bundle = android.os.Bundle()
-        if (account != null && !token.isNullOrBlank()) {
+        // 过期检查：容器闲置几天后 token 会失效，这时必须走"重新授权"这条路，
+        // 而不是把死 token 交出去 —— 交了 Play Store 只会显示
+        // 「出了点问题 / 需要进行身份验证」，连重试都不会自己刷新。
+        val expired = account != null && store?.isTokenExpired(account, tokenType) == true
+        if (expired) {
+            // 死 token 直接扔掉，别让它被下一次调用又捞出来
+            token?.let { store?.invalidateToken(type, it) }
+            log("account: $method($tokenType) → token 已过期，转为重新授权")
+        }
+        if (account != null && !token.isNullOrBlank() && !expired) {
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, account.name)
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, account.type)
             bundle.putString(android.accounts.AccountManager.KEY_AUTHTOKEN, token)

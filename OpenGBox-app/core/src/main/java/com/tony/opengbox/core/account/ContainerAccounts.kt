@@ -147,6 +147,31 @@ class ContainerAccounts(context: Context) {
     }
 
     /**
+     * 这个 token 是不是已经过期了。
+     *
+     * microG 把过期时间写在 `userData` 里，键长这样：
+     * ```
+     * EXP.com.android.vending:38918a45...:oauth2:https://www.googleapis.com/auth/googleplay
+     * ```
+     * 值是 epoch 秒。之前我们完全没看它 —— 容器闲置几天后 token 过期，
+     * 我们照样把死 token 交给 Play Store，于是首页变成
+     * 「出了点问题 / 需要进行身份验证」，而不是像真机那样**静默刷新**。
+     *
+     * @param tokenType 调用方点名的作用域；空串表示"随便哪个"，此时看 googleplay 那条
+     */
+    fun isTokenExpired(account: Account, tokenType: String): Boolean = synchronized(lock) {
+        val entry = entries[key(account.name, account.type)] ?: return true
+        val scope = tokenType.ifBlank { "https://www.googleapis.com/auth/googleplay" }
+        val now = System.currentTimeMillis() / 1000
+        // PLAY/EXP 键可能带调用方前缀，取所有后缀匹配的过期时间里最大的那个
+        val exps = entry.userData.entries
+            .filter { it.key.startsWith("EXP.") && it.key.endsWith(scope) }
+            .mapNotNull { it.value.toLongOrNull() }
+        if (exps.isEmpty()) return false   // 没有过期信息：按可用处理（真机也可能没有）
+        return exps.max() <= now + 60      // 留 1 分钟余量
+    }
+
+    /**
      * 该账号唯一的 token（`tokenType` 为空时用）。
      *
      * 容器里 Play Store 有些调用不带 tokenType（实测 `startAddAccountSession` 就是空串），
