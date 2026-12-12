@@ -88,6 +88,7 @@ internal class VirtualInstallSessions(private val context: Context) {
         }
         return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
             val values = args.orEmpty()
+            android.util.Log.i("OpenGBoxInstaller", "session=$id method=${method.name}")
             fun target(): File {
                 val name = values[0] as String
                 require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..")
