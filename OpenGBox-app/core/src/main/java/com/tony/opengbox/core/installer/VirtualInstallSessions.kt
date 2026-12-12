@@ -127,11 +127,13 @@ internal class VirtualInstallSessions(private val context: Context) {
         Thread({
             val outcome = runCatching {
                 val stage = dir(id)
-                val files = stage.listFiles().orEmpty().filter { it.name.endsWith(".apk") }
+                val files = stage.listFiles().orEmpty().filter { file ->
+                    file.isFile && runCatching { java.util.zip.ZipFile(file).use { it.getEntry("AndroidManifest.xml") != null } }.getOrDefault(false)
+                }
                 require(files.isNotEmpty()) { "Session has no APK files" }
                 val input = if (files.size == 1) files.single() else File(stage, "payload.apks").also { archive ->
                     ZipOutputStream(archive.outputStream()).use { zip -> files.forEach { file ->
-                        zip.putNextEntry(ZipEntry(file.name)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+                        zip.putNextEntry(ZipEntry(if (file.name.endsWith(".apk")) file.name else "${file.name}.apk")); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
                     } }
                 }
                 kotlinx.coroutines.runBlocking { ContainerEngine.get(context).installer.installFile(input) }
