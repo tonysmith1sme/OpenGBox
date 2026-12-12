@@ -440,7 +440,12 @@ class GuestContext(
     private fun bindDeclaredRemoteProcess(service: Intent, conn: ServiceConnection): Boolean {
         val component = service.component ?: return false
         if (component.packageName != guestPackage) return false
-        val info = runCatching { packageManager.getServiceInfo(component, 0) }.getOrNull() ?: return false
+        val info = runCatching {
+            val installed = com.tony.opengbox.core.ContainerEngine.get(baseContext).registry.find(guestPackage)
+                ?: return false
+            baseContext.packageManager.getPackageArchiveInfo(installed.apkPath, PackageManager.GET_SERVICES)
+                ?.services?.firstOrNull { it.name == component.className }
+        }.getOrNull() ?: return false
         val process = info.processName ?: return false
         if (process == guestPackage || process == android.app.Application.getProcessName()) return false
         val routed = Intent(service).putExtra("opengbox.guestProcess", process)
