@@ -22,6 +22,20 @@ import com.tony.opengbox.core.engine.gms.spoof.SpoofSignatures;
  */
 public final class GuestPackageManager extends PackageManager {
 
+    @Override
+    public PackageInfo getPackageInfo(String name, PackageManager.PackageInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getPackageInfo(name, (int) flags.getValue());
+    }
+
+    @Override
+    public PackageInfo getPackageInfo(VersionedPackage name, PackageManager.PackageInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getPackageInfo(name, (int) flags.getValue());
+    }
+
+    @Override
+    public ApplicationInfo getApplicationInfo(String name, PackageManager.ApplicationInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getApplicationInfo(name, (int) flags.getValue());
+    }
     private final PackageManager base;
     private final GmsPackageState state;
 
