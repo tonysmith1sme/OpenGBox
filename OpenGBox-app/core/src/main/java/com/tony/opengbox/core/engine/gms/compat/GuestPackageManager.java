@@ -560,6 +560,15 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
+        com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
+        if (app != null) {
+            PackageInfo info = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_SERVICES);
+            if (info != null && info.services != null) {
+                for (android.content.pm.ServiceInfo service : info.services) {
+                    if (p0.getClassName().equals(service.name)) return service;
+                }
+            }
+        }
         return base.getServiceInfo(p0, p1);
     }
 
