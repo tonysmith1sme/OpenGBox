@@ -51,6 +51,41 @@ internal class VirtualInstallSessions(private val context: Context) {
     private fun session(id: Int): Any {
         dir(id)
         val iface = Class.forName("android.content.pm.IPackageInstallerSession")
+        val transport = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                if (code == INTERFACE_TRANSACTION) {
+                    reply?.writeString("android.content.pm.IPackageInstallerSession")
+                    return true
+                }
+                data.enforceInterface("android.content.pm.IPackageInstallerSession")
+                val response = reply ?: return false
+                when (code) {
+                    1, 2 -> { data.readFloat(); response.writeNoException() }
+                    3 -> {
+                        response.writeNoException()
+                        response.writeStringArray(dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray())
+                    }
+                    4, 5 -> {
+                        val name = requireNotNull(data.readString())
+                        require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..")
+                        val file = File(dir(id), name)
+                        val fd = if (code == 4) {
+                            val offset = data.readLong()
+                            data.readLong()
+                            require(offset >= 0)
+                            openWriteBridge(file, offset)
+                        } else ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                        response.writeNoException()
+                        response.writeTypedObject(fd, Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
+                    }
+                    8 -> response.writeNoException() // close
+                    10 -> { dir(id).deleteRecursively(); response.writeNoException() }
+                    17 -> { response.writeNoException(); response.writeTypedObject<Parcelable>(null, 0) }
+                    else -> return super.onTransact(code, data, reply, flags)
+                }
+                return true
+            }
+        }
         return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
             val values = args.orEmpty()
             fun target(): File {
@@ -74,7 +109,7 @@ internal class VirtualInstallSessions(private val context: Context) {
                 "getParentSessionId" -> -1
                 "getChildSessionIds" -> intArrayOf()
                 "getDataLoaderParams" -> null
-                "asBinder" -> Binder()
+                "asBinder" -> transport
                 else -> throw UnsupportedOperationException("Virtual session method: ${method.name}")
             }
         }
