@@ -120,11 +120,9 @@ class GuestServiceHost(
         notifyName: ComponentName? = null,
     ): Boolean {
         if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val task = java.util.concurrent.FutureTask<Boolean> {
+            return android.os.Handler(Looper.getMainLooper()).post {
                 bind(intent, conn, callerPackage, callerInstanceId, notifyName)
             }
-            if (!android.os.Handler(Looper.getMainLooper()).post(task)) return false
-            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) { bindOnMain(intent, conn, callerPackage, callerInstanceId, notifyName) }
     }

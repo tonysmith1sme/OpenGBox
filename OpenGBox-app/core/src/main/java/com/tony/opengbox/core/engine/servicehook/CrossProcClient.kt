@@ -100,7 +100,12 @@ class CrossProcClient(
 
             log("crossproc: bind ${request.targetPackage}/${request.className} binder=${binder != null}")
             main.post {
-                conn?.onServiceConnected(component, binder)
+                if (binder == null) {
+                    fail(conn)
+                } else {
+                    runCatching { conn?.onServiceConnected(component, binder) }
+                        .onFailure { log("crossproc: connection callback failed ${it.javaClass.simpleName}") }
+                }
             }
         }
         return true
