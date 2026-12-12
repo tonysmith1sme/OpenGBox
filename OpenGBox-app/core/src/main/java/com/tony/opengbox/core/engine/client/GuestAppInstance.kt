@@ -62,6 +62,9 @@ class GuestAppInstance(
 /** 实例缓存 + 构建入口。 */
 object GuestAppRuntime {
     @Volatile
+    var requestedProcessName: String? = null
+
+    @Volatile
     var processOwner: String? = null
         private set
 
@@ -330,7 +333,7 @@ object GuestAppRuntime {
         // `ActivityThread.mBoundApplication.processName`（getProcessName 的真正来源）、
         // 静态 `mCurrentProcessName`（老版本兜底）。
         runCatching {
-            val guestName = target.packageName?.takeIf { it.isNotBlank() }
+            val guestName = requestedProcessName ?: target.packageName?.takeIf { it.isNotBlank() }
             if (guestName != null) {
                 log("进程名伪装：$guestName → ${ProcessNameSpoof.apply(guestName)}")
             }

@@ -41,6 +41,9 @@ class ProcessAgent(
             intent.setClassName(request.targetPackage, request.className)
         }
 
+        com.tony.opengbox.core.engine.client.GuestAppRuntime.requestedProcessName =
+            intent.getStringExtra("opengbox.guestProcess")
+
         when (code) {
             CrossProcProtocol.CODE_BIND -> {
                 val binder = guestServices.bindAndGet(intent, request.callerPackage)

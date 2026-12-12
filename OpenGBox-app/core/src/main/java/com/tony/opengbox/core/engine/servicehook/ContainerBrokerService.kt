@@ -42,7 +42,11 @@ class CrossProcessBroker(
         data.enforceInterface(CrossProcProtocol.BROKER_DESCRIPTOR)
         val request = CrossProcProtocol.readRequest(data)
         // 用与启动时同一张分配表，保证连的是"这个实例分配到的进程"
-        val processIndex = processIndexFor(request.targetPackage)
+        val requestedProcess = CrossProcProtocol.decodeIntent(request.intentUri)?.getStringExtra("opengbox.guestProcess")
+        val processIndex = if (requestedProcess != null) {
+            com.tony.opengbox.core.ContainerEngine.get(context).processSlots
+                .assign("${request.targetPackage}@process:$requestedProcess").index
+        } else processIndexFor(request.targetPackage)
         log("broker code=$code ${request.callerPackage} → ${request.targetPackage} (:g$processIndex)")
 
         // 死亡观察登记（携带调用方进程里的回调 binder）

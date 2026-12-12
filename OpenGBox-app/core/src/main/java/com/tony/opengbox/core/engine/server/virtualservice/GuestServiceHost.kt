@@ -822,46 +822,9 @@ class GuestServiceHost(
 
             attach(service, instance, info)
             mark("attach")
-            // Play Store 的 Service 大量使用 Dagger 字段注入（`@Inject` 字段）。
-            // 我们用反射 newInstance() 拿到的实例，这些字段全是 null，
-            // 于是 onCreate 里的注册逻辑静默失效 —— 典型表现是
-            // BackgroundProcessEndpointService 的 onBind 返回了一个
-            // "没有任何 gRPC 服务" 的 binder，客户端每个请求都 UNIMPLEMENTED：
-            //   UNIMPLEMENTED: Method not found: .../DownloadService/GetDownloads
-            //   InstallQueue/Init 永久 PENDING
-            // 这里尝试从 guest 的 Application 里把可用的依赖填进去。
-            //
-            // 但**先让 Hilt 自己注入**：`atju.onCreate` 里的 `bakx(this).t()` 才是真正的
-            // 依赖图来源（`bakd.b(service)` → `bakw.es()`），它注入的 `atjk.e`（`arif`）
-            // 里含真实的 gRPC 服务模块列表；我们手工造的列表只有一个通用分发器 `bawx`，
-            // 服务表实际是空的 → 客户端每个请求都 `UNIMPLEMENTED`，点安装毫无反应。
-            val isEndpoint = service.javaClass.name.endsWith("BackgroundProcessEndpointService")
-            var hiltFilled = false
-            if (isEndpoint) {
-                val attempt = runCatching {
-                    val bakxCls = instance.loader.loadClass("bakx")
-                    val ctor = bakxCls.getDeclaredConstructor(Service::class.java)
-                        .apply { isAccessible = true }
-                    val entry = ctor.newInstance(service)
-                    bakxCls.getDeclaredMethod("t").apply { isAccessible = true }.invoke(entry)
-                }
-                hiltFilled = runCatching {
-                    val a = service.javaClass.getDeclaredField("a").apply { isAccessible = true }
-                        .get(service)
-                    a != null
-                }.getOrDefault(false)
-                val err = attempt.exceptionOrNull()
-                log(
-                    "端点 Hilt 直调：成功=${attempt.isSuccess} 注入生效=$hiltFilled" +
-                        (err?.let { " 异常=${it.javaClass.name}: ${it.message?.take(140)}" } ?: ""),
-                )
-            }
-            if (isEndpoint && !hiltFilled) {
-                runCatching { injectEndpointDeps(service, instance) }
-                    .onFailure { log("端点定向注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
-            }
-            runCatching { injectServiceDeps(service, instance) }
-                .onFailure { log("service 依赖注入：${it.javaClass.simpleName}: ${it.message?.take(80)}") }
+            // Hilt's component getter does not inject fields. The generated service
+            // superclass invokes its members injector during onCreate; pre-filling
+            // dependencies here replaces the real graph with an empty RPC registry.
             service.onCreate()
             mark("onCreate")
             // `onCreate` 之后再看一次端点服务的两个字段：

@@ -355,6 +355,7 @@ class GuestContext(
         //
         // 真机上同应用的服务就在同进程创建（除非 manifest 里显式写 android:process）。
         // 这里先尝试在本进程建；建不出来再退回跨进程。
+        if (bindDeclaredRemoteProcess(service, conn)) return true
         val targetPkg = service.component?.packageName ?: service.`package`
         if (targetPkg == guestPackage) {
             if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
@@ -396,6 +397,7 @@ class GuestContext(
         }
         if (interceptComplianceBind(service, conn)) return true
         if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        if (bindDeclaredRemoteProcess(service, conn)) return true
         val targetPkg4 = service.component?.packageName ?: service.`package`
         if (targetPkg4 == guestPackage) {
             if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
@@ -435,6 +437,15 @@ class GuestContext(
      * 它**先于** AmHook 的 `bindServiceInstance` 代理命中（同进程 Service 直接在本进程建），
      * 所以只在 AmHook 里拦，槽进程/新进程里的调用会漏过去。
      */
+    private fun bindDeclaredRemoteProcess(service: Intent, conn: ServiceConnection): Boolean {
+        val component = service.component ?: return false
+        if (component.packageName != guestPackage) return false
+        val info = runCatching { packageManager.getServiceInfo(component, 0) }.getOrNull() ?: return false
+        val process = info.processName ?: return false
+        if (process == guestPackage || process == android.app.Application.getProcessName()) return false
+        val routed = Intent(service).putExtra("opengbox.guestProcess", process)
+        return crossProc().bind(routed, conn, guestPackage, guestPackage)
+    }
     private fun interceptFdlEndpoint(service: Intent, conn: ServiceConnection): Boolean {
         // 判据不能只看 action：gRPC 的 binder 通道有时只 setComponent 不设 action，
         // 那样 service.action 是 null，只看 action 会整条漏掉（实测就是漏了）。
