@@ -213,6 +213,9 @@ class GuestServiceHost(
             return
         }
         // 路 2：普通 Java ServiceConnection
+        // bindService must return before the callback: clients often hold their
+        // connection monitor until bind returns. Inline delivery deadlocks main.
+        android.os.Handler(Looper.getMainLooper()).post {
         runCatching { conn.onServiceConnected(name, service) }
             .onSuccess {
                 if (bindLogCount++ < 20) {
@@ -229,6 +232,7 @@ class GuestServiceHost(
                 )
                 t.stackTrace.take(6).forEachIndexed { i, f -> log("  conn 栈[$i] $f") }
             }
+        }
     }
 
     private var bindLogCount = 0
