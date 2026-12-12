@@ -181,9 +181,7 @@ class ContainerSettingsProvider : ContentProvider() {
         /** 构造 `ContentProviderHolder` 给 `IActivityManager.getContentProvider` 直接返回。 */
         fun holder(context: Context): Any? = runCatching {
             val p = provider(context)
-            val getIcp = ContentProvider::class.java.getDeclaredMethod("getIContentProvider")
-            getIcp.isAccessible = true
-            val icp = getIcp.invoke(p) ?: return null
+            val icp = com.tony.opengbox.core.installer.InstallerTransport.settingsTransport(p) ?: return null
 
             val holderCls = Class.forName("android.app.ContentProviderHolder")
             val info = android.content.pm.ProviderInfo().apply {

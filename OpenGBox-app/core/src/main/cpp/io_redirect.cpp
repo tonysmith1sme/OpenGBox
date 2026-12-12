@@ -12,6 +12,32 @@
 #include <jni.h>
 #include <thread>
 
+extern "C" JNIEXPORT jobject JNICALL
+Java_com_tony_opengbox_core_installer_InstallerTransport_settingsTransport(
+        JNIEnv* env, jobject, jobject provider) {
+    JavaVM* vm = nullptr;
+    env->GetJavaVM(&vm);
+    jobject target = env->NewGlobalRef(provider);
+    jobject result = nullptr;
+    std::thread worker([&] {
+        JNIEnv* e = nullptr;
+        if (vm->AttachCurrentThread(&e, nullptr) != JNI_OK) return;
+        jclass type = e->FindClass("android/content/ContentProvider");
+        jmethodID method = e->GetMethodID(type, "getIContentProvider", "()Landroid/content/IContentProvider;");
+        if (method) {
+            jobject value = e->CallObjectMethod(target, method);
+            if (value) result = e->NewGlobalRef(value);
+        }
+        if (e->ExceptionCheck()) e->ExceptionClear();
+        vm->DetachCurrentThread();
+    });
+    worker.join();
+    env->DeleteGlobalRef(target);
+    jobject local = result ? env->NewLocalRef(result) : nullptr;
+    if (result) env->DeleteGlobalRef(result);
+    return local;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_tony_opengbox_core_installer_InstallerTransport_replace(
         JNIEnv* env, jobject, jobject installer, jobject transport) {
