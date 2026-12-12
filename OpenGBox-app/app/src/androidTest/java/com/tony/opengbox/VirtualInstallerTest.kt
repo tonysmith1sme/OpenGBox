@@ -23,6 +23,14 @@ class VirtualInstallerTest {
             assertEquals("fixture.example.invalid", virtual.getSessionInfo(id)?.appPackageName)
             virtual.openSession(id).use { session ->
                 assertTrue(session.names.isEmpty())
+                val payload = ByteArray(32768) { (it % 251).toByte() }
+                session.openWrite("base.apk", 0, payload.size.toLong()).use { output ->
+                    output.write(payload)
+                    session.fsync(output)
+                }
+                session.openRead("base.apk").use { input ->
+                    assertArrayEquals(payload, input.readBytes())
+                }
                 // Opening/closing a real public Session exercises the hidden
                 // transport without creating an OS install session.
             }

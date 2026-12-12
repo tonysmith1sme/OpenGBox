@@ -63,9 +63,7 @@ internal class VirtualInstallSessions(private val context: Context) {
                     val file = target()
                     val offset = values[1] as Long
                     require(offset >= 0)
-                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE).also {
-                        android.system.Os.lseek(it.fileDescriptor, offset, android.system.OsConstants.SEEK_SET)
-                    }
+                    openWriteBridge(file, offset)
                 }
                 "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
                 "getNames" -> dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray()
@@ -80,6 +78,50 @@ internal class VirtualInstallSessions(private val context: Context) {
                 else -> throw UnsupportedOperationException("Virtual session method: ${method.name}")
             }
         }
+    }
+    /** Public Session streams speak FileBridge's big-endian command protocol. */
+    private fun openWriteBridge(file: File, offset: Long): ParcelFileDescriptor {
+        val pair = ParcelFileDescriptor.createSocketPair()
+        Thread({
+            val server = pair[0]
+            try {
+                java.io.RandomAccessFile(file, "rw").use { target ->
+                    target.seek(offset)
+                    val input = java.io.DataInputStream(java.io.FileInputStream(server.fileDescriptor))
+                    val output = java.io.DataOutputStream(java.io.FileOutputStream(server.fileDescriptor))
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val command = input.readInt()
+                        val length = input.readInt()
+                        when (command) {
+                            1 -> {
+                                require(length >= 0)
+                                var remaining = length
+                                while (remaining > 0) {
+                                    val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                                    check(count > 0) { "Truncated session write" }
+                                    target.write(buffer, 0, count)
+                                    remaining -= count
+                                }
+                            }
+                            2, 3 -> {
+                                target.fd.sync()
+                                output.writeInt(command)
+                                output.writeInt(0)
+                                output.flush()
+                                if (command == 3) break
+                            }
+                            else -> error("Unknown FileBridge command $command")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("OpenGBoxInstaller", "Session write bridge failed: ${e.javaClass.simpleName}")
+            } finally {
+                server.close()
+            }
+        }, "opengbox-session-write").start()
+        return pair[1]
     }
     private fun commit(id: Int, sender: IntentSender) {
         Thread({
