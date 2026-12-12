@@ -42,6 +42,15 @@ class ProbeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            intent.getBooleanExtra("probe.cleanupHostSessions", false)) {
+            val installer = packageManager.packageInstaller
+            val targets = installer.mySessions.filter { it.appPackageName == "com.xingin.xhs" }
+            targets.forEach { installer.abandonSession(it.sessionId) }
+            com.tony.opengbox.core.engine.logger.Logger.i("host placeholder cleanup abandoned=${targets.size}")
+            finish()
+            return
+        }
 
         // 真机验证入口（R29）：adb 直接触发容器导入，绕开文件选择器
         //   adb shell am start -n com.tony.opengbox/.ProbeActivity --es probe.import <apk 绝对路径>
