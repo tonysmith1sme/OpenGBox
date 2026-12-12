@@ -57,13 +57,29 @@ strings: my_google_account=My Google Account
 | 行内 `logout_account` 图标 | 行内「退出登录」图标 + 确认框（单删） |
 | `current_account` 勾 | 「当前使用」勾（有可用 googleplay token 的第一个账号；都不行时取第一个，和 GBox 一致） |
 | `No G accounts found yet` | 「还没有添加 Google 账号」空态 |
-| `%d accounts not signed in` | 行内状态文字：「已登录 · 当前使用 / 已登录 / 未授权 Play，点右侧刷新登录 / 登录已过期，需要重新登录」 |
+| `%d accounts not signed in` | 行内状态文字：「已登录 · 当前使用 / 已登录 / 未授权 Play，点此退出后重新登录 / 登录已过期，点此退出后重新登录」 |
 
 多出来的两点（不改变语义）：
 
 1. **多选**：长按任意一行或点右上角「编辑」进入多选，支持「全选 / 取消全选」和「删除所选（N）」，
    批量删除共用一个确认框（列出将被删除的账号名）。
-2. **行内「重新登录」**：GBox 只能靠 `Add account` 重新走一遍，这里每行多一个刷新图标。
+2. **点账号 = 退出并重新登录**：点整行弹出提示框，确认后先 `logout`（清掉容器镜像）再拉起登录页。
+
+### 为什么没有“重新登录”按钮
+
+曾经给每行加过一个刷新图标，直接拉起 microG 登录页。实测这条路走不通：账号还在容器里时，
+Google 的登录页输入邮箱后会直接回「**此账号已在您的设备上**」，连密码框都不给。
+所以入口只能是“先退出、再登录”：
+
+```
+点账号 → 【这个账号需要重新登录】对话框
+        └ 确认「退出并重新登录」
+            ① AccountServiceInjector / ContainerAccounts 删掉该账号（Play Store 立刻变成未登录）
+            ② 拉起 com.google.android.gms/org.microg.gms.auth.login.LoginActivity
+            ③ 登录页 → 输入邮箱（不再报“已在您的设备上”）→ 输入密码 → 账号重新写回容器
+```
+
+顺序不能反：账号未删时第 ③ 步一定被拒。
 
 账号真源仍是 microG：`AccountServiceInjector` 把 microG 的写入抄进 `ContainerAccounts`，
 Play Store 又从容器 AccountManager 读这份镜像。所以本页读写的是同一份数据，
@@ -81,6 +97,9 @@ Play Store 看到的账号与这里**永远一致**。
 | 空态 | 移走 `accounts.json` 后进入页面显示「还没有添加 Google 账号」，此时右上角「编辑」隐藏 | `.verify/s29.png` |
 | 添加账号 | 拉起容器内 microG 的确认页 →「请稍等… 您设备上的某个应用正尝试登录一个 Google 账号」 | `.verify/s30.png` |
 | 继续登录 | 点确认页「登录」后 WebView 打开真正的 Google 登录页（邮箱输入 + 下一步） | `.verify/s34.png` |
+| 点账号 → 提示框 | 「这个账号需要重新登录」+ 说明「此账号已在您的设备上」的原因 + 「退出并重新登录 / 取消」 | `.verify/s41.png` |
+| 退出并重新登录 | 确认后 `accounts.json` 立刻清空、microG 确认页自动拉起 | `.verify/s42.png` |
+| 退出后的邮箱输入 | 输入原邮箱不再报“此账号已在您的设备上”，直接进入「欢迎 / 输入您的密码」 | `.verify/s43.png` `.verify/s44.png` `.verify/s48.png` |
 
 补充：容器窗口是 1080x1848、宿主是 1080x1920，**点 guest 按钮要 +72px 的 y 偏移**，
 否则会打在文字区（`TOUCH ... handled=false`）。这条对以后所有容器内自动化都适用。

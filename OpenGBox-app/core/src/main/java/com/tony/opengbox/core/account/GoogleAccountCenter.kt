@@ -44,8 +44,10 @@ object GoogleAccountCenter {
             get() = when {
                 signedIn && current -> "已登录 · 当前使用"
                 signedIn -> "已登录"
-                !hasPlayToken -> "未授权 Play，点右侧刷新登录"
-                else -> "登录已过期，需要重新登录"
+                // Google 的登录页不接受“设备上已存在的账号”重复登录，
+                // 所以提示语不能写成“点刷新登录”，只能是先退出再登。
+                !hasPlayToken -> "未授权 Play，点此退出后重新登录"
+                else -> "登录已过期，点此退出后重新登录"
             }
     }
 

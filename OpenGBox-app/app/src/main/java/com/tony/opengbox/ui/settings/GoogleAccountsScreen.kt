@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Logout
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -93,6 +92,8 @@ internal fun GoogleAccountsScreen(
     var selected by remember { mutableStateOf(emptySet<String>()) }
     // 待确认删除的账号名（非空时弹确认框）
     var pendingDelete by remember { mutableStateOf(emptyList<String>()) }
+    // 待“退出并重新登录”的账号名（非空时弹提示框）
+    var pendingReauth by remember { mutableStateOf<String?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -207,12 +208,17 @@ internal fun GoogleAccountsScreen(
                                 state = st,
                                 selecting = selecting,
                                 checked = st.name in selected,
-                                onClick = { toggle(st.name) },
+                                onClick = {
+                                    if (selecting) {
+                                        toggle(st.name)
+                                    } else {
+                                        pendingReauth = st.name
+                                    }
+                                },
                                 onLongClick = {
                                     selecting = true
                                     selected = setOf(st.name)
                                 },
-                                onRelogin = { GoogleAccountCenter.login(context) },
                                 onDelete = { pendingDelete = listOf(st.name) },
                             )
                         }
@@ -220,7 +226,7 @@ internal fun GoogleAccountsScreen(
                     item {
                         Text(
                             "账号由容器内的 microG 持有，Play Store 通过它取 token。" +
-                                "长按账号可多选后批量删除。",
+                                "点账号可以退出并重新登录，长按可多选后批量删除。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -264,13 +270,58 @@ internal fun GoogleAccountsScreen(
             },
         )
     }
+
+    pendingReauth?.let { name ->
+        val target = states.firstOrNull { it.name == name }
+        AlertDialog(
+            onDismissRequest = { pendingReauth = null },
+            title = {
+                Text(
+                    if (target != null && !target.signedIn) {
+                        "这个账号需要重新登录"
+                    } else {
+                        "重新登录这个账号？"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    name + "\n\n" +
+                        "Google 的登录页不接受“设备上已存在的账号”再登录一次，走到那里只会提示「此账号已在您的设备上」。" +
+                        "所以这里要先把它从容器里退出，再走一遍登录页；" +
+                        "退出之后 Play Store 会暂时显示未登录，重新登录成功即恢复。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingReauth = null
+                    scope.launch {
+                        // 顺序不能反：账号还在容器里时，Google 会直接拒绝这次登录。
+                        withContext(Dispatchers.IO) {
+                            GoogleAccountCenter.logout(context, store, listOf(name))
+                        }
+                        selected = selected - name
+                        if (selected.isEmpty()) selecting = false
+                        tick++
+                        onChanged()
+                        GoogleAccountCenter.login(context)
+                    }
+                }) { Text("退出并重新登录") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReauth = null }) { Text("取消") }
+            },
+        )
+    }
 }
 
 /**
  * 一行账号（照 GBox 的 `item_google_accounts_manager.xml` 抄）：
- * Google 图标 / 账号名 / 状态，右侧当前账号勾 + 重新登录 + 退出。
+ * Google 图标 / 账号名 / 状态，右侧当前账号勾 + 退出。
  *
- * 多选时左边换成勾选框，右侧图标收起，点整行切换选中。
+ * 多选时左边换成勾选框，右侧图标收起，点整行切换选中；
+ * 平时点整行弹出“退出并重新登录”的提示 —— Google 的登录页不接受
+ * “设备上已存在的账号”再登录一次，所以只能先退出、再走一遍登录页。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -280,7 +331,6 @@ private fun AccountRow(
     checked: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onRelogin: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -334,14 +384,7 @@ private fun AccountRow(
             )
         }
         if (!selecting) {
-            IconButton(onClick = onRelogin, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Outlined.Refresh,
-                    contentDescription = "重新登录",
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Icons.Outlined.Logout,
                     contentDescription = "退出登录",
