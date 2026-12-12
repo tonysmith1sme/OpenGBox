@@ -33,6 +33,7 @@ class ContainerEngine private constructor(context: Context) {
      * 槽位进程（:gN）不跑 ContentProvider，只有走 get() 才能保证它们的日志也能落盘。
      */
     init {
+        com.tony.opengbox.core.installer.IsolatedPackageInstaller.initialize(appContext)
         installFileLogging()
     }
 

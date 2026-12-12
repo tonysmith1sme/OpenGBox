@@ -1,0 +1,105 @@
+package com.tony.opengbox.core.installer
+
+import android.content.*
+import android.content.pm.PackageInstaller
+import android.os.*
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.reflect.HiddenApi
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.json.JSONObject
+
+/** Persistent private staging; no operation delegates to the system installer. */
+internal class VirtualInstallSessions(private val context: Context) {
+    private val root = File(context.filesDir, "container/install-sessions").apply { mkdirs() }
+    private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
+    private fun metadata(id: Int) = JSONObject(File(dir(id), "session.json").readText())
+    private fun info(id: Int): PackageInstaller.SessionInfo {
+        val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
+        HiddenApi.setInstanceObject(result, "appPackageName", metadata(id).optString("package"))
+        result.javaClass.getDeclaredField("sessionId").apply { isAccessible = true }.setInt(result, id)
+        return result
+    }
+    fun proxy(iface: Class<*>): Any = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
+        val values = args.orEmpty()
+        when (method.name) {
+            "createSession" -> synchronized(VirtualInstallSessions::class.java) {
+                val params = values.filterIsInstance<PackageInstaller.SessionParams>().first()
+                val id = (root.listFiles()?.mapNotNull { it.name.toIntOrNull() }?.maxOrNull() ?: 0) + 1
+                val stage = File(root, "$id").apply { mkdirs() }
+                File(stage, "session.json").writeText(JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
+                    .put("state", "open").toString())
+                id
+            }
+            "openSession" -> session(values[0] as Int)
+            "getSessionInfo" -> runCatching { info(values[0] as Int) }.getOrNull()
+            "getMySessions", "getAllSessions" -> {
+                val list = root.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.map(::info)
+                Class.forName("android.content.pm.ParceledListSlice").getConstructor(List::class.java).newInstance(list)
+            }
+            "abandonSession" -> { dir(values[0] as Int).deleteRecursively(); null }
+            "registerCallback", "unregisterCallback", "updateSessionAppIcon", "updateSessionAppLabel" -> null
+            "toString" -> "VirtualInstallSessions"
+            "asBinder" -> Binder()
+            else -> throw UnsupportedOperationException("Virtual installer method: ${method.name}")
+        }
+    }
+    private fun session(id: Int): Any {
+        dir(id)
+        val iface = Class.forName("android.content.pm.IPackageInstallerSession")
+        return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
+            val values = args.orEmpty()
+            fun target(): File {
+                val name = values[0] as String
+                require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..")
+                return File(dir(id), name)
+            }
+            when (method.name) {
+                "openWrite" -> {
+                    val file = target()
+                    val offset = values[1] as Long
+                    require(offset >= 0)
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE).also {
+                        android.system.Os.lseek(it.fileDescriptor, offset, android.system.OsConstants.SEEK_SET)
+                    }
+                }
+                "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
+                "getNames" -> dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray()
+                "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
+                "abandon" -> { dir(id).deleteRecursively(); null }
+                "close", "setClientProgress", "addClientProgress" -> null
+                "isMultiPackage", "isStaged" -> false
+                "getParentSessionId" -> -1
+                "getChildSessionIds" -> intArrayOf()
+                "getDataLoaderParams" -> null
+                "asBinder" -> Binder()
+                else -> throw UnsupportedOperationException("Virtual session method: ${method.name}")
+            }
+        }
+    }
+    private fun commit(id: Int, sender: IntentSender) {
+        Thread({
+            val outcome = runCatching {
+                val stage = dir(id)
+                val files = stage.listFiles().orEmpty().filter { it.name.endsWith(".apk") }
+                require(files.isNotEmpty()) { "Session has no APK files" }
+                val input = if (files.size == 1) files.single() else File(stage, "payload.apks").also { archive ->
+                    ZipOutputStream(archive.outputStream()).use { zip -> files.forEach { file ->
+                        zip.putNextEntry(ZipEntry(file.name)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+                    } }
+                }
+                kotlinx.coroutines.runBlocking { ContainerEngine.get(context).installer.installFile(input) }
+            }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session") }
+            val success = outcome is InstallOutcome.Success
+            val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
+                .putExtra(PackageInstaller.EXTRA_STATUS, if (success) PackageInstaller.STATUS_SUCCESS else PackageInstaller.STATUS_FAILURE)
+                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
+            if (outcome is InstallOutcome.Success) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, outcome.app.packageName)
+            sender.sendIntent(context, 0, result, null, null)
+            val meta = metadata(id).put("state", if (success) "installed" else "failed")
+            File(dir(id), "session.json").writeText(meta.toString())
+        }, "opengbox-install-$id").start()
+    }
+}

@@ -11,6 +11,19 @@
 
 #include <jni.h>
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_tony_opengbox_core_installer_InstallerTransport_replace(
+        JNIEnv* env, jobject, jobject installer, jobject transport) {
+    jclass type = env->GetObjectClass(installer);
+    jfieldID field = env->GetFieldID(type, "mInstaller", "Landroid/content/pm/IPackageInstaller;");
+    if (!field) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    env->SetObjectField(installer, field, transport);
+    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
+}
+
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
