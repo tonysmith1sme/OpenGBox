@@ -760,6 +760,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             component = page
             putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
             putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
+            putExtra("opengbox.extra.original_intent", Intent(original))
             putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
             putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_SLOT, index)
             putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_INSTANCE, instance)

@@ -126,6 +126,16 @@ class InstrumentationProxy(
             ?: engine.registry.find(guestPkg)
             ?: return
         val instance = GuestAppRuntime.get(app, hostContext) { Logger.i("instrumentation: $it") }
+        val original = runCatching {
+            intent.setExtrasClassLoader(instance.loader)
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Intent>("opengbox.extra.original_intent")
+                ?: intent.getStringExtra(ProxyActivity.EXTRA_ORIGINAL_URI)?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
+        }.getOrNull()
+        original?.let {
+            it.setExtrasClassLoader(instance.loader)
+            activity.intent = it
+        }
 
         // 框架 Hook 必须就位：托管路径不经过 ProxyActivity，没人替我们装 AMS 代理。
         // 少了它，guest 在 onCreate 里 startActivity 会直接打到真 AMS →
