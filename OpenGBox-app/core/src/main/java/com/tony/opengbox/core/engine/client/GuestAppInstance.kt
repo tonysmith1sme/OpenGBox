@@ -168,7 +168,8 @@ object GuestAppRuntime {
             }
 
             // uid 伪造的 native 半边：让进程内 getuid()/geteuid() 也返回伪值
-            if (NativeIo.setFakeUid(fakeUid)) {
+            val processUid = FakeUid.of(processOwner ?: app.packageName, app.instanceId)
+            if (NativeIo.setFakeUid(processUid)) {
                 log("uid 伪造：$fakeUid（真实 ${NativeIo.realUid()}）")
             } else {
                 log("uid 伪造：native 不可用（当前 ABI 未提供 hook 后端）")
