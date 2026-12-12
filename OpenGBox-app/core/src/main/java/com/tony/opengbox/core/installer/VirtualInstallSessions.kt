@@ -101,6 +101,9 @@ internal class VirtualInstallSessions(private val context: Context) {
                     openWriteBridge(file, offset)
                 }
                 "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
+                "openWriteAppMetadata" -> openWriteBridge(File(dir(id), "app.metadata"), 0)
+                "removeAppMetadata" -> { File(dir(id), "app.metadata").delete(); null }
+                "setChecksums" -> null // APK signatures are validated by the container installer.
                 "getNames" -> dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray()
                 "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
                 "abandon" -> { dir(id).deleteRecursively(); null }
