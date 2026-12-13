@@ -102,7 +102,7 @@
     "sha256": "2aca7d5d3a750e8abc7813711bfe6f504c62712c4d489b7a2e14559c3b71a3f9",
     "bytes": 6149,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/k.java",
@@ -396,7 +396,7 @@
     "sha256": "d87e9de6e117343a4f61776f4d23f162b8f24575d072311f07a376aa9a4ce8da",
     "bytes": 1140,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/virtualservice/d.java",
