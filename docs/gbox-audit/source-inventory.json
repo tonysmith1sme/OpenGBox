@@ -4338,7 +4338,8 @@
     "sha256": "03edec8116f1098401696e593978ecad84cc9d43b2249f9bb808b698c5805341",
     "bytes": 2421,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read Binder identity forwarding wrapper: uid<<32|pid, clear/restore identity in try/finally, delegates lifetime/descriptor/local interface to underlying local Binder. Does not establish remote kernel identity spoofing. Existing OpenGBox BinderIdentity/IdentityScope provides equivalent token scope primitives; selection/caller provenance still needs validation."
   },
   {
     "source": "gms/proxy/j.java",
