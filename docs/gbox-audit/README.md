@@ -32,3 +32,11 @@ source-inventory.json 记录 .analysis/jadx/sources/com/vlite/sdk 下 1021 个 J
 
 LiteCompatibility.c 只有 SDK>=30 且宿主 targetSdk>=30 且 guest targetSdk<宿主时才装代理。OpenGBox 当前 targetSdk=28，不满足此入口条件，因此不能为“对齐”而无条件全局禁用这些变更。已记录此差异，未来提升宿主 targetSdk 时再启用对应策略。change ID 清单来自 LiteCompatibility 静态初始化块，仍需核对 ROM 字段取值。
 
+
+## 组件与 split 资源查询融合
+
+证据：client/hook/service/pm/a.java 的组件代理先向虚拟 PM 查询（反编译位置约 1939、2911），宿主回退受包分类限制；本项目 Activity/Receiver 查询此前始终转系统 PMS。现补齐从已登记 APK 查询 ActivityInfo/ReceiverInfo，未知 guest 组件明确 NameNotFoundException；Activity 资源读取走 guest 资源；合成 ApplicationInfo 携带 split 路径，PackageManager 资源构造加载所有 split。
+
+验证：core:testDebugUnitTest / app:assembleDebug 通过。设备 GuestComponentQueryTest 指定 com.xingin.xhs，逐个查询清单 Activity、Receiver，核对源路径、split 数量、资源获取和不存在组件，1 test 通过（79.47 秒）。该验证未覆盖组件 enabled 状态持久化、typed ComponentInfoFlags 和 intent-filter 解析，仍待后续补齐。
+
+专项规则核验补充：p000/o1 的 Facebook appBounds 修补要求 utils/c0.l（SDK>=36 或 SDK35 且预览条件）及 guest targetSdk>=35。不能简化成所有 Android15 场景。
