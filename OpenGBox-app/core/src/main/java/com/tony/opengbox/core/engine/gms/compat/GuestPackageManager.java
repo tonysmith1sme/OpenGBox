@@ -265,6 +265,19 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
+        com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
+        if (app != null) {
+            PackageInfo archive = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_ACTIVITIES);
+            if (archive != null && archive.activities != null) {
+                for (android.content.pm.ActivityInfo info : archive.activities) {
+                    if (p0.getClassName().equals(info.name)) {
+                        info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+                        return info;
+                    }
+                }
+            }
+            throw new PackageManager.NameNotFoundException(p0.flattenToShortString());
+        }
         return base.getActivityInfo(p0, p1);
     }
 
@@ -528,11 +541,25 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ActivityInfo getReceiverInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
+        com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
+        if (app != null) {
+            PackageInfo archive = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_RECEIVERS);
+            if (archive != null && archive.receivers != null) {
+                for (android.content.pm.ActivityInfo info : archive.receivers) {
+                    if (p0.getClassName().equals(info.name)) {
+                        info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+                        return info;
+                    }
+                }
+            }
+            throw new PackageManager.NameNotFoundException(p0.flattenToShortString());
+        }
         return base.getReceiverInfo(p0, p1);
     }
 
     @Override
     public android.content.res.Resources getResourcesForActivity(android.content.ComponentName p0) throws android.content.pm.PackageManager.NameNotFoundException {
+        if (state.installed(p0.getPackageName()) != null) return getResourcesForApplication(p0.getPackageName());
         return base.getResourcesForActivity(p0);
     }
 
@@ -564,6 +591,11 @@ public final class GuestPackageManager extends PackageManager {
             android.content.res.AssetManager.class
                     .getMethod("addAssetPath", String.class)
                     .invoke(am, info.sourceDir);
+            if (info.splitSourceDirs != null) {
+                for (String split : info.splitSourceDirs) {
+                    android.content.res.AssetManager.class.getMethod("addAssetPath", String.class).invoke(am, split);
+                }
+            }
             android.content.res.Resources system = android.content.res.Resources.getSystem();
             return new android.content.res.Resources(
                     am, system.getDisplayMetrics(), system.getConfiguration());

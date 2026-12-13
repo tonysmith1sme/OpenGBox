@@ -41,6 +41,10 @@ object GmsPackageSynthesizer {
             name = app.packageName
             sourceDir = app.apkPath
             publicSourceDir = app.apkPath
+            if (app.splits.isNotEmpty()) {
+                splitSourceDirs = app.splits.toTypedArray()
+                splitPublicSourceDirs = splitSourceDirs
+            }
             dataDir = ""
             targetSdkVersion = app.targetSdk
             minSdkVersion = app.minSdk
