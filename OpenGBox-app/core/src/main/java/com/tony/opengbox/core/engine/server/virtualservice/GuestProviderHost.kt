@@ -67,9 +67,10 @@ class GuestProviderHost(
             // 只登记"怎么建"，不立刻建：guest 的 provider 之间有依赖
             // （microG 的 ProfileProvider.onCreate 会去查 SettingsProvider，
             //  而后者在 manifest 里排在后面）。谁被查到就现建谁。
+            // Finalize runtime paths before the registry snapshots metadata.
+            info.applicationInfo?.let { fillApplicationInfo(it) }
+            info.packageName = app.packageName
             GuestProviderRegistry.register(info) {
-                info.applicationInfo?.let { fillApplicationInfo(it) }
-                info.packageName = app.packageName
 
                 val clazz = loader.loadClass(className)
                 if (!ContentProvider::class.java.isAssignableFrom(clazz)) {

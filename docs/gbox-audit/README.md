@@ -975,3 +975,7 @@ Extended successful attached-provider fixture to mutate original ProviderInfo.au
 ### Provider metadata copy boundaries (2026-12-13)
 
 Registry now copies ProviderInfo on registration, infoOf queries and holder construction; copies ApplicationInfo and provider metaData Bundle so common mutable metadata does not alias caller-owned objects. Factory closure still uses host's original mutable ProviderInfo for attach/fill; registered snapshot may therefore precede runtime sourceDir adjustments, requiring coordinated finalized metadata construction. Copies are not deep for arrays/nested Bundle objects or ApplicationInfo metaData. Core tests/debug build passed; no mutation device assertion for infoOf yet. This is partial metadata boundary, not full isolation/update/user lifecycle. Original App faults/full objective remain open.
+
+### Finalized provider metadata before registration (2026-12-13)
+
+Moved fillApplicationInfo/package assignment before registry registration so snapshot contains current runtime paths rather than pre-initialization archive metadata. Query-copy fixture now verifies original authority survives factory metadata mutation and modifying returned ProviderInfo/ApplicationInfo package fields cannot alter subsequent query. Core tests/debug/test assembly and APK installs passed. Provider production full archive/factory/ActivityThread path and callback failure handling not covered by this fixture; deep arrays/nested metadata, concurrent map lifecycle and original App faults remain outstanding.
