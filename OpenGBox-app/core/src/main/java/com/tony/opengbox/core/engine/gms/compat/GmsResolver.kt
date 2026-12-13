@@ -173,6 +173,13 @@ object GmsResolver {
             archive?.applicationInfo?.let { original ->
                 info.metaData = original.metaData
                 info.className = original.className
+                // NetworkSecurityConfigProvider reads this hidden resource id
+                // through ApplicationInfo; a synthesized zero loses the guest XML.
+                runCatching {
+                    val field = ApplicationInfo::class.java.getDeclaredField("networkSecurityConfigRes")
+                        .apply { isAccessible = true }
+                    field.setInt(info, field.getInt(original))
+                }
             }
         }
         // GMS SDK 会检查 <meta-data android:name="com.google.android.gms.version">，

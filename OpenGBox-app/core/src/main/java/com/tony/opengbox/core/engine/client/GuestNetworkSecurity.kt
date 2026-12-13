@@ -1,0 +1,37 @@
+package com.tony.opengbox.core.engine.client
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
+
+/** Mirrors GBox client/k.H0: install the guest XML before guest initialization. */
+internal object GuestNetworkSecurity {
+    @Synchronized
+    fun install(context: Context, log: (String) -> Unit) {
+        if (Build.VERSION.SDK_INT < 24) return
+        runCatching {
+            val resource = ApplicationInfo::class.java.getDeclaredField("networkSecurityConfigRes")
+                .apply { isAccessible = true }.getInt(context.applicationInfo)
+            if (resource == 0) return
+            val config = Class.forName("android.security.net.config.ApplicationConfig")
+            val singleton = config.getDeclaredField("sInstance").apply { isAccessible = true }
+            val provider = Class.forName("android.security.net.config.NetworkSecurityConfigProvider")
+            val install = provider.getDeclaredMethod("install", Context::class.java)
+                .apply { isAccessible = true }
+            val previous = singleton.get(null)
+            try {
+                singleton.set(null, null)
+                install.invoke(null, context)
+                check(singleton.get(null) != null) { "ApplicationConfig not initialized" }
+                log("Guest NetworkSecurityConfig installed for ${context.packageName}")
+            } catch (failure: Throwable) {
+                // Some Android versions update sInstance before provider insertion
+                // throws. Keep that valid guest instance; otherwise restore host.
+                if (singleton.get(null) == null) singleton.set(null, previous)
+                throw failure
+            }
+        }.onFailure {
+            log("Guest NetworkSecurityConfig: ${it.javaClass.simpleName}: ${it.message?.take(160)}")
+        }
+    }
+}

@@ -74,3 +74,11 @@ GBox p000/s3.f 用 createPackageContext(pkg,3) 获取通知资源；client/k 也
 新发现：p000/r0 在 SDK>=30 且 GMS 服务时清理 ApplicationConfig.sInstance 并调用 NetworkSecurityConfigProvider.handleNewApplication；client/k.X0 在 GMS guest 的 networkSecurityConfigRes 非零时于 makeApplication 前清空旧实例。client/k 中还存在 guest/host 配置安装与回退分支（约 532–768），需回看 dex 补全后再融合。当前不能仅清空 singleton 而缺少后续安装。
 
 上述自身包 Context 修复验证：core 单元测试、debug / androidTest 构建通过；模拟器 GuestPackageContextTest 1 test 通过，覆盖自身包两类 flags、资源/类加载器保留、android 包遵循宿主委托结果和缺失包异常。最初测试错误假定 createPackageContext("android") 的 packageName 一定为 android，设备实际遵循宿主 Context 的 framework 特例；改为比较宿主同调用的结果后通过。新版已覆盖安装。未验证跨虚拟包 Context 与 WebView 初始化。
+
+## guest 网络安全 XML 安装
+
+回看 apktool/smali_classes4/com/vlite/sdk/client/k.smali 的 H0：确认先读取 ApplicationConfig.sInstance、清空、调用 NetworkSecurityConfigProvider.install(guestContext)，而非只采用 JADX 注释。新增 GuestNetworkSecurity，在 guest Application 构造前、XML 资源 ID 非零时安装；反射不可用明确记录，若安装未产生配置则恢复旧实例。安装已更新 singleton 但随后抛异常时保留新配置。GmsResolver 同时复制 archive ApplicationInfo.networkSecurityConfigRes，避免合成信息丢失资源 ID。
+
+暂未实现无 guest XML 时 GBox L0 的宿主空配置回退，也未接入 p000/r0 的 GMS Service 再初始化入口；这些仍需生命周期验证。此改动不改变证书验证策略，不额外添加信任证书。
+
+验证结果：core:testDebugUnitTest 与 app:assembleDebug 通过，覆盖安装并启动 microG 后，engine.log 多个 guest 进程记录 Guest NetworkSecurityConfig: NoSuchFieldException。因此设备上尚未成功安装 guest 配置，不可宣称 TLS 配置切换已生效。当前失败发生在清空 singleton 前，原配置保留。需继续定位 Android15 ROM 上反射字段的可见性/名称；补充异常字段名诊断以区分 ApplicationInfo 与 ApplicationConfig。

@@ -307,6 +307,7 @@ object GuestAppRuntime {
         // Play selects its process-specific Dagger graph during construction and
         // attachBaseContext, before Application.onCreate.
         (requestedProcessName ?: ctx.packageName).let { ProcessNameSpoof.apply(it) }
+        GuestNetworkSecurity.install(ctx, log)
         val app = runCatching {
             if (declared.isNullOrBlank()) return@runCatching null
             val clazz = loader.loadClass(declared)
