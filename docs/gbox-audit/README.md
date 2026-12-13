@@ -250,3 +250,11 @@ uiautomator两次返回null root，不能据此判定灰屏或页面内容。cra
 ## 数据目录解析边界
 
 共享resolveDataDir此前可由GuestStorage直接传任意instanceName，绕过ContainerPaths.sanitize。新增非负userId与包名/可选#N实例目录校验，拒绝路径分隔、绝对路径、..及非法实例号。测试覆盖路径逃逸和#10合法实例；core:testDebugUnitTest及app:assembleDebug通过。未改动已有合法数据位置；组级迁移与目录并存合并仍待完成。
+
+## GBox 路径布局完整审查
+
+完整阅读context/j路径门面与context/s实现。GBox根为host dataDir/_root；区分data/user、user_de、system_ce、system_de、system/users/0，APK internal_app/self_app、lib/<arm|arm64>、oat/<arch>/base.odex。外部为sdcard/Android/data/media及obb；tmp/session_<id>提供安装会话，data/config/job.conf及sync用于后台状态。APK新目录使用随机~~前缀和随机后缀，旧目录MD5包名或包名+实例标识。K/c方法仍硬编码用户0，不据此宣称GBox支持任意Android用户号。
+
+OpenGBox GuestContext.DeviceProtectedContext与native规则目前均将CE/DE合并，是历史为绕开Play direct-boot前缀异常的行为，不是GBox等价实现。Java层DE仅覆盖data/files/cache，database/sharedPreferences等仍沿用base。这是明确语义缺口，需要独立DE目录、完整Context接口、native路径规则和已有数据迁移一起处理；不能只切一个getFilesDir破坏现有Play数据。
+
+GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；后续应按真实用户/明确别名生成，不任意扩大映射。新增两项逐文件审查，清单27项reviewed-with-open-items、994项unreviewed。无运行逻辑改动。

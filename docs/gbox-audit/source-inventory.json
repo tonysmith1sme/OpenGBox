@@ -4678,7 +4678,8 @@
     "sha256": "061ca2f124fdfbabfededee71a02104ac9913adb58b838b62b976aa885a7e2f3",
     "bytes": 3056,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all path facade delegations to context/s; no independent layout logic; full storage integration pending."
   },
   {
     "source": "context/k.java",
@@ -4742,7 +4743,8 @@
     "sha256": "82449dbc258f3a52f2e57113dbbca729671719ec15e00bc167033e83b3215685",
     "bytes": 10343,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all layout methods: _root data/user,user_de,system_ce/de,internal_app/self_app, sdcard Android data/media/obb, tmp/session_N, job.conf/sync; randomized APK dirs; user0 hardcoded in K/c. Path integration and migration pending."
   },
   {
     "source": "context/t.java",
