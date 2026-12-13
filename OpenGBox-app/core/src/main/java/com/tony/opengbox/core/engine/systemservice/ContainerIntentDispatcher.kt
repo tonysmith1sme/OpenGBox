@@ -24,7 +24,7 @@ import java.io.File
  * Activity  → 返回未处理，交给调用方正常打开页面
  * ```
  * 组件类型从 APK 清单读（`getPackageArchiveInfo` 的 services/receivers/activities），
- * 按 APK 路径缓存 —— 清单在装好后不会变。
+ * 每次读取当前 APK，避免同一路径覆盖更新后继续使用旧组件类型。
  */
 class ContainerIntentDispatcher(
     private val hostContext: Context,
@@ -35,9 +35,6 @@ class ContainerIntentDispatcher(
     enum class Kind { SERVICE, RECEIVER, ACTIVITY, UNKNOWN }
 
     data class Result(val kind: Kind, val handled: Boolean, val detail: String)
-
-    /** apkPath → (类名 → 类型)，避免每次点击都解析一遍清单。 */
-    private val componentKinds = HashMap<String, Map<String, Kind>>()
 
     fun dispatch(
         packageName: String,
@@ -75,9 +72,9 @@ class ContainerIntentDispatcher(
         }
     }
 
-    /** 组件类型（带缓存）。解析失败时按 UNKNOWN 处理，不会误判成 Service/Receiver。 */
+    /** 当前组件类型。解析失败时按 UNKNOWN 处理，不会误判成 Service/Receiver。 */
     fun kindOf(packageName: String, apkPath: String, className: String): Kind {
-        val table = componentKinds.getOrPut(apkPath) { loadComponents(apkPath) }
+        val table = loadComponents(apkPath)
         return table[normalize(packageName, className)] ?: Kind.UNKNOWN
     }
 
