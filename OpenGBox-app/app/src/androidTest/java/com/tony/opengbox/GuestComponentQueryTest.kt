@@ -78,5 +78,3 @@ class GuestComponentQueryTest {
         } catch (_: PackageManager.NameNotFoundException) { }
     }
 }
-
-

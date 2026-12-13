@@ -4347,7 +4347,8 @@
     "sha256": "cb5257124b31696384e8799557ba2e3ae186286294bc161ef529ace448bcb6aa",
     "bytes": 1873,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed Binder Bundle/Intent wrappers and parcelled Bundle reset; reset consumer and integration pending."
   },
   {
     "source": "compat/b.java",
@@ -4382,7 +4383,8 @@
     "sha256": "4804ab08f4e3e8d3c6d37a044e50f1b68396ef66e054c88ed3ab4320f58be8ec",
     "bytes": 1153,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed sync extra/error constants and error-name formatter; no App-specific spoof; sync manager consumers pending."
   },
   {
     "source": "compat/g.java",
@@ -4396,7 +4398,8 @@
     "sha256": "165e6a7fe3f3c2cb1ffebd32c5c5e7f4e8e3715da3d6ddd46a1fd5d19bebbbb8",
     "bytes": 1151,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed legacy ParceledListSlice constructor/append adaptation; compare service result wrappers before integration."
   },
   {
     "source": "compat/i.java",
@@ -4410,21 +4413,24 @@
     "sha256": "2b6d23748debfd337c2c1c7f4270d68fd06e3696865059eb3e2aaa30a2d96c17",
     "bytes": 1104,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed Objects compatibility utilities; standard equality/hash/null checks, no container spoof behavior."
   },
   {
     "source": "compat/k.java",
     "sha256": "02a2c274f02ece4d6eb7442bddc713853f3cd59848dc4990a0c0f1b01a75eb78",
     "bytes": 1064,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed StrictMode file URI death disable with policy-mask fallback; client/k conditional call site located, condition pending."
   },
   {
     "source": "compat/l.java",
     "sha256": "d4cf5b47b87af4bb27e81b888794796020ce7749a0bd90d1cb5b083182d9fbfa",
     "bytes": 977,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed AttributionSource copy preserving next chain then uid/package rewrite; integration pending."
   },
   {
     "source": "compat/LiteCompatibility.java",
@@ -4438,21 +4444,24 @@
     "sha256": "27bb10b2d26b138264b1baa186d24d31bf1abb7ef0f9ae7104437e0681643b07",
     "bytes": 842,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed API29 Binder WorkSource scope with finally restore; consumers and native access pending."
   },
   {
     "source": "compat/n.java",
     "sha256": "ae04d5addcfe795636ca40e6844539596b732ebf3f153253b6e5ae5e799ec69a",
     "bytes": 1259,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed JobWorkItem Intent rewrite retaining workId/grants/deliveryCount; integration pending. GuestJobScheduler currently passes work unchanged."
   },
   {
     "source": "compat/o.java",
     "sha256": "dc5c891598b8f938e8eb09821c836b1eb0e41470b76c073afaff64e19d0c6ae7",
     "bytes": 1593,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed proc cmdline reader and trimming; process-name spoof already exists, caller mapping pending."
   },
   {
     "source": "jni/a.java",

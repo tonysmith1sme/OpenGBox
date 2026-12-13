@@ -130,3 +130,9 @@ source-inventory 六项更新为 reviewed-with-open-items，并逐项记录未�
 ## 批量查询设备验证
 
 GuestComponentQueryTest 新增真实已安装包的批量/单包一致性断言：唯一包结果、ApplicationInfo.sourceDir、Activity 清单、原始签名及 split 路径。模拟器 kajfosz.antimatterdimensions 上 2 tests 通过（3.34s），新版覆盖安装。首次旧组件测试失败于默认禁用图标别名，因测试遍历 archive 全清单但未请求 MATCH_DISABLED_COMPONENTS；已为该全清单验证补标志，普通查询隐藏禁用组件仍由 ComponentStateStoreTest 单独覆盖。本测试未创建副本，不能证明多开服务或多实例设备隔离。
+
+## compat 辅助链扩展审查
+
+逐方法阅读 compat/a,f,h,j,k,l,m,n,o 九个文件，审查状态与缺口写入 source-inventory。关键待融合：l 的 AttributionSource 复制并保留 next 链后改 uid/package；m 的 API29 Binder WorkSource 临时作用域与 finally 恢复；n 的 JobWorkItem Intent 路由同时保留 workId/grants/deliveryCount。当前 GuestJobScheduler.enqueue 只改 JobInfo，work 原样转发，证据为明确功能缺口。k 的 StrictMode 禁用在 client/k 条件分支内调用，必须先解出条件再接入。j 为普通 Objects 兼容，不应制造无意义副本。其他方法调用者与设备验证尚待推进。
+
+本轮仅新增审查证据，没有把九个文件标为融合完成。源码清单现15项 reviewed-with-open-items，1006项 unreviewed；原生库、helper APK 仍需独立审查。
