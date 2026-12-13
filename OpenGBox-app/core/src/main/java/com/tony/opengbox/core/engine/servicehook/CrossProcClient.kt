@@ -78,7 +78,7 @@ class CrossProcClient(
             val b = broker ?: connectBroker()
             if (b == null) {
                 log("crossproc: Broker 不可用（target=$targetPackage）")
-                main.post { if (conn != null && bindings[conn] === binding) fail(conn) }
+                fail(conn, binding)
                 return@execute
             }
             broker = b
@@ -101,7 +101,7 @@ class CrossProcClient(
             main.post {
                 if (conn != null && bindings[conn] !== binding) return@post
                 if (binder == null) {
-                    fail(conn)
+                    fail(conn, binding)
                 } else {
                     runCatching { conn?.onServiceConnected(component, binder) }
                         .onFailure { log("crossproc: connection callback failed ${it.javaClass.simpleName}") }
@@ -206,8 +206,12 @@ class CrossProcClient(
         }
     }
 
-    private fun fail(conn: ServiceConnection?) {
-        main.post { runCatching { conn?.onServiceConnected(ComponentName("", ""), null) } }
+    private fun fail(conn: ServiceConnection?, binding: Binding) {
+        main.post {
+            if (conn == null || bindings[conn] !== binding) return@post
+            runCatching { conn.onNullBinding(binding.component) }
+                .onFailure { log("crossproc: null-binding callback failed " + it.javaClass.simpleName) }
+        }
     }
 
     /** 绑定主进程的 Broker（本进程内第一次调用时建立）。 */

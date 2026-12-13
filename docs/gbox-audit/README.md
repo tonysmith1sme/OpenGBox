@@ -591,3 +591,8 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### 2026-12-13 — Observer isolation device regression and protocol v4
 - Added Android Binder-token registry test: duplicate registration deduplicates, foreign token cannot remove, exact unwatch removes only its observer, second observer remains in process-death drain. Two IPC device tests passed before/after protocol update; this uses real Binder objects but does not kill a remote process.
 - Bumped request version to 4 to explicitly include notifier-bearing UNWATCH contract introduced previously. Core/debug build passed; APK installed. Production endpoint version is strict; all in-app processes restart on package replacement. Actual Broker multi-client death dispatch and notifier death cleanup remain unverified/unimplemented; full service-instance routing and GBox/native audit remain active.
+
+### 2026-12-13 — Binding failure callback ownership
+- Failure delivery had a second main-thread post after checking ownership, permitting cancellation/replacement between check and actual callback. fail now captures Binding and checks current ownership inside the final posted runnable.
+- Null Binder is reported through ServiceConnection.onNullBinding with the real component, rather than onServiceConnected with empty ComponentName/null Binder. ContainerJobService implements onNullBinding; compatibility of all guest-facing connection adapters still needs runtime verification.
+- Core/debug build passed; APK installed; existing two IPC contract/registry tests passed. These do not exercise delayed failure delivery or real Broker failure, so dedicated failure fixture remains required. Failed-bind reference balancing and complete service-instance/GBox/native integration remain incomplete.
