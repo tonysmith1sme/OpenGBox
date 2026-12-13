@@ -65,8 +65,15 @@ class ContainerJobService : JobService() {
     private fun dispatch(service: IBinder, code: Int, params: JobParameters) {
         val data = Parcel.obtain()
         try {
-            val original = HiddenApi.getInstanceObject(params, "callback")
-            val realCallback = original as IBinder
+            val callbackField = com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                JobParameters::class.java, "callback", "Landroid/app/job/IJobCallback;",
+            )
+            val original = callbackField.get(params)
+            val realCallback = when (original) {
+                is IInterface -> original.asBinder()
+                is IBinder -> original
+                else -> error("Missing IJobCallback")
+            }
             val callback = object : Binder() {
                 override fun getInterfaceDescriptor() = "android.app.job.IJobCallback"
                 override fun onTransact(transaction: Int, input: Parcel, output: Parcel?, flags: Int): Boolean {
@@ -92,9 +99,23 @@ class ContainerJobService : JobService() {
                 params.writeToParcel(copyParcel, 0); copyParcel.setDataPosition(0)
                 JobParameters.CREATOR.createFromParcel(copyParcel)
             } finally { copyParcel.recycle() }
-            check(HiddenApi.setInstanceObject(forwarded, "callback", callback))
+            // JobParameters stores an IJobCallback, not its raw Binder. Its parcel
+            // writer calls asBinder(), so preserve the declared interface shape.
+            val callbackInterface = Class.forName("android.app.job.IJobCallback")
+            val typedCallback = java.lang.reflect.Proxy.newProxyInstance(
+                callbackInterface.classLoader, arrayOf(callbackInterface),
+            ) { proxy, method, args ->
+                when (method.name) {
+                    "asBinder" -> callback
+                    "toString" -> "VirtualJobCallback"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    else -> error("Callback is transported through Binder")
+                }
+            }
+            callbackField.set(forwarded, typedCallback)
             // Keep the host id in callback arguments; guest sees its original id.
-            val idField = JobParameters::class.java.getDeclaredField("jobId").apply { isAccessible = true }
+            val idField = com.tony.opengbox.core.engine.reflect.NativeFields.find(JobParameters::class.java, "jobId", "I")
             idField.setInt(forwarded, params.extras.getInt("opengbox.job.id", params.jobId))
             data.writeInterfaceToken("android.app.job.IJobService")
             data.writeTypedObject(forwarded, 0)

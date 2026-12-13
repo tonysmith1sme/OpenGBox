@@ -152,3 +152,11 @@ job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管
 依据 job/e 的 m0 幂等清理，ContainerJobService 为 null Binder、断连、binding died、null binding、dispatch 异常和停止新增统一清理，移除 active/binder/connection 并解绑。异步连接回调用 JobParameters 实例检查，忽略旧执行的迟到回调；onStopJob 使用当前记录清理（系统可能传新的 JobParameters 对象）。bind 立即失败返回 false 并清理；服务销毁释放残留连接。正常完成回调、重新调度策略及完整 JobWorkItem 链仍待补齐。
 
 验证：最终版本 core:testDebugUnitTest 与 app:assembleDebug 通过。没有新增故障注入设备测试，尚未覆盖断连/重复停止/回调完成的端到端行为；本阶段不宣称任务会话完整。停止派发异常被隔离，finally 仍执行释放。
+
+## JobParameters 回调类型修复
+
+当前 dispatch 曾把 callback 强转 IBinder，并向 IJobCallback 字段写入裸 Binder，后续 writeToParcel 调 asBinder 会违反字段类型。现使用 NativeFields 解析 callback 的明确 JNI 签名，读取 IInterface.asBinder；写回实现 IJobCallback 的动态代理，其 asBinder 返回转发 Binder。jobId 同样使用隐藏字段解析，避免 Android15 getDeclaredField 被过滤。代理仅供 Parcelable 传输，实际 guest 回调经过 Binder；未实现本地业务方法调用。
+
+此修复尚不包含正常完成回调清理、出队 Intent 修复或完整任务状态机；需真实 JobService 运行验证。
+
+验证：core:testDebugUnitTest 与 app:assembleDebug 通过。回调接口的真实 JobService Parcelable/Binder 往返尚未做专项设备验证，不能将构建通过视为任务回调链通过。
