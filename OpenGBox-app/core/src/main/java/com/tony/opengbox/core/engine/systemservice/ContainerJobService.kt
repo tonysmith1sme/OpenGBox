@@ -11,13 +11,15 @@ class ContainerJobService : JobService() {
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
     private val client by lazy { CrossProcClient(this) }
-    private fun transaction(name: String): Int? =
+    private fun transaction(name: String, descriptor: String = "android.app.job.IJobCallback"): Int? =
         runCatching {
             com.tony.opengbox.core.engine.reflect.NativeFields.find(
-                Class.forName("android.app.job.IJobCallback\$Stub"),
+                Class.forName("$descriptor\$Stub"),
                 "TRANSACTION_$name", "I", true,
             ).getInt(null)
         }.getOrNull()
+    private val startTransaction by lazy { transaction("startJob", "android.app.job.IJobService") }
+    private val stopTransaction by lazy { transaction("stopJob", "android.app.job.IJobService") }
     private val finishedTransaction by lazy { transaction("jobFinished") }
     private val startAcknowledgedTransaction by lazy { transaction("acknowledgeStartMessage") }
     private fun cleanup(params: JobParameters) {
@@ -41,7 +43,7 @@ class ContainerJobService : JobService() {
                 if (active[params.jobId] !== params) return
                 if (service == null) { fail(params); return }
                 binders[params.jobId] = service
-                runCatching { dispatch(service, 1, params) }.onFailure { fail(params) }
+                runCatching { dispatch(service, requireNotNull(startTransaction) { "Missing startJob contract" }, params) }.onFailure { fail(params) }
             }
             override fun onServiceDisconnected(name: ComponentName?) { fail(params) }
             override fun onBindingDied(name: ComponentName?) { fail(params) }
@@ -60,7 +62,7 @@ class ContainerJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         val current = active[params.jobId]
         if (current != null) {
-            try { runCatching { binders[params.jobId]?.let { dispatch(it, 2, params) } } }
+            try { runCatching { binders[params.jobId]?.let { dispatch(it, requireNotNull(stopTransaction) { "Missing stopJob contract" }, params) } } }
             finally { cleanup(current) }
         }
         return true
@@ -73,9 +75,15 @@ class ContainerJobService : JobService() {
     private fun dispatch(service: IBinder, code: Int, params: JobParameters) {
         val data = Parcel.obtain()
         try {
-            val callbackField = com.tony.opengbox.core.engine.reflect.NativeFields.find(
-                JobParameters::class.java, "callback", "Landroid/app/job/IJobCallback;",
-            )
+            val callbackField = runCatching {
+                com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                    JobParameters::class.java, "callback", "Landroid/os/IBinder;",
+                )
+            }.getOrElse {
+                com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                    JobParameters::class.java, "callback", "Landroid/app/job/IJobCallback;",
+                )
+            }
             val original = callbackField.get(params)
             val realCallback = when (original) {
                 is IInterface -> original.asBinder()

@@ -441,3 +441,9 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 - Fixed split identity rejection in AppInstaller to carry invalid-APK(-2), matching the base validation branch.
 - Mapping group unit test plus core suite/debug build passed. Initial build overlapped correction of -111 and failed with stale compiled blocked(2); subsequent sequential rebuild passed and XML confirms zero failures. APK installed; installer device suite OK (8 tests), 0.367 s, six active/two opt-in early returns.
 - Mapper coverage does not mean all failure producers emit typed codes: storage/ABI/conflict/abort source classification and end-to-end Intent delivery coverage remain incomplete. No fresh Play waiting or Xiaohongshu agreement-flow verification this increment; overall GBox audit/integration remains active.
+
+### 2026-12-13 — Job service framework contract
+- Device inspection found no pending private install sessions and only instrumentation installer logs; this is insufficient to locate the actual Play waiting condition.
+- Revisited GBox compat/n: dequeue-side replacement preserves work ID, grants and delivery count while adapting Intent; that integration remains pending.
+- Removed hardcoded IJobService start/stop transaction IDs in ContainerJobService; resolve framework Stub constants at runtime as already done for callbacks. Resolve JobParameters.callback with IBinder signature first, then legacy IJobCallback, covering the native field lookup fallback rather than relying on Java reflection ignoring JNI signatures.
+- Core tests/debug/AndroidTest builds passed; APK installed; extended JobCallbackContractTest passed 0.109 s and verifies distinct positive start/stop constants plus callback codes/field types. This is framework contract evidence only: no real guest job lifecycle/dequeue roundtrip or fresh Play download test. Full GBox/native audit and cross-process installer remain incomplete.
