@@ -746,3 +746,7 @@ PowerServiceContractTest now sets nonempty WorkSource UID12345 before acquire, t
 ### Power manager cache routing (2026-12-13)
 
 Replaced manual mService injection in PowerServiceContractTest with production ServiceCacheEvictor.evictAll(context), then reacquired PowerManager and asserted its mService is the adapted interface. Full foreign WorkSource acquisition/update/current-system-lock/release test passed on device, 1 test 0.103s. Demonstrates cache eviction routes this tested Context to adapter; does not retarget previously retained manager objects or other ContextImpl caches, nor prove SpoofRuntime ordering in every guest process. Guest package rewrite/OEM/WithUid remain open.
+
+### Semantic proxy installation ownership (2026-12-13)
+
+Checked SpoofRuntime/GuestAppInstance call sites: normal installation receives host application Context and runs before guest service creation; its process-level installed guard prevents ordinary repeat installs. ServiceBinderSpoofer previously inserted serviceName into installedServices before Proxy creation/cache publication, so a failed install incorrectly made SystemServiceTapInstaller skip the service. Moved registration after cache assignment. This fixes diagnostic/observer ownership, not runtime retry of SpoofRuntime's early installed flag. Duplicate explicit adapter install and retained Context/manager references remain open.

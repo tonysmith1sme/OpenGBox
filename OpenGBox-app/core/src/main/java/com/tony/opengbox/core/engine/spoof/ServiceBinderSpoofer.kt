@@ -93,8 +93,6 @@ object ServiceBinderSpoofer {
             HiddenApi.getStaticObject(stub, "DESCRIPTOR") as? String
         }.getOrNull() ?: interfaceName
 
-        installedServices.add(serviceName)
-
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {
                 // 不能调 proxy.asBinder()：会重新进本 handler，直接 StackOverflowError（实测踩到）
@@ -138,6 +136,7 @@ object ServiceBinderSpoofer {
         // 需要一个"自己的 asBinder()"：`IInterface.asBinder` 直接返回该 Binder
         val wrapper = LocalInterfaceBinder(descriptor, realBinder, proxy)
         cache[serviceName] = wrapper
+        installedServices.add(serviceName)
         log("$label 已接管：$serviceName（${interfaceName}）")
         return Result(true, "ok")
     }
