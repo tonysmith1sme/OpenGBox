@@ -156,7 +156,10 @@ class SelfServiceConnector(
 
             override fun onNullBinding(name: ComponentName?) { latch.countDown() }
             override fun onBindingDied(name: ComponentName?) { latch.countDown() }
-            override fun onServiceDisconnected(name: ComponentName?) = Unit
+            override fun onServiceDisconnected(name: ComponentName?) {
+                binder = null
+                latch.countDown()
+            }
         }
 
         var bindError: Throwable? = null

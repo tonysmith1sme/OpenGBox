@@ -13,13 +13,14 @@ class CrossProcIntentContractTest {
     @Test fun connectorCleansTerminalAndInterruptedWaits() {
         val base = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val component = android.content.ComponentName("fixture", "fixture.Service")
-        for (event in listOf("null", "died", "interrupt")) {
+        for (event in listOf("null", "died", "disconnected", "interrupt")) {
             val unbound = java.util.concurrent.atomic.AtomicInteger()
             val bound = java.util.concurrent.CountDownLatch(1)
             val context = object : android.content.ContextWrapper(base) {
                 override fun bindService(intent: Intent, conn: android.content.ServiceConnection, flags: Int): Boolean {
                     if (event == "null") conn.onNullBinding(component)
                     if (event == "died") conn.onBindingDied(component)
+                    if (event == "disconnected") conn.onServiceDisconnected(component)
                     bound.countDown()
                     return true
                 }
