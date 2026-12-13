@@ -8,6 +8,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PendingIntentIdentityTest {
+    @Test fun systemTokensRespectTargetIdentityAndCancellation() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val proxy = ComponentName(context.packageName, "com.tony.opengbox.ProbeActivity")
+        val action = "fixture.pending.${java.util.UUID.randomUUID()}"
+        val source = Intent(action).setComponent(ComponentName("guest.fixture", "guest.fixture.First"))
+        fun wrap(intent: Intent) = PendingIntentIdentity.wrap(intent, proxy, "guest.fixture", 1)
+        val flags = android.app.PendingIntent.FLAG_IMMUTABLE
+        val first = android.app.PendingIntent.getActivity(context, 741, wrap(source), flags)
+        val second = android.app.PendingIntent.getActivity(context, 741,
+            wrap(Intent(source).setComponent(ComponentName("guest.fixture", "guest.fixture.Second"))), flags)
+        try {
+            assertNotEquals(first, second)
+            val updated = android.app.PendingIntent.getActivity(context, 741,
+                wrap(Intent(source).putExtra("payload", "updated")), flags or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            assertEquals(first, updated)
+            assertEquals(first, android.app.PendingIntent.getActivity(context, 741, wrap(source),
+                flags or android.app.PendingIntent.FLAG_NO_CREATE))
+            first.cancel()
+            assertNull(android.app.PendingIntent.getActivity(context, 741, wrap(source),
+                flags or android.app.PendingIntent.FLAG_NO_CREATE))
+            assertEquals(second, android.app.PendingIntent.getActivity(context, 741,
+                wrap(Intent(source).setComponent(ComponentName("guest.fixture", "guest.fixture.Second"))),
+                flags or android.app.PendingIntent.FLAG_NO_CREATE))
+        } finally { first.cancel(); second.cancel() }
+    }
     @Test fun filterIdentitySurvivesProxyReplacement() {
         val proxy = ComponentName("host.fixture", "host.fixture.Proxy")
         val base = Intent("guest.action").setComponent(ComponentName("guest.fixture", "guest.fixture.First"))
