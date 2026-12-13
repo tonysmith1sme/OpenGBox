@@ -1200,3 +1200,7 @@ Resolved setHookProcMaps GOT0xdaf08 to global0x1450f8 and located three direct r
 ### GBox startIOHook seccomp boundary (2026-12-13)
 
 Identified significant architecture difference in bounded startIOHook: prctl(PR_SET_NO_NEW_PRIVS,1) then AArch64 seccomp syscall277 with SET_MODE_FILTER1 and TSYNC1, sock_fprog-shaped stack args; constants verified against bundled NDK headers. Return0/negative errno path visible. Exact BPF/handler coverage and successful runtime installation unproven. OpenGBox own native code uses inline/PLT hooks, no equivalent seccomp implementation located. See native64-registration.md. This changes next analysis from symbol-list parity to decoding syscall filter/handler; no speculative native transplant or app-fix claim. Binary remains unreviewed overall, full objective active.
+
+### Native alternate-stack syscall trampoline (2026-12-13)
+
+Inspected set_freesyscall stores two input values at0xe2280/0xe2288 and returns0; semantic role still unresolved. Inspected exported jmp_syscall_handler_with_stack0xb0b44 switches sp to x2, calls0x6ddec and restores original stack/frame. Signal registration/caller ABI and exact seccomp handler relationship not yet established. No runtime change or unsupported transplant. See native64-registration.md; inventories/original faults/full objective remain open.
