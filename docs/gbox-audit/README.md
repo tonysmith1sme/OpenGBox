@@ -106,3 +106,9 @@ NativeMethods 使用与 NativeFields 相同的 attached-thread JNI 路径，GetS
 依照 p000/r0.b/c/e，SDK>=30 且 Google 三件套 Service 创建前使用 guest Context 调用 handleNewApplication；复用已有 JNI 方法解析和 singleton 失败恢复，不重复执行 install 的 Provider 注册。接入 GuestServiceHost 创建真实 Service 之前。当前只覆盖新建服务入口，已存在服务重复 bind 与系统代理创建消息清理尚未覆盖。
 
 验证：core 单元测试和 app:assembleDebug 通过。覆盖安装并启动 microG，最新服务进程 p6725 多次记录 Guest NetworkSecurityConfig handleNewApplication ready，未出现该入口的反射失败或重复 Provider 注册异常。Application 的 install 仍按既有 GBox H0 路径报告已存在 Provider 的 -1，已建立配置保留。Google 真实登录与长期 TLS 请求未测试；重复绑定、代理 Service 生命周期仍未完成。
+
+## 服务复用入口与审查状态
+
+对照 GBox StubService 的 bind/start 在获取已有 Service 记录前调用 r0.b，OpenGBox ensureRunning 的复用提前返回分支现同样重建配置。新建服务仍走已有入口。core 单元测试与 debug 构建通过；新版覆盖安装。尚无专门的重复 bind/start 设备断言，不用新建服务日志代替复用验证。
+
+source-inventory 六项更新为 reviewed-with-open-items，并逐项记录未完成范围；1015 项仍 unreviewed。状态仅表明已读及核对，不代表对应功能全部融合或运行验证。

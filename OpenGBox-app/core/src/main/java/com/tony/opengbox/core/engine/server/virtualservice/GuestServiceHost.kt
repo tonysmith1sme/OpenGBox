@@ -509,6 +509,7 @@ class GuestServiceHost(
 
     private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
         running[key(component)]?.let { existing ->
+            com.tony.opengbox.core.engine.client.GuestNetworkSecurity.beforeService(existing.instance.context, log)
             // 又被绑回来了：取消空闲销毁，别把刚建好的端点服务拆掉
             pendingStops.remove(key(component))?.let {
                 runCatching { android.os.Handler(android.os.Looper.getMainLooper()).removeCallbacks(it) }

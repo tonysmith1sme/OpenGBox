@@ -2524,14 +2524,16 @@
     "sha256": "8e03efcca891f23bd76e4c4554acd562e4ae13adfdad3d086b9de2b345d2f02e",
     "bytes": 445,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed reflection declarations; ApplicationConfig singleton field mapped through JNI."
   },
   {
     "source": "reflect/android/security/net/config/b.java",
     "sha256": "cdf273dd259c5e261952eabf79b8b4a055545de11be698cb8616f41b1f2ce71c",
     "bytes": 622,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed reflection declarations; install and handleNewApplication mapped through JNI."
   },
   {
     "source": "reflect/android/sec/clipboard/a.java",
@@ -3511,7 +3513,8 @@
     "sha256": "7f1638fd4e448d463c5a8b28f7131e79980cab39ed1c5999fe29f33af7fc1b93",
     "bytes": 3520,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed state store methods; persistent isolated store and package cleanup integrated; independent-process validation pending."
   },
   {
     "source": "server/virtualservice/pm/f.java",
@@ -4624,7 +4627,8 @@
     "sha256": "6f4d43da9caa313c89c45e847e528e1fa9b796324dc604fa70b76206a2e3874e",
     "bytes": 4751,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed package classification; WebView/system dependencies identified, full classifier integration pending."
   },
   {
     "source": "context/f.java",
@@ -4666,7 +4670,8 @@
     "sha256": "e45fe3e0e247b208eb6f484d2eedbefb7a478386cc0ac3fdc03f65f22173b6f7",
     "bytes": 1705,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods; process identity DDM integrated; ABI/runtime helpers compared, no full ABI migration claimed."
   },
   {
     "source": "context/l.java",
@@ -5989,7 +5994,8 @@
     "sha256": "780f4f44ed5004259c3e68f0199caf8f6b8618e6b607890e73a16380d2c8c238",
     "bytes": 2464,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods; Application and new/reused GMS service rebuild integrated; proxy-message clear remains pending. See README network sections."
   },
   {
     "source": "p000/r1.java",
