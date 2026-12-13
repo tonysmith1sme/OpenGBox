@@ -112,6 +112,14 @@ class GuestContext(
     override fun getClassLoader(): ClassLoader = guestClassLoader
 
     override fun getResources(): Resources = guestResources
+    override fun getAssets(): AssetManager = guestResources.assets
+
+    override fun getApplicationInfo(): android.content.pm.ApplicationInfo =
+        packageManager.getApplicationInfo(guestPackage, PackageManager.GET_META_DATA)
+
+    override fun getPackageCodePath(): String = applicationInfo.sourceDir
+
+    override fun getPackageResourcePath(): String = applicationInfo.publicSourceDir
 
     /**
      * Activity / AppCompat 在 `applyOverrideConfiguration`、`createConfigurationContext`
