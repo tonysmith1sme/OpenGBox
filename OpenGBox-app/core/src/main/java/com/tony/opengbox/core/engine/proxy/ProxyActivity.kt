@@ -229,6 +229,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             container = root,
             componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
             originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
+            originalIntentEnvelope = intent,
             // 对话框自检：guest 里没有 dialog 主题的页面时，用它验证"居中卡片 + 遮罩"这条路
             forceFloating = intent.getBooleanExtra(EXTRA_TEST_DIALOG, false),
         )

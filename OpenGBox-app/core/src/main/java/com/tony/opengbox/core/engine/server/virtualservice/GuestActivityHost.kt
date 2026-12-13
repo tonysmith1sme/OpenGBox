@@ -217,6 +217,7 @@ class GuestActivityHost(private val host: Activity) {
         container: ViewGroup,
         componentOverride: String? = null,
         originalIntentUri: String? = null,
+        originalIntentEnvelope: Intent? = null,
         /** 强制按"对话框"形态布局（调试自检用；正常由 guest 主题的 windowIsFloating 决定）。 */
         forceFloating: Boolean = false,
     ): Outcome {
@@ -390,7 +391,14 @@ class GuestActivityHost(private val host: Activity) {
             logLine("已加载 ${cn.className}")
 
             // 2) 实例化 + attach
-            val intent = buildGuestIntent(cn, originalIntentUri)
+            val typedOriginal = originalIntentEnvelope?.let { envelope ->
+                envelope.setExtrasClassLoader(instance.loader)
+                @Suppress("DEPRECATION")
+                envelope.getParcelableExtra<Intent>("opengbox.extra.original_intent")
+            }
+            val intent = typedOriginal?.let { Intent(it).setComponent(cn) }
+                ?: buildGuestIntent(cn, originalIntentUri)
+            intent.setExtrasClassLoader(instance.loader)
             val activity = instance.componentFactory.activity(instance.loader, cn.className, intent)
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
