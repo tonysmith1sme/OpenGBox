@@ -1040,3 +1040,7 @@ Hash-verified libvlitecore64.so and bounded JNI_OnLoad using ELF size1524 (0x17f
 ### Native registration names mapped (2026-12-13)
 
 Decoded all26 method names by per-string XOR matching against Java declarations, with encoded terminator validation and unique-match requirement in extractor. Found start_fp/start_fp_with_arr share tail target0x1e61c with optional null/forwarded array; dont_allow_access entry is on-disk RET at0x19010; start_iobox/error share0x19014. Four Java native declarations absent from this table, not proof globally unregistered. See native64-registration.md. Full init/self-modification/function semantics remain unreviewed; no native runtime transplant made from guesses. Inventory unchanged, original failures/full objective remain open.
+
+### JNI descriptors and short native entries (2026-12-13)
+
+Extractor now verifies class com/vlite/sdk/jni/Native and all26 JNI descriptors byte-for-byte against Java declaration-derived types, including encoded terminators. Added exact signatures to registration JSON. Short body evidence: ishk RET; s_state forwards integer to0x24730; setHookProcMaps writes masked boolean through global pointer; setAEnable initialized branch stores normalized byte. Actual consumers, initialization and larger hook functions remain outstanding. No runtime behavior copied without implementation evidence; no app-failure claim; inventories/full objective unchanged.

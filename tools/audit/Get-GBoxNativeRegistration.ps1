@@ -33,16 +33,53 @@ function Resolve-MethodName([long]$address) {
     if ($hits.Count -ne 1) { throw "Ambiguous/unresolved method at $address" }
     return $hits[0]
 }
+function Get-JniType([string]$type) {
+    switch ($type) {
+        'void' { return 'V' }
+        'boolean' { return 'Z' }
+        'int' { return 'I' }
+        'long' { return 'J' }
+        'java.lang.String' { return 'Ljava/lang/String;' }
+        'java.lang.String[]' { return '[Ljava/lang/String;' }
+        default { throw "Unsupported declaration type: $type" }
+    }
+}
+$signatures = @{}
+Select-String -Path $java -Pattern 'native\s+(\S+)\s+(\w+)\(([^)]*)\)' | ForEach-Object {
+    $match = $_.Matches[0]
+    $arguments = @()
+    if ($match.Groups[3].Value.Trim().Length -gt 0) {
+        $arguments = @($match.Groups[3].Value.Split(',') | ForEach-Object {
+            Get-JniType ($_.Trim().Split(' ')[0])
+        })
+    }
+    $signatures[$match.Groups[2].Value] = '(' + ($arguments -join '') + ')' + (Get-JniType $match.Groups[1].Value)
+}
+function Confirm-EncodedString([long]$address, [string]$value) {
+    $offset = [int]($address - 0x1000)
+    $key = $bytes[$offset] -bxor [int][char]$value[0]
+    for ($i=0; $i -lt $value.Length; $i++) {
+        if (($bytes[$offset+$i] -bxor $key) -ne [int][char]$value[$i]) {
+            throw "Encoded string mismatch at $address, byte $i"
+        }
+    }
+    if ($bytes[$offset+$value.Length] -ne $key) { throw "Encoded terminator mismatch at $address" }
+}
+Confirm-EncodedString 0xdb380 'com/vlite/sdk/jni/Native'
 # JNI_OnLoad 0x18190..0x181ac passes table 0xdb108, count26 to JNIEnv slot215.
-# These are relocated pointers, NOT decoded names/signatures or proven function semantics.
+# Names/signatures are validated against declarations; function semantics are not inferred.
 0..25 | ForEach-Object {
     $entry = 0xdb108 + $_ * 24
     foreach ($offset in @(0,8,16)) {
         if (-not $rows.ContainsKey([long]($entry+$offset))) { throw "Missing table relocation $entry+$offset" }
     }
+    $name = Resolve-MethodName $rows[[long]$entry]
+    $signature = $signatures[$name]
+    Confirm-EncodedString $rows[[long]($entry+8)] $signature
     [pscustomobject]@{
         index = $_
-        name = Resolve-MethodName $rows[[long]$entry]
+        name = $name
+        signature = $signature
         entry = '0x{0:x}' -f $entry
         nameAddress = '0x{0:x}' -f $rows[[long]$entry]
         signatureAddress = '0x{0:x}' -f $rows[[long]($entry+8)]
