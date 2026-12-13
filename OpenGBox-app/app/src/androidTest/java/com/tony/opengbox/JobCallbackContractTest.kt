@@ -52,6 +52,8 @@ class JobCallbackContractTest {
         assertEquals(2, lifecycle.toSet().size)
         val field = NativeFields.find(android.app.job.JobParameters::class.java,
             "callback", "Landroid/app/job/IJobCallback;")
+        assertEquals(android.os.PersistableBundle::class.java, NativeFields.find(
+            android.app.job.JobParameters::class.java, "extras", "Landroid/os/PersistableBundle;").type)
         assertTrue(field.type.name in setOf("android.app.job.IJobCallback", "android.os.IBinder"))
         android.util.Log.i("OpenGBoxJobContract", names.zip(codes).joinToString())
     }

@@ -58,10 +58,7 @@ internal class GuestJobScheduler(
             parcel.setDataPosition(0)
             JobInfo.CREATOR.createFromParcel(parcel)
         } finally { parcel.recycle() }
-        val extras = PersistableBundle(job.extras).apply {
-            remove("opengbox.job.package"); remove("opengbox.job.class")
-            remove("opengbox.job.id"); remove("opengbox.job.namespace")
-        }
+        val extras = JobRoutingExtras.guestCopy(job.extras)
         val fields = com.tony.opengbox.core.engine.reflect.NativeFields
         fields.find(JobInfo::class.java, "jobId", "I").setInt(copy, job.extras.getInt("opengbox.job.id", job.id))
         fields.find(JobInfo::class.java, "service", "Landroid/content/ComponentName;")

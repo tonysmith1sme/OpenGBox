@@ -144,6 +144,9 @@ class ContainerJobService : JobService() {
             // Keep the host id in callback arguments; guest sees its original id.
             val idField = com.tony.opengbox.core.engine.reflect.NativeFields.find(JobParameters::class.java, "jobId", "I")
             idField.setInt(forwarded, params.extras.getInt("opengbox.job.id", params.jobId))
+            com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                JobParameters::class.java, "extras", "Landroid/os/PersistableBundle;",
+            ).set(forwarded, JobRoutingExtras.guestCopy(params.extras))
             data.writeInterfaceToken("android.app.job.IJobService")
             data.writeTypedObject(forwarded, 0)
             check(service.transact(code, data, null, IBinder.FLAG_ONEWAY))
