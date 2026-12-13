@@ -308,3 +308,9 @@ compat/g.x按manifest splitName排序并一一绑定splitCodePaths，g.a写Appli
 ## ApplicationInfo split字段设备回归
 
 扩展selectedSplitArchivesExposeMatchingIdentity，核对guest PM返回splitSourceDirs与登记路径一致，splitNames与每份AXML真实名称按索引一致。模拟器kajfosz.antimatterdimensions完整GuestComponentQueryTest 4 tests通过（5.065s），含全部base身份、split身份、批量一致性与组件/资源查询。debug/test APK覆盖安装。该范围未覆盖isolatedSplits独立资源和类加载，也未执行真实安装提交。
+
+## feature标记解析准备
+
+ManifestLauncher.Result保留manifest isFeatureSplit，支持AXML TYPE_INT_BOOLEAN（0x12）属性。此字段与GBox compat/g.x的ApkLite.isFeatureSplit对应。暂不启用类型拒绝规则，需核对旧格式/平台SplitDependencyLoader语义，避免仅凭默认false误拒绝合法split。资源隔离与依赖类型校验仍明确未完成。
+
+验证：core:testDebugUnitTest与app:assembleDebug通过。尚无isFeatureSplit=true的真实设备样本断言；现有配置split设备回归未在本次改动后重跑，不能宣称feature解析设备完成。

@@ -45,6 +45,7 @@ object ManifestLauncher {
         val splitName: String? = null,
         val usesSplitName: String? = null,
         val configForSplit: String? = null,
+        val isFeatureSplit: Boolean = false,
     )
 
     /**
@@ -154,6 +155,7 @@ object ManifestLauncher {
         var manifestSplit: String? = null
         var usesSplit: String? = null
         var configSplit: String? = null
+        var featureSplit = false
         var requestsFakeSignature = false
         val metaData = LinkedHashMap<String, String>()
 
@@ -193,6 +195,7 @@ object ManifestLauncher {
                                 pkgName = attrs["package"]
                                 manifestSplit = attrs["split"]
                                 configSplit = attrs["configForSplit"]
+                                featureSplit = attrs["isFeatureSplit"] == "true" || attrs["isFeatureSplit"] == "-1"
                                 val low = attrs["versionCode"]?.toLongOrNull() ?: 0L
                                 val high = attrs["versionCodeMajor"]?.toLongOrNull() ?: 0L
                                 manifestVersion = (high shl 32) or (low and 0xffffffffL)
@@ -304,6 +307,7 @@ object ManifestLauncher {
             splitName = manifestSplit,
             usesSplitName = usesSplit,
             configForSplit = configSplit,
+            isFeatureSplit = featureSplit,
         )
     }
 
@@ -329,6 +333,7 @@ object ManifestLauncher {
             val value = when {
                 dataType == TYPE_STRING -> str(strings, data)
                 dataType == 0x10 || dataType == 0x11 -> data.toString()
+                dataType == 0x12 -> (data != 0).toString()
                 rawIdx >= 0 -> str(strings, rawIdx)
                 else -> null
             }
