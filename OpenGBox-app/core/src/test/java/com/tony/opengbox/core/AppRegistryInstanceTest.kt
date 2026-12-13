@@ -15,6 +15,19 @@ import java.io.File
  * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
  */
 class AppRegistryInstanceTest {
+    @Test fun splitNamesSurviveRegistryReloadInPathOrder() {
+        val file = File.createTempFile("split-registry", ".json").also { it.delete() }
+        try {
+            val original = app("com.a", 1, 1).copy(
+                splits = listOf("/base/config-en.apk", "/base/config-arm.apk"),
+                splitNames = listOf("config.en", "config.arm64_v8a"),
+            )
+            AppRegistry(file).upsert(original)
+            val restored = requireNotNull(AppRegistry(file).find("com.a"))
+            assertEquals(original.splits, restored.splits)
+            assertEquals(original.splitNames, restored.splitNames)
+        } finally { file.delete() }
+    }
 
     private fun tempRegistry(): AppRegistry =
         AppRegistry(File.createTempFile("apps", ".json").also { it.delete() })

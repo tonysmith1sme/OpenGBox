@@ -128,6 +128,7 @@ class AppRegistry(private val file: File) {
         put("sizeBytes", app.sizeBytes)
         put("signatures", JSONArray().apply { app.signatures.forEach { put(it) } })
         put("splits", JSONArray().apply { app.splits.forEach { put(it) } })
+        put("splitNames", JSONArray().apply { app.splitNames.forEach { put(it) } })
         put("instanceId", app.instanceId)
     }
 
@@ -154,6 +155,9 @@ class AppRegistry(private val file: File) {
             (0 until arr.length()).map { arr.optString(it) }
         } ?: emptyList(),
         instanceId = o.optInt("instanceId", 1),
+        splitNames = o.optJSONArray("splitNames")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it) }
+        } ?: emptyList(),
     )
 
     private data class Snapshot(val apps: List<InstalledApp>)

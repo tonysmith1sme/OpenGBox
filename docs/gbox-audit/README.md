@@ -318,3 +318,7 @@ ManifestLauncher.Result保留manifest isFeatureSplit，支持AXML TYPE_INT_BOOLE
 ## 多开复制完整APK集
 
 createInstance曾filter(isFile)跳过缺失split，创建不完整副本。现复用GuestApkFiles.requireComplete，在创建目标目录/复制base之前验证源base与全部split；按已验证列表复制，失败不伪装为base-only成功。core单元测试与debug构建通过，已有缺split单测覆盖共享校验器；完整多开设备及复制中途回滚仍未验证。split元数据持久化尚未接入。
+
+## split名称登记持久化
+
+InstalledApp新增可选splitNames，AppRegistry写入/读取并兼容旧JSON缺字段；commit保存同次校验解析的名称列表，与splitPaths顺序一致。GuestApkFiles统一名称获取：数量、非空及唯一性有效时使用登记值，旧/无效记录回退AXML；运行时与Gms合成信息共用。createInstance的copy保留名称顺序。新增真实文件registry重载测试检查路径/名称顺序。core单元测试与debug构建通过；设备重载及完整依赖元数据持久化仍待验证/实现。未自动重写旧登记表。

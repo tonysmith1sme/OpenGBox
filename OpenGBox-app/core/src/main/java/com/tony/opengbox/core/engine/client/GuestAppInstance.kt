@@ -54,11 +54,7 @@ class GuestAppInstance(
         if (splitFiles.isNotEmpty()) {
             info.splitSourceDirs = splitFiles.map { it.absolutePath }.toTypedArray()
             info.splitPublicSourceDirs = info.splitSourceDirs
-            info.splitNames = splitFiles.map {
-                requireNotNull(com.tony.opengbox.core.installer.ManifestLauncher.resolve(it).splitName) {
-                    "Missing split name: ${it.name}"
-                }
-            }.toTypedArray()
+            info.splitNames = GuestApkFiles.splitNames(app).toTypedArray()
         }
     }
 }

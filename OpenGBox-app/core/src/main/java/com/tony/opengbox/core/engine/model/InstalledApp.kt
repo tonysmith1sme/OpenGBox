@@ -27,6 +27,8 @@ data class InstalledApp(
     val splits: List<String> = emptyList(),
     /** 多开实例号：1 = 原实例，2..N = 副本（同一包名可以有多个实例）。 */
     val instanceId: Int = 1,
+    /** Manifest names aligned by index with splits; empty for legacy records. */
+    val splitNames: List<String> = emptyList(),
 ) {
     /** 实例级唯一键（包名相同、实例不同要区分）。 */
     val instanceKey: String

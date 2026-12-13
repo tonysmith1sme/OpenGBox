@@ -140,8 +140,8 @@ class AppInstaller(
         ApkSetIdentity.validateBase(info.packageName, info.versionCode, ManifestLauncher.resolve(apk))?.let {
             return InstallOutcome.Failure(it)
         }
-        ApkSetIdentity.validate(info.packageName, info.versionCode,
-            splits.map { ManifestLauncher.resolve(it) })?.let {
+        val splitManifests = splits.map { ManifestLauncher.resolve(it) }
+        ApkSetIdentity.validate(info.packageName, info.versionCode, splitManifests)?.let {
             return InstallOutcome.Failure(it)
         }
         val existing = registry.find(info.packageName, instanceId)
@@ -200,6 +200,7 @@ class AppInstaller(
                 signatures = info.signatures,
                 sizeBytes = info.sizeBytes,
                 splits = splitPaths,
+                splitNames = splitManifests.map { requireNotNull(it.splitName) },
                 instanceId = instanceId,
             )
             registry.upsert(app)
