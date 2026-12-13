@@ -245,8 +245,21 @@ class InstrumentationProxy(
     override fun callActivityOnRestoreInstanceState(activity: Activity, savedInstanceState: Bundle) =
         base.callActivityOnRestoreInstanceState(activity, savedInstanceState)
 
-    override fun callActivityOnNewIntent(activity: Activity?, intent: Intent?) =
-        base.callActivityOnNewIntent(activity, intent)
+    override fun callActivityOnNewIntent(activity: Activity?, intent: Intent?) {
+        if (activity == null || intent == null || activity.javaClass.name.startsWith("com.tony.opengbox.") ||
+            LaunchClassResolver.guestPackage(intent) == null) {
+            base.callActivityOnNewIntent(activity, intent)
+            return
+        }
+        intent.setExtrasClassLoader(activity.classLoader)
+        @Suppress("DEPRECATION")
+        val original = intent.getParcelableExtra<Intent>("opengbox.extra.original_intent")
+            ?: intent.getStringExtra(ProxyActivity.EXTRA_ORIGINAL_URI)
+                ?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
+            ?: intent
+        original.setExtrasClassLoader(activity.classLoader)
+        base.callActivityOnNewIntent(activity, original)
+    }
 
 
 
