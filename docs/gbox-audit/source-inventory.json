@@ -7025,7 +7025,8 @@
     "sha256": "e95c37df78498aafd196349476e568baa6d240d5253e0feeb775db884f613e3c",
     "bytes": 6000,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read service envelopes: stop action/component type/user/startId/token; start ServiceInfo/original Intent/user with implicit component restoration; bind ServiceInfo/Intent/flags/user/bind_key/IServiceConnection Binder. Consumers located in StubService onBind/onUnbind, not yet fully reviewed. No standalone optimization beyond structured ownership metadata."
   },
   {
     "source": "proxy/e.java",
