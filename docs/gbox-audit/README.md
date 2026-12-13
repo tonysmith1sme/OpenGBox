@@ -933,3 +933,9 @@ g/h content URI rewrite preserves system authorities, virtual provider lookup an
 ### Default dynamic receiver main affinity (2026-12-13)
 
 GuestReceivers default fallback now posts to real main Looper instead of invoking inline on caller thread. Explicit custom scheduler remains preferred. Existing synchronous payload/filter tests now explicitly request inline fixture dispatcher, added default-main device test with latch/Looper identity. Core tests/debug/test assembly and installs passed. Fallback callback type still cannot report post rejection; production ContainerIntentDispatcher explicitly posts main already. No manifest/PendingResult or original App fault claim; full objective active.
+
+### App factory Instrumentation compatibility selected path (2026-12-13)
+
+Selected client/k O0/ensureInstrumentationThreadForAppFactoryCompat/z0: factory comes from LoadedApk.getAppFactory, service and receiver instantiation invoke a configured-package guard first. z0 repairs missing Instrumentation.mThread to real ActivityThread and walks known delegate wrappers with self-reference/depth safeguards (ordinary decompiled branch depth8); it does not replace Looper.sMainLooper. Decompiled wrapper instanceof branch appears inverted and alternate SDK54/depth101 branches are obfuscation artifacts requiring smali; cannot copy literally. Config package list producer still unreviewed.
+
+OpenGBox InstrumentationProxy constructor already copies mThread/mInstrContext/mAppContext/mComponent from original, but service host directly constructs Service instead of guest AppComponentFactory. Need coordinated factory ownership with guest Application/LoadedApk, not an isolated receiver-only factory instance. Full client/k remains partially read. No runtime change/tests this increment; original faults/full objective active.
