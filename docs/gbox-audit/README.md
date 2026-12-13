@@ -1150,3 +1150,9 @@ Core tests/debug/test APK builds passed. Installed both APKs and reran factory c
 Added GuestIntentEnvelope.restore used by hosted newActivity plus hosted/proxy reuse callbacks. It sets envelope loader before typed original read, retains URI/direct compatibility fallback, clones original and sets guest extras loader. Initial proxy host start and bindGuestIdentity retain their existing decode paths; not all route duplication removed. Invalid typed/URI payload errors still propagate to caller handling.
 
 Core tests/debug/test builds passed(47s), both APKs installed. GuestIntentEnvelopeTest OK(1),0.006s serializes envelope to real Android Parcel and reconstructs it, confirms guest action, nested Bundle string and ClipData content survive and wrapper extra does not leak. No custom guest-defined Parcelable or actual cross-process Activity launch tested, so no broad lifecycle/XHS fix claim. Full objective active.
+
+### Initial Activity routes share envelope restoration (2026-12-13)
+
+bindGuestIdentity now uses GuestIntentEnvelope.restore instead of silently swallowing decode errors and leaving host wrapper as guest launch intent. Proxy GuestActivityHost initial start uses shared restore when envelope has typed/legacy original marker; marker-free host launcher retains component-only/explicit URI compatibility behavior. Guest resolved component applied after restore. This removes remaining independent typed decode blocks in these two lifecycle paths; URI helper remains for legacy caller API. Malformed payload now follows caller failure path rather than pretending identity binding succeeded.
+
+Core unit tests/debug/test builds passed, APKs installed, Parcel contract rerun. This remains an in-process Parcel fixture, not hosted/proxy Activity launch integration or custom guest classloader test. Full objective and original app issues remain active.
