@@ -1066,3 +1066,9 @@ Core tests/debug/test APK builds passed. Device test initially required a regist
 GuestProviderHost previously filtered all installations by global GuestAppRuntime.requestedProcessName. When bootstrapping microG inside a Play-owned process, that value could be com.android.vending, excluding microG main-process providers before registration. install now accepts explicit processName, defaults to existing guest runtime selection, and CrossAppProviderBootstrap supplies owner package main process. No global process name is temporarily mutated. This corrects main-process bootstrap filtering only; providers declared in owner remote processes still need authority-specific resolution/real remote hosting. It does not create GBox-equivalent process isolation.
 
 Core unit tests/debug build passed; no production archive bootstrap fixture yet, and no real microG/Play workflow verified on current empty registry. Full objective remains active.
+
+### Retry cross-app provider lookup after failure (2026-12-13)
+
+CrossAppProviderBootstrap.ensure previously used attempted.add(authority) as a permanent retry gate, including unknown owners and failed installations. It now retains attempted history for diagnostics while using a separate inFlight set for reentrant call protection, removed in finally on success, early return or exception. Later package installation/transient initialization recovery can therefore retry without process restart. Existing global synchronized guest-factory lock and authority-only identity remain unresolved; no concurrency redesign claimed.
+
+Core tests/debug APK build passed. No production failed-then-installed provider fixture run; no real login/download/XHS resolution claim. Full objective active.

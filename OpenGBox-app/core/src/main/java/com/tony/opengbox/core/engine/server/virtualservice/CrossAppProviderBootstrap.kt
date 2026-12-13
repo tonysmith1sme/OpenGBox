@@ -41,8 +41,9 @@ object CrossAppProviderBootstrap {
     /** 包名 → 类加载器（建一次可复用；APK 路径变化时会重建）。 */
     private val loaders = HashMap<String, Pair<String, ClassLoader>>()
 
-    /** 已经尝试过的 authority（失败也记，避免每次查询都重扫一遍容器库）。 */
-    private val attempted = HashSet<String>()
+    /** Active bootstrap calls only; failed lookups must be retryable after installation. */
+    private val inFlight = HashSet<String>()
+    private val attempted = HashSet<String>() // Diagnostic history, never a retry gate.
 
     /**
      * 预热"基础服务类"容器应用的 provider（microG 家族）。
@@ -114,27 +115,32 @@ object CrossAppProviderBootstrap {
         log: (String) -> Unit = {},
     ): Boolean {
         if (authority in GuestProviderRegistry.authorities()) return true
-        if (!attempted.add(authority)) return false
-        // 宿主合成的 provider（GBox 特有）：没有任何容器应用会声明它，
-        // 但 microG 每次启动都来查。见 [SyntheticHostProviders]。
-        if (SyntheticHostProviders.ensure(authority, hostContext, log)) return true
+        attempted.add(authority)
+        if (!inFlight.add(authority)) return false
+        try {
+            // 宿主合成的 provider（GBox 特有）：没有任何容器应用会声明它，
+            // 但 microG 每次启动都来查。见 [SyntheticHostProviders]。
+            if (SyntheticHostProviders.ensure(authority, hostContext, log)) return true
 
-        val engine = runCatching {
-            com.tony.opengbox.core.ContainerEngine.get(hostContext)
-        }.getOrNull() ?: return false
+            val engine = runCatching {
+                com.tony.opengbox.core.ContainerEngine.get(hostContext)
+            }.getOrNull() ?: return false
 
-        val owner = runCatching { ownerOf(authority, engine.registry.list(), hostContext) }.getOrNull()
-        if (owner == null) {
-            log("跨应用 provider：$authority 没有容器应用声明它")
-            return false
+            val owner = runCatching { ownerOf(authority, engine.registry.list(), hostContext) }.getOrNull()
+            if (owner == null) {
+                log("跨应用 provider：$authority 没有容器应用声明它")
+                return false
+            }
+            log("跨应用 provider：$authority 属于 ${owner.packageName}，在请求方进程内引导")
+
+            val created = runCatching { installProvidersOf(owner, hostContext, log) }
+                .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
+                .getOrDefault(0)
+            log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
+            return authority in GuestProviderRegistry.authorities()
+        } finally {
+            inFlight.remove(authority)
         }
-        log("跨应用 provider：$authority 属于 ${owner.packageName}，在请求方进程内引导")
-
-        val created = runCatching { installProvidersOf(owner, hostContext, log) }
-            .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
-            .getOrDefault(0)
-        log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
-        return authority in GuestProviderRegistry.authorities()
     }
 
     private fun ownerOf(
