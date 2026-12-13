@@ -1208,12 +1208,12 @@ class GuestServiceHost(
 
     private fun archiveServices(app: InstalledApp): List<ServiceInfo>? = runCatching {
         hostContext.packageManager
-            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES)
+            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
             ?.services?.toList()
     }.getOrNull()
 
     private fun findServiceInfo(app: InstalledApp, className: String): ServiceInfo? = runCatching {
-        val pi = hostContext.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES)
+        val pi = hostContext.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
             ?: return null
         pi.applicationInfo?.apply {
             sourceDir = app.apkPath

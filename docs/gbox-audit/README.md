@@ -1004,3 +1004,7 @@ Broadcast reflection helpers declare PendingResult ctor variants7/8/9 args, latt
 ### Provider manifest metadata loading (2026-12-13)
 
 GuestProviderHost archive enumeration requested GET_PROVIDERS only, omitting GET_META_DATA. Added metadata flag so ProviderInfo/ApplicationInfo metadata can be available for startup discovery (e.g. initialization libraries) and virtual PM queries instead of silent null metadata. Core unit tests/debug build passed. No archive fixture with provider metadata or SDK end-to-end assertion yet; split metadata/virtual PM metadata flags and factory path remain incomplete. This does not prove microG/Play/XHS failures fixed; full objective active.
+
+### Service host metadata loading parity (2026-12-13)
+
+GuestServiceHost archiveServices/findServiceInfo now request GET_META_DATA along with GET_SERVICES; inspected GuestPackageManager.getServiceInfo already forwards caller flags into archive query, so no virtual PM behavior change. Host now retains manifest initialization metadata in service lookup rather than omitting it. Core tests/debug build passed. Service.attach does not itself consume all ServiceInfo metadata; no specific SDK or archive metadata fixture run, not proof original failures fixed. Factory/process/instance and PendingIntent lifecycle remain incomplete; full objective active.
