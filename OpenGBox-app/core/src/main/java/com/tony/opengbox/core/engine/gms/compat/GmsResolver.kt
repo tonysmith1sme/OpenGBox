@@ -123,7 +123,23 @@ object GmsResolver {
         name: String,
         flags: Int,
     ): PackageInfo {
-        synthesize(state, name)?.let { return it }
+        synthesize(state, name)?.let { info ->
+            state.installed(name)?.let { app ->
+                val archive = runCatching { base.getPackageArchiveInfo(app.apkPath, flags and 0x00400000.inv()) }.getOrNull()
+                archive?.let {
+                    info.signatures = it.signatures
+                    info.signingInfo = it.signingInfo
+                    info.activities = it.activities
+                    info.services = it.services
+                    info.providers = it.providers
+                    info.receivers = it.receivers
+                    info.permissions = it.permissions
+                    info.requestedPermissions = it.requestedPermissions
+                    info.requestedPermissionsFlags = it.requestedPermissionsFlags
+                }
+            }
+            return info
+        }
         return base.getPackageInfo(name, flags and 0x00400000.inv())
     }
 
@@ -134,6 +150,7 @@ object GmsResolver {
         versioned: android.content.pm.VersionedPackage,
         flags: Int,
     ): PackageInfo {
+        if (state.installed(versioned.packageName) != null) return getPackageInfo(base, state, versioned.packageName, flags)
         synthesize(state, versioned.packageName)?.let { return it }
         return base.getPackageInfo(versioned, flags and 0x00400000.inv())
     }
