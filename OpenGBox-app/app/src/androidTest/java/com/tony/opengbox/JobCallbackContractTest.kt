@@ -5,6 +5,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobCallbackContractTest {
+    @Test fun jobIdStoreSerializesIndependentConnectionsAndSurvivesReopen() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val type = Class.forName("com.tony.opengbox.core.engine.systemservice.JobIdStore")
+        val ctor = type.getDeclaredConstructor(android.content.Context::class.java)
+        val allocate = type.getDeclaredMethod("allocate", String::class.java)
+        val find = type.getDeclaredMethod("find", String::class.java)
+        val prefix = "fixture.concurrent/" + java.util.UUID.randomUUID() + "/"
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val futures = (0 until 16).map { index -> pool.submit<Int> {
+                val store = ctor.newInstance(context) as android.database.sqlite.SQLiteOpenHelper
+                try { allocate.invoke(store, prefix + index) as Int } finally { store.close() }
+            } }
+            val ids = futures.map { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(ids.size, ids.toSet().size)
+            val store = ctor.newInstance(context) as android.database.sqlite.SQLiteOpenHelper
+            try {
+                ids.forEachIndexed { index, id ->
+                    assertEquals(id, find.invoke(store, prefix + index))
+                    assertEquals(id, allocate.invoke(store, prefix + index))
+                }
+                val shared = (0 until 8).map { pool.submit<Int> {
+                    val other = ctor.newInstance(context) as android.database.sqlite.SQLiteOpenHelper
+                    try { allocate.invoke(other, prefix + "shared") as Int } finally { other.close() }
+                } }.map { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+                assertEquals(1, shared.toSet().size)
+            } finally { store.close() }
+        } finally { pool.shutdownNow() }
+    }
+
     @Test fun pendingJobQueriesRestoreGuestIdentity() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
