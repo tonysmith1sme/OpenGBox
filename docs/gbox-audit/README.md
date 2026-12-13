@@ -767,3 +767,7 @@ Fully read/hash-verified client/hook/service/wifi/a.java: base helper clears fir
 ### Host Wi-Fi query permission (2026-12-13)
 
 Follow-up to real Wi-Fi availability forwarding: neither app nor core manifest declared ACCESS_WIFI_STATE, while GBox decoded manifest does. Added this normal permission so genuine host Wi-Fi queries are not denied solely because the container omitted it. Debug build/covered install passed; device dumpsys package confirms ACCESS_WIFI_STATE granted=true. This validates permission grant only, not off/on state parity, caller package rewriting, scan/location access, or resolution of Play/Xiaohongshu faults.
+
+### Wi-Fi real state device comparison (2026-12-13)
+
+Added WifiServiceContractTest: captures original WifiManager wifiState/isWifiEnabled/isScanAlwaysAvailable, installs WifiSpoofer, evicts cache, confirms distinct refreshed manager backed by dynamic Proxy, compares all three values and rechecks original for state changes. Built/installed instrumentation APK; test passed 1 test 0.008s. cmd wifi status reports enabled, scan only available while enabled; this run does not toggle network or prove disabled-state behavior. No scan data/location privilege, WorkSource, guest package attribution or original Play/XHS workflow assertion.
