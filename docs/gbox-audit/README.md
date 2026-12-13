@@ -608,3 +608,7 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### 2026-12-13 — Connector terminal-event fault injection
 - Added device test with controlled Context bind callbacks for onNullBinding, onBindingDied and interrupted await. Each completes within a three-second bound despite a ten-second timeout, returns null, unbinds exactly once; interrupted worker retains interrupt flag.
 - AndroidTest build passed; installed test APK; four IPC tests passed 1.051 s. Fault injection exercises actual SelfServiceConnector logic with simulated Context callbacks, not OS process death; success-binding ownership and cancellation races still need end-to-end fixture coverage. Full GBox/native audit, multi-instance service routing and original App verification remain incomplete.
+
+### 2026-12-13 — Avoid remote unbind after null result
+- CrossProcClient serialized unbind now sends remote UNWATCH/UNBIND only after its queued bind actually returned a nonnull Binder. Previously a failed bind could decrement another client's component-only service reference. Canceled successful bind still receives Binder before serial cleanup, so remains balanced.
+- Core/debug build passed; APK installed; four IPC device tests passed 1.068 s including Broker null result/unbind. Test does not inspect remote reference counts. GuestServiceHost may increment before returning null onBind, so server-side null-binding reference policy remains to be fixed; per-binding remote tokens are still needed for exact balancing. Full GBox audit/instance routing/App verification remain incomplete.

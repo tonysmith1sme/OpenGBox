@@ -121,6 +121,7 @@ class CrossProcClient(
                 binding.recipient?.let { recipient -> runCatching { binder.unlinkToDeath(recipient, 0) } }
             }
             val b = broker ?: return@execute
+            if (binding.binder == null) return@execute
             BinderCall.transactVoid(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
