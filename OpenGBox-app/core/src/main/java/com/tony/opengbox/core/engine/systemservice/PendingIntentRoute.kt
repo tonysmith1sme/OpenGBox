@@ -8,6 +8,9 @@ package com.tony.opengbox.core.engine.systemservice
  * （见 [AmHook.interceptPendingIntentCreation]），这里只放"该不该改写""要带哪些 extra"的判定。
  */
 object PendingIntentRoute {
+    /** Known AOSP prefix; do not scan arbitrary String arguments for package names. */
+    fun callerPackageIndex(parameterTypes: List<String>): Int? =
+        if (parameterTypes.getOrNull(0) == "int" && parameterTypes.getOrNull(1) == "java.lang.String") 1 else null
 
     /** 容器页 extras 的键（与 `ProxyActivity.EXTRA_*` 保持同值，集中在一处便于单测）。 */
     const val KEY_PACKAGE = "opengbox.extra.package"

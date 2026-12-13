@@ -1166,3 +1166,7 @@ GuestIntentEnvelopeTest now includes a hand-written custom Parcelable carried in
 Revalidated creation/dispatch gap: AmHook still targets Activity slots for all sender types; manifest Receiver dispatch incorrectly delegates explicit intent to dynamic registry. Type-specific service/broadcast proxies, PendingResult/goAsync lifecycle and sender identity remain missing. Added typed Intent(original) under shared envelope key at PendingIntent creation, enabling existing Activity receiver path to preserve complex extras instead of URI only. URI retained for old background dispatcher. This is payload publication only, not completion of PendingIntent routing.
 
 Core tests/debug APK build passed(33s). Earlier Parcel tests validate envelope decoding but actual PendingIntent.send/update/no-create/custom guest payload tests still required. No download/login/XHS fix claim; full objective active.
+
+### PendingIntent caller package position (2026-12-13)
+
+AmHook no longer scans all String arguments and replaces every guest-package match during getIntentSender creation. It recognizes AOSP prefix(int type,String packageName) and rewrites only argument1; featureId/other strings remain intact. Unknown prefixes do not receive speculative caller rewriting. Prefix validation is not complete OEM signature validation; actual sender type proxies, identity preservation and send fixtures remain outstanding. Core tests/debug build passed; no actual getIntentSender binder fixture this increment. Full objective/original app issues remain open.

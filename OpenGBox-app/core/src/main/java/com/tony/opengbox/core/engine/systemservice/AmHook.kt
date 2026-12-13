@@ -266,15 +266,11 @@ class AmHook(
         //   is not allowed to send as package com.android.vending
         // 把 callingPackage 换成宿主包名。这一步与"有没有改写 Intent"无关 ——
         // 就算 Intent 不需要改写（changed=0），包名也必须换，否则照样被拒。
-        var pkgRewritten = false
-        for (i in args.indices) {
-            val v = args[i]
-            if (v is String && v in containers) {
-                args[i] = hostPackage
-                pkgRewritten = true
-            }
-        }
-
+        // AOSP getIntentSender / getIntentSenderWithFeature begin with
+        // (int type, String packageName, ...). Other Strings are not identities.
+        val callerIndex = PendingIntentRoute.callerPackageIndex(method.parameterTypes.map { it.name })
+        val pkgRewritten = callerIndex != null && args.getOrNull(callerIndex) in containers
+        if (pkgRewritten) args[callerIndex!!] = hostPackage
         if (changed == 0) return if (pkgRewritten) null else FORWARD
         pendingIntents++
         if (pendingIntents <= 20) {
