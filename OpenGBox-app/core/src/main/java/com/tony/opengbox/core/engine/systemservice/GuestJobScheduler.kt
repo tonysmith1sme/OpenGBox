@@ -43,7 +43,9 @@ internal class GuestJobScheduler(
     }
     override fun schedule(job: JobInfo): Int = delegate.schedule(rewrite(job))
     override fun enqueue(job: JobInfo, work: JobWorkItem): Int = delegate.enqueue(rewrite(job), work)
-    override fun cancel(id: Int) = delegate.cancel(hostId(id))
+    override fun cancel(id: Int) {
+        if (mapping.contains(key(id))) delegate.cancel(mapping.getInt(key(id), 0))
+    }
     override fun cancelAll() {
         val prefix = "$guestPackage/${namespace.orEmpty()}/"
         mapping.all.filterKeys { it.startsWith(prefix) }.values.filterIsInstance<Int>().forEach(delegate::cancel)
@@ -67,7 +69,8 @@ internal class GuestJobScheduler(
         return copy
     }
     override fun getAllPendingJobs(): List<JobInfo> = delegate.allPendingJobs.mapNotNull(::restore)
-    override fun getPendingJob(id: Int): JobInfo? = delegate.getPendingJob(hostId(id))?.let(::restore)
+    override fun getPendingJob(id: Int): JobInfo? =
+        if (mapping.contains(key(id))) delegate.getPendingJob(mapping.getInt(key(id), 0))?.let(::restore) else null
     override fun forNamespace(namespace: String): JobScheduler = GuestJobScheduler(host, guestPackage,
         if (Build.VERSION.SDK_INT >= 34) delegate.forNamespace("opengbox.$guestPackage.$namespace") else delegate, namespace)
     override fun getNamespace(): String? = namespace

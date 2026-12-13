@@ -13,6 +13,11 @@ class JobCallbackContractTest {
             android.app.job.JobScheduler::class.java, String::class.java)
         ctor.isAccessible = true
         val scheduler = ctor.newInstance(context, "fixture.jobs", delegate, null) as android.app.job.JobScheduler
+        val prefs = context.getSharedPreferences("container_jobs", android.content.Context.MODE_PRIVATE)
+        val before = prefs.all
+        assertNull(scheduler.getPendingJob(2147000001))
+        scheduler.cancel(2147000001)
+        assertEquals(before, prefs.all)
         val extras = android.os.PersistableBundle().apply { putString("payload", "preserved") }
         val component = android.content.ComponentName("fixture.jobs", "fixture.jobs.Worker")
         val job = android.app.job.JobInfo.Builder(31415, component).setExtras(extras)
