@@ -858,8 +858,9 @@ class GuestContext(
     override fun sendBroadcast(intent: Intent, receiverPermission: String?) =
         super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission)
     override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
+        val sticky = super.registerReceiver(receiver, filter)
         if (receiver != null && filter != null) receivers.register(receiver, filter, this)
-        return super.registerReceiver(receiver, filter)
+        return sticky
     }
 
     override fun registerReceiver(
@@ -867,8 +868,9 @@ class GuestContext(
         filter: IntentFilter?,
         flags: Int,
     ): Intent? {
+        val sticky = super.registerReceiver(receiver, filter, flags)
         if (receiver != null && filter != null) receivers.register(receiver, filter, this)
-        return super.registerReceiver(receiver, filter, flags)
+        return sticky
     }
 
     override fun registerReceiver(
@@ -877,8 +879,9 @@ class GuestContext(
         broadcastPermission: String?,
         scheduler: android.os.Handler?,
     ): Intent? {
+        val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler)
         if (receiver != null && filter != null) receivers.register(receiver, filter, this)
-        return super.registerReceiver(receiver, filter, broadcastPermission, scheduler)
+        return sticky
     }
 
     override fun registerReceiver(
@@ -888,8 +891,9 @@ class GuestContext(
         scheduler: android.os.Handler?,
         flags: Int,
     ): Intent? {
+        val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
         if (receiver != null && filter != null) receivers.register(receiver, filter, this)
-        return super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
+        return sticky
     }
 
     override fun unregisterReceiver(receiver: BroadcastReceiver?) {

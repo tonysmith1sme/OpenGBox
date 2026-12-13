@@ -876,3 +876,7 @@ GuestReceivers retains defensive IntentFilter copy and uses framework match(Cont
 ### Multiple dynamic receiver filters (2026-12-13)
 
 GuestReceivers.register previously removed every prior registration of same receiver, dropping earlier filters unlike framework behavior. Preserve filter registrations; match delivery deduplicates receiver+Context by identity, so overlapping filters do not call same dispatcher twice; unregister still removes all receiver filters. Device test covers first/second action retention, overlapping duplicate filter single delivery, full unregister. Core tests/debug/test builds and installs passed; receiver instrumentation2 tests0.011s passed. Duplicate filter storage not compacted yet; registration permission/export flags/handler and goAsync remain open. Not proof real PendingIntent or original App fault resolution.
+
+### Dynamic registration failure ownership (2026-12-13)
+
+All four GuestContext.registerReceiver overloads previously inserted into local registry before framework registration; a thrown permission/flag/runtime error left phantom local delivery state. Registry publication now follows successful super.registerReceiver return, preserving sticky result. Core unit tests/debug build passed. No rejection fixture on full GuestContext yet; constructor/runtime setup, scheduler/permissions/export flags and concurrent unregister-before-publication still require coordinated registration ownership. Existing unregister exception swallowing unchanged. Original PendingIntent and App workflows remain incomplete.
