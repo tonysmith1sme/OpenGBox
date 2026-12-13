@@ -378,3 +378,9 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ## FileBridge ACK完整写入修复
 
 关闭失败的协议原因候选为ACK分两次writeInt发送，框架FileBridgeOutputStream以单次read检查8字节，可能先读到4字节前缀。改为一次write完整8字节大端ACK。core单元测试/debug构建通过；覆盖安装后同一公开Session测试通过，覆盖保留文件拒绝、32KB写入/fsync/close/读回与abandon。再重复一次验证结果见命令记录。本修复不声称完成写流跟踪或commit封存。
+
+## GBox安装session封存调用证据
+
+定位server/virtualservice/pm/installer/d.java（IPackageInstallerSession.Stub）。M0在k锁内调用z0(commit)，首次提交遍历y写桥列表并要求每个e()为true，否则SecurityException Files still open；随后q=true封存、客户端进度l=1并w0更新。锁外递增active计数、设置提交标记与observer，首次封存通知管理器。generateInfo在同锁读取sealed=q、active=j>0、进度n。commit(sender,boolean)委托另一个commit重载。openWrite/openWriteAppMetadata统一经p0创建写桥。
+
+当前OpenGBox缺少写桥登记、共享锁、seal与SessionInfo对应状态，需一起实现。此处只审相关方法，d.java整文件仍保留unreviewed；不声称已经核对全部安装会话逻辑。下一步核对p0/z0及写桥e实现，然后接入封存测试。
