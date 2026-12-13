@@ -298,3 +298,9 @@ ApkSetIdentity新增base检查：拒绝带splitName的配置/功能APK作为base
 ## split依赖环检查
 
 ApkSetIdentity对已确认存在的依赖进行迭代拓扑消除，拒绝自环与多节点循环；不使用递归，避免异常大集合导致调用栈溢出。测试覆盖自环、二节点循环和共享父节点合法图；core:testDebugUnitTest与app:assembleDebug通过。依赖类型、isolatedSplits资源加载及真实feature设备验证仍待完成。
+
+## split真实名称填充
+
+compat/g.x按manifest splitName排序并一一绑定splitCodePaths，g.a写ApplicationInfo.splitNames/splitDependencies。当前运行时曾把容器文件名split-0当splitName，合成ApplicationInfo也未填名称。现两入口读取AXML真实名称，与现有路径顺序逐项对应；缺名称明确失败。尚未引入isolatedSplits加载器或排序迁移，避免单独重排名称使路径错位。运行时每次查询解析APK的成本后续应通过安装元数据持久化优化。
+
+验证：core:testDebugUnitTest与app:assembleDebug通过。真实名称字段的ApplicationInfo设备断言尚未补充，已有AXML split名称读取设备测试仅覆盖解析层。

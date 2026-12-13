@@ -55,6 +55,11 @@ object GmsPackageSynthesizer {
             if (app.splits.isNotEmpty()) {
                 splitSourceDirs = app.splits.toTypedArray()
                 splitPublicSourceDirs = splitSourceDirs
+                splitNames = app.splits.map {
+                    requireNotNull(com.tony.opengbox.core.installer.ManifestLauncher.resolve(java.io.File(it)).splitName) {
+                        "Missing split name: ${java.io.File(it).name}"
+                    }
+                }.toTypedArray()
             }
             dataDir = ""
             targetSdkVersion = app.targetSdk
