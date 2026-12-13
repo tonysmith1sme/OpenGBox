@@ -991,3 +991,7 @@ Registering an authority now invalidates cached instance for that exact alias; p
 ### Provider holder required fields (2026-12-13)
 
 holderFor previously used optional field enumeration and could return ContentProviderHolder with null provider or default release semantics when hidden fields were filtered. Require provider/noReleaseNeeded lookup/set; any missing field fails existing runCatching and returns null rather than claiming usable holder. Core tests/debug assembly passed. No live holder reflection success/failure fixture; returning null currently falls back system path, diagnostics/error isolation still limited. Map generation/instance keys/full factory and original App faults remain open.
+
+### Device ProviderHolder required-field success (2026-12-13)
+
+Extended attached-provider fixture to call production holderFor, assert nonnull IInterface transport with live Binder and noReleaseNeeded=true. Test build/current debug+test installs passed; provider2 tests0.01s passed. Confirms reflection success on emulator API35, not denied-field fallback or actual ContentResolver query through AMS/ActivityThread/cross-process transport. Full provider lifecycle/concurrency and original App faults remain unverified; objective active.

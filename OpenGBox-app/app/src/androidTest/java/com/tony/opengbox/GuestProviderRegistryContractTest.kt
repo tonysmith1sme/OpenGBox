@@ -50,6 +50,13 @@ class GuestProviderRegistryContractTest {
         snapshot.applicationInfo.packageName = "mutated.application"
         assertEquals("$first;$second", GuestProviderRegistry.infoOf(first)!!.authority)
         assertEquals(context.packageName, GuestProviderRegistry.infoOf(first)!!.applicationInfo.packageName)
+        val holder = GuestProviderRegistry.holderFor(first)
+        assertNotNull("Attached provider must produce a usable Holder", holder)
+        val transport = com.tony.opengbox.core.engine.reflect.HiddenApi.getInstanceObject(holder!!, "provider")
+        assertTrue(transport is android.os.IInterface)
+        assertTrue((transport as android.os.IInterface).asBinder().pingBinder())
+        val releaseField = holder.javaClass.getDeclaredField("noReleaseNeeded").apply { isAccessible = true }
+        assertTrue(releaseField.getBoolean(holder))
         val replacement = CountingProvider()
         GuestProviderRegistry.register(ProviderInfo().apply { authority = first }) { replacement }
         assertNull(GuestProviderRegistry.instanceFor(first))
