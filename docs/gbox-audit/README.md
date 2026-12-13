@@ -174,3 +174,13 @@ job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管
 IJobCallback.acknowledgeStartMessage(jobId, ongoing=false) 表示 onStartJob 同步完成，不保证后续 jobFinished。当前桥只监听 jobFinished 会留下该类连接。现运行时解析 acknowledgeStartMessage 事务号，读取 ongoing 后恢复 Parcel 位置，成功转发 false 后也投递主线程清理。保留原始字节转发，不吞回调。同步结束的真实设备往返测试仍待补充；此前 callback 类型注释已按设备证据纠正。
 
 验证：core:testDebugUnitTest 与 app:assembleDebug 通过。本阶段未新增设备同步 JobService 测试，不能宣称完成端到端任务清理验收。
+
+## compat 版本、权限与 ABI 审查
+
+逐方法阅读 compat/c,d,e,i。c.l 实为 SDK>26 或26预览版，compat/b 的接口选择不能简单解释为 Android10 的 ActivityTaskManager 切分；需结合反射 c0/m 的真实 TYPE，修正此前推测。c 还包含 EMUI/MIUI/Flyme/ColorOS/360/Letv/Vivo/Samsung 检测与预览版边界。异常 release R 表达式仍需 dex 核对。
+
+d 提供不同版本 finishActivity 参数和 orientation 回退，JADX 父 Activity 循环最终 null 的可疑路径不直接融合。e 包含运行时权限子集、host grant 查询、guest target<23 且 host>=23 的门控、拒绝次数表（第一次记录0）和小于2的重试判断；应对照权限请求 UI 全链核对，不能只复制允许表。
+
+i 的 ABI 扫描拒绝含 ../ 的条目，目录扫描合并全部 APK；native copy 分别尝试32/64 ABI，容忍 -114/-113，构造 handle 后强制 extractNativeLibs。当前项目需对照 split 原生库选择及多架构加载，而不是仅采用主 APK ABI。
+
+client/k.U0 旧 target 兼容：target<9 permitNetwork，SDK>=24且host target>=24时调用文件URI死亡禁用；混淆分支同时出现24/104阈值，尚不确认实际分支。target<21 Message recycle 与 AlarmManager targetSdk 适配继续待审。此批仅审查，未作未经验证的行为移植。清单21项 reviewed-with-open-items、1000项 unreviewed。

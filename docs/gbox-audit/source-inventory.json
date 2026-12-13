@@ -4363,21 +4363,24 @@
     "sha256": "b82321fb15051012fd6e9df52844285e667517f9bd515bef757a2d32ecf58e52",
     "bytes": 5231,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed ROM and SDK/preview predicates; l is SDK>26 or SDK26 preview (not ActivityTaskManager Android10 split); release R predicate needs dex validation."
   },
   {
     "source": "compat/d.java",
     "sha256": "b7bb6af91cbacb0de487aaf03b76bcc5d38087a20a452099913dfb1d099be776",
     "bytes": 3575,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed activity start constants, finishActivity signature variants, orientation fallback; fallback decompilation suspicious null parent, validate dex before port."
   },
   {
     "source": "compat/e.java",
     "sha256": "4c2bf9c2ec8cb35796531b183e7bdb085ba61601df3fb4d000d0e8f77cb76423",
     "bytes": 4599,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed runtime permission subset, host grant checks, legacy target gate and denial tracking; first denial count0 then threshold2, policy consumers pending."
   },
   {
     "source": "compat/f.java",
@@ -4407,7 +4410,8 @@
     "sha256": "a2f35a9e12659cea7fad38dfb1974c2dcb0a2467201b58eeb9740fcad00e4fb9",
     "bytes": 5531,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed APK native ABI scan and NativeLibraryHelper extraction; tries 32/64 ABI families, tolerates -114/-113, extractNativeLibs enabled; compare installer extraction pending."
   },
   {
     "source": "compat/j.java",
