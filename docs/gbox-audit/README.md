@@ -1138,3 +1138,9 @@ Core tests/debug APK build passed(37s). No reused Activity cross-process Parcela
 InstrumentationProxy.callActivityOnNewIntent previously delegated wrapper unchanged. For non-host Activity with container guest routing marker, it now sets guest classloader, unwraps typed original (legacy URI fallback), sets decoded extras loader and delegates to original Instrumentation. Host pages and intents without routing markers retain direct forwarding. Activity.intent is not automatically replaced. Hidden ReferrerIntent/API-specific overload paths are not covered; dedicated reused Activity fixture remains necessary.
 
 Core unit tests/debug APK build passed on final guarded code. No real singleTop/singleTask page reuse or custom Parcelable cross-process test, original XHS/Play/microG issues remain unverified. Full objective active.
+
+### Hosted replacement uses guest component factory (2026-12-13)
+
+InstrumentationProxy.newActivity replacement formerly called base.newActivity with guest loader but host-owned Instrumentation/LoadedApk factory selection. It now resolves typed original Intent (URI compatibility fallback), sets guest loader and invokes GuestAppInstance shared componentFactory.activity. Wrapper remains available to later framework identity binding. Existing failure fallback to host stub remains and needs separate lifecycle/error review. GBox application/InstrumentationProxy.newActivity itself delegates; this change addresses OpenGBox manual replacement's missing guest factory boundary rather than claiming a direct copied implementation.
+
+Core tests/debug/test APK builds passed. Installed both APKs and reran factory contracts; those cover shared factory methods, not actual hosted newActivity/attach pipeline or custom Instrumentation delegation. Real hosted lifecycle fixture still required. Full objective/original app failures remain open.

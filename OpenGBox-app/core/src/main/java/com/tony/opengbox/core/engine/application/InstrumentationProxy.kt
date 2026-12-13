@@ -75,7 +75,15 @@ class InstrumentationProxy(
                 "OpenGBoxTrace",
                 "instrumentation.newActivity: ${className?.substringAfterLast('.')} → $target（${app.packageName}）",
             )
-            base.newActivity(instance.loader, target, intent)
+            val envelope = requireNotNull(intent)
+            envelope.setExtrasClassLoader(instance.loader)
+            @Suppress("DEPRECATION")
+            val original = envelope.getParcelableExtra<Intent>("opengbox.extra.original_intent")
+                ?: envelope.getStringExtra(ProxyActivity.EXTRA_ORIGINAL_URI)
+                    ?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
+                ?: envelope
+            original.setExtrasClassLoader(instance.loader)
+            instance.componentFactory.activity(instance.loader, target, original)
         }.getOrElse { t ->
             android.util.Log.i(
                 "OpenGBoxTrace",
