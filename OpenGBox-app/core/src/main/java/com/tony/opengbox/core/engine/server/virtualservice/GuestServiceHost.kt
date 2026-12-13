@@ -274,13 +274,19 @@ class GuestServiceHost(
         pendingStops.remove(k)?.let {
             runCatching { android.os.Handler(android.os.Looper.getMainLooper()).removeCallbacks(it) }
         }
-        val task = Runnable {
-            synchronized(this) {
-                if (pendingStops.remove(k) == null) return@Runnable
-                val still = running[k] ?: return@Runnable
-                if (still.connections == 0 && !still.started) {
-                    log("service 空闲到期，销毁：${still.component.flattenToShortString()}")
-                    stopInstance(still)
+        val task = object : Runnable {
+            override fun run() {
+                synchronized(this@GuestServiceHost) {
+                    // A canceled task may already be dequeued and waiting on this
+                    // monitor. It must not consume a replacement timer's entry.
+                    if (pendingStops[k] !== this) return
+                    pendingStops.remove(k)
+                    val still = running[k] ?: return
+                    if (still !== r) return
+                    if (still.connections == 0 && !still.started) {
+                        log("service 空闲到期，销毁：${still.component.flattenToShortString()}")
+                        stopInstance(still)
+                    }
                 }
             }
         }

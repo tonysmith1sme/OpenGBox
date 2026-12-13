@@ -783,3 +783,7 @@ GuestServiceHost local unbind decremented Running.connections but omitted GuestS
 ### Stop started ownership with bound clients (2026-12-13)
 
 Local stop/stopSelf cleared Running.started but left registry.started true when bound clients kept the service alive. Added registry.onStopStarted and invoked it after accepted stop in both paths (stale startId guard remains before mutation). Registry retains BOUND clients and reports stoppable at final unbind; added state-transition test including missing entry. This repairs registry consistency, not actual new lifetime routing; Running previously already controlled destroy. Offline core tests/debug assembly passed. Full Intent-filter binding lifecycle and real App failures remain outstanding.
+
+### Idle stop timer ownership (2026-12-13)
+
+OpenGBox's local 20s idle timer previously removed pendingStops by component key alone. A canceled callback already dequeued and waiting on the host monitor could consume a replacement timer entry and destroy a later idle service early. Callback now verifies exact Runnable ownership and original Running identity before removal/destruction. Core unit tests/debug assembly passed; no deterministic dequeued-callback race fixture yet. This retains the existing OpenGBox grace policy (not GBox parity); Intent grouping/onRebind and real Play/XHS verification remain open.
