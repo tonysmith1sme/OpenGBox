@@ -172,6 +172,12 @@ object CrossAppProviderBootstrap {
                 guestClassLoader = loader,
                 guestResources = hostContext.resources,
                 storage = storage,
+                packageManagerOverride = com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(
+                    hostContext.packageManager, engine.gmsPackageState().forCaller(app),
+                    app.virtualUid, engine.paths.componentStateDir(app.userId, app.instanceId),
+                ),
+                containerPackages = { engine.registry.list().map { it.packageName }.toSet() },
+                onLog = log,
             )
         }.getOrNull() ?: return 0
 

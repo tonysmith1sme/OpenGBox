@@ -13,6 +13,26 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GuestComponentQueryTest {
+    @Test fun missingRegistrySnapshotStillResolvesRunningGuestThroughContext() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val engine = ContainerEngine.get(context)
+        val app = com.tony.opengbox.core.engine.model.InstalledApp(
+            packageName = "fixture.virtual.caller", label = "Fixture", versionName = "1", versionCode = 1,
+            userId = 0, virtualUid = 12345, slot = 1, abi = "x86_64", minSdk = 26, targetSdk = 35,
+            installedAt = 0, apkPath = context.applicationInfo.sourceDir, iconPath = null,
+            launchComponent = null, signatures = emptyList(), sizeBytes = 1)
+        val pm = GuestPackageManager(context.packageManager,
+            GmsPackageState(emptyList(), engine.gmsProfile()).forCaller(app), app.virtualUid)
+        val guest = com.tony.opengbox.core.engine.context.GuestContext(
+            hostContext = context, guestPackage = app.packageName, instanceId = app.instanceId,
+            guestClassLoader = context.classLoader, guestResources = context.resources,
+            packageManagerOverride = pm)
+        assertEquals(app.packageName, guest.applicationInfo.packageName)
+        assertEquals(app.apkPath, guest.applicationInfo.sourceDir)
+        assertEquals(app.virtualUid, guest.applicationInfo.uid)
+        assertEquals(app.apkPath, guest.packageCodePath)
+        assertEquals(app.packageName, guest.createPackageContext(app.packageName, 0).packageName)
+    }
     @Test fun installedBaseManifestsAgreeWithFrameworkIdentity() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val apps = ContainerEngine.get(context).registry.list()
