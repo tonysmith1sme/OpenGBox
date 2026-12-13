@@ -42,7 +42,7 @@ class ProcessAgent(
         }
 
         com.tony.opengbox.core.engine.client.GuestAppRuntime.requestedProcessName =
-            intent.getStringExtra("opengbox.guestProcess")
+            request.processName
 
         when (code) {
             CrossProcProtocol.CODE_BIND -> {
