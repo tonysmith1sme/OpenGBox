@@ -8,6 +8,32 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ComponentStateStoreTest {
+    @Test fun componentQueryHonorsPersistentOverride() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = InstrumentationRegistry.getArguments().getString("guestPackage") ?: return
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val state = GmsPackageState(engine.registry.list(), engine.gmsProfile())
+        val app = requireNotNull(engine.registry.find(pkg))
+        val archive = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath,
+            android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS))
+        val activity = requireNotNull(archive.activities).first { it.enabled }
+        val component = android.content.ComponentName(pkg, activity.name)
+        val root = File(context.cacheDir, "component-query-test-${System.nanoTime()}")
+        fun manager() = GuestPackageManager(context.packageManager, state, -1, root)
+        try {
+            manager().setComponentEnabledSetting(component, 2, 0)
+            assertEquals(2, manager().getComponentEnabledSetting(component))
+            try {
+                manager().getActivityInfo(component, 0)
+                org.junit.Assert.fail("Disabled activity must not match")
+            } catch (expected: android.content.pm.PackageManager.NameNotFoundException) { }
+            assertEquals(false, manager().getActivityInfo(component,
+                android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS).enabled)
+            manager().setComponentEnabledSetting(component, 0, 0)
+            assertEquals(true, manager().getActivityInfo(component, 0).enabled)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun persistsIsolatesAndPreservesConcurrentUpdates() {
         val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
             "component-state-test-${System.nanoTime()}")

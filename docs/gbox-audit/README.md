@@ -52,3 +52,9 @@ GBox server/virtualservice/pm/e.java 的 user_component_state_<user> SharedPrefe
 依据 server/virtualservice/pm/e.java 的按用户组件状态表，新增 ComponentStateStore。运行时按 userId / instanceId 分目录，以包名与类名作为键；每次读取磁盘，文件锁协调多个进程，AtomicFile 保护写入。DEFAULT 删除覆盖值，非法状态拒绝。旧构造器保留独立内存状态，避免测试或临时 PM 实例污染全局。
 
 验证：core:testDebugUnitTest、app:assembleDebug、app:assembleDebugAndroidTest 通过；模拟器 ComponentStateStoreTest 通过，覆盖重新创建 store、用户/实例隔离、DEFAULT 恢复与 20 个并发更新。新版已覆盖安装，保留应用数据。尚未验证独立进程并发和进程重启；ComponentInfo.enabled、查询过滤、卸载清理仍未融合，不能视为完整组件状态链。
+
+## 组件显式开关影响直接查询
+
+依照 compat/g.p 的显式状态优先规则，Activity/Receiver/Service/Provider 直接查询应用 enabled 覆盖。解析 archive 时保留禁用组件，再按 MATCH_DISABLED_COMPONENTS / MATCH_DISABLED_UNTIL_USED_COMPONENTS 判断是否返回；Service/Provider 同步替换虚拟 ApplicationInfo。未移植 Facebook 默认强制启用特例，其适用范围仍需验证。
+
+验证：core 单元测试及 debug/test APK 构建通过；模拟器 ComponentStateStoreTest 指定 kajfosz.antimatterdimensions，2 tests 通过，包含禁用后普通查询抛 NameNotFoundException、带 MATCH_DISABLED_COMPONENTS 返回 enabled=false、DEFAULT 恢复后可见。此测试只验证 Activity 的运行效果，其他组件和 Intent resolver、包级 enabled、卸载清理仍待扩展。
