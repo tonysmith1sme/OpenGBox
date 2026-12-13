@@ -23,6 +23,7 @@ class ProcessAgent(
     private val log: (String) -> Unit = {},
 ) : DescriptorBinder(CrossProcProtocol.AGENT_DESCRIPTOR) {
 
+    private val pendingBindings = java.util.concurrent.ConcurrentHashMap.newKeySet<IBinder>()
     private val remoteBindings = java.util.concurrent.ConcurrentHashMap<IBinder, Pair<String, String?>>()
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -49,16 +50,25 @@ class ProcessAgent(
         when (code) {
             CrossProcProtocol.CODE_BIND -> {
                 val token = requireNotNull(request.bindingToken) { "Missing binding token" }
-                check(!remoteBindings.containsKey(token)) { "Binding token already registered" }
-                val binder = guestServices.bindAndGet(intent, request.callerPackage)
-                if (binder != null) remoteBindings[token] = request.targetPackage to request.className
+                check(pendingBindings.add(token)) { "Binding token already registered" }
+                val binder = try {
+                    guestServices.bindAndGet(intent, request.callerPackage).also { result ->
+                        if (result != null) remoteBindings[token] = request.targetPackage to request.className
+                        else pendingBindings.remove(token)
+                    }
+                } catch (failure: Throwable) {
+                    pendingBindings.remove(token)
+                    throw failure
+                }
                 BinderCall.writeBinderResult(reply ?: return true, binder)
                 return true
             }
 
             CrossProcProtocol.CODE_UNBIND -> {
                 val token = requireNotNull(request.bindingToken) { "Missing binding token" }
-                remoteBindings.remove(token)?.let { (pkg, cls) -> guestServices.unbindComponent(pkg, cls) }
+                remoteBindings.remove(token)?.let { (pkg, cls) ->
+                    try { guestServices.unbindComponent(pkg, cls) } finally { pendingBindings.remove(token) }
+                }
                 reply?.writeNoException()
                 return true
             }
