@@ -35,6 +35,32 @@ class JobCallbackContractTest {
         } finally { pool.shutdownNow() }
     }
 
+    @Test fun namespacesKeepSameGuestJobIdsIndependent() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
+        val ctor = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
+            .getDeclaredConstructor(android.content.Context::class.java, String::class.java,
+                android.app.job.JobScheduler::class.java, String::class.java)
+        ctor.isAccessible = true
+        val root = ctor.newInstance(context, "fixture.namespaces", delegate, null) as android.app.job.JobScheduler
+        val first = root.forNamespace("first")
+        val second = root.forNamespace("second")
+        fun job(marker: String) = android.app.job.JobInfo.Builder(77,
+            android.content.ComponentName("fixture.namespaces", "fixture.namespaces.Worker"))
+            .setMinimumLatency(3600000)
+            .setExtras(android.os.PersistableBundle().apply { putString("marker", marker) }).build()
+        try {
+            assertEquals(1, first.schedule(job("first")))
+            assertEquals(1, second.schedule(job("second")))
+            assertEquals("first", first.getPendingJob(77)!!.extras.getString("marker"))
+            assertEquals("second", second.getPendingJob(77)!!.extras.getString("marker"))
+            assertTrue(root.allPendingJobs.none { it.id == 77 })
+            first.cancelAll()
+            assertNull(first.getPendingJob(77))
+            assertNotNull(second.getPendingJob(77))
+        } finally { first.cancelAll(); second.cancelAll() }
+    }
     @Test fun pendingJobQueriesRestoreGuestIdentity() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
