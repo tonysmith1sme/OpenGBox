@@ -11,6 +11,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestReceiverContractTest {
+    @Test fun retainsMultipleFiltersWithoutDuplicateDelivery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        var calls = 0
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { calls++ }
+        }
+        registry.register(receiver, IntentFilter("fixture.FIRST"), context)
+        registry.register(receiver, IntentFilter("fixture.SECOND"), context)
+        registry.register(receiver, IntentFilter("fixture.FIRST"), context)
+        assertTrue(registry.deliver(Intent("fixture.FIRST")))
+        assertEquals(1, calls)
+        assertTrue(registry.deliver(Intent("fixture.SECOND")))
+        assertEquals(2, calls)
+        assertTrue(registry.unregister(receiver))
+        assertEquals(0, registry.count())
+        assertFalse(registry.deliver(Intent("fixture.FIRST")))
+    }
     @Test fun matchesFullFilterAndRejectsExplicitTargets() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val registry = GuestReceivers()

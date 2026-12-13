@@ -63,7 +63,6 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
     @Synchronized
     fun register(receiver: BroadcastReceiver, filter: IntentFilter?, context: Context) {
         if (filter == null) return
-        entries.removeAll { it.receiver === receiver }
         val spec = Spec.of(filter)
         entries += Entry(receiver, spec, IntentFilter(filter), context)
         log("广播登记：${receiver.javaClass.simpleName} actions=${spec.actions}")
@@ -102,6 +101,11 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
                         it.context.contentResolver, intent, true, "OpenGBoxReceiver",
                     ) >= 0
             }
+                .distinctBy { entry ->
+                    // Identity, not receiver-defined equals/hashCode, matches
+                    // framework receiver dispatcher ownership.
+                    entries.indexOfFirst { it.receiver === entry.receiver && it.context === entry.context }
+                }
                 .map { it.receiver to it.context }
         }
         if (targets.isEmpty()) return false
