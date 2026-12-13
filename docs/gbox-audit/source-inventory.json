@@ -6212,7 +6212,8 @@
     "sha256": "a680f1f0d311351ab28a055cd757d1e71eae77edb4f053b8e6e1a3a229d88c16",
     "bytes": 4103,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed full configuration cache and getters; defaults from ad/a, fake /data/app/~~ MD5 path, path filters, distinct proc/dataDir/signature modes; producer updates/native semantics pending."
   },
   {
     "source": "p000/u1.java",

@@ -332,3 +332,13 @@ InstalledApp新增可选splitNames，AppRegistry写入/读取并兼容旧JSON缺
 使用NDK llvm-readelf --dyn-syms检查arm64 libvlitecore64.so，仅命中JNI_OnLoad（地址0x17f84，1524字节），未导出Java_*，说明需追动态注册表，不能把Java声明当作SO实现已反编译。client/k约1007路径revert与setAEnable受u0配置命中控制，需继续审u0，不能仅按包名猜测行为。
 
 新增jni/Native.java审查记录；native机器码尚未完成，binary清单保持unreviewed。源码清单28项reviewed-with-open-items、993项unreviewed。本轮无运行逻辑修改。
+
+## u0配置消费者映射
+
+完整阅读p000/u0。e仅首次接收ad/a配置，r集合逐包构造/data/app/~~ + MD5(host sourceDir+guest pkg)的伪APK根；添加宿主APK目录、PID_SELF及外部_root路径filter。该路径与client/k的redirect/revert/setAEnable关联，原生语义尚待反编译。
+
+已核对getter映射：ad/a.s(b集合)->u0.d->b(pkg)，PM/j据此选择ApplicationInfo.dataDir为/data/user/0/pkg，否则/data/data/pkg/；ad/a.u(d集合)->u0.f->j(pkg)，client/k.s0启动前开proc maps；ad/a.v(e集合)->u0.g->k(pkg)触发b4签名模式2；ad/a.t(c集合)->u0.e->i(pkg)触发模式1。ad/a.x(g集合)->u0.h，g(pkg)为反向contains，控制/data/self_app与lib路径映射。不能把这些名单当成同一种开关。
+
+ad/a内存在静态默认包集合及序列化/加载方法，本轮只核对构造和getter，未完整审查来源/覆盖流程，整文件保留unreviewed；无证据证明这些值全部动态下发。小红书明文仍未在该默认构造中命中，不排除加密项或其他配置。下一步需解混淆常量与b4模式实现，避免复制未知含义规则。
+
+新增u0逐文件审查，清单29项reviewed-with-open-items、992项unreviewed。无运行代码更改。
