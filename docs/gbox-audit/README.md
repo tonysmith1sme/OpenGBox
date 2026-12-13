@@ -763,3 +763,7 @@ Important correction to earlier open provenance: context/a.d used by compat/m is
 ### Wi-Fi helper and real availability (2026-12-13)
 
 Fully read/hash-verified client/hook/service/wifi/a.java: base helper clears first WorkSource before forwarding; derived b applies b8.q when compat.c.l (SDK>26 or26preview). b8.q semantics still unreviewed. b/c Wi-Fi hook reads were truncated/selected and are not marked fully reviewed or decoded. OpenGBox WifiSpoofer falsely returned enabled=3, scan-always=true and enhanced-power-reporting=true regardless actual adapter state. Removed these fabricated status/capability replies so existing forwarding queries the real service; scan/config isolation remains unchanged. Core unit tests and debug build passed; no device Wi-Fi off/on comparison yet. Permission/error behavior of generic non-strict forwarding remains a separate limitation. Inventory 60 reviewed-with-open-items,961 unreviewed; full integration and original App faults remain open.
+
+### Host Wi-Fi query permission (2026-12-13)
+
+Follow-up to real Wi-Fi availability forwarding: neither app nor core manifest declared ACCESS_WIFI_STATE, while GBox decoded manifest does. Added this normal permission so genuine host Wi-Fi queries are not denied solely because the container omitted it. Debug build/covered install passed; device dumpsys package confirms ACCESS_WIFI_STATE granted=true. This validates permission grant only, not off/on state parity, caller package rewriting, scan/location access, or resolution of Play/Xiaohongshu faults.
