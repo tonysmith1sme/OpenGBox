@@ -1186,3 +1186,9 @@ Extended PendingIntentIdentityTest to create actual immutable Activity PendingIn
 GuestComponentFactory now exposes receiver(loader,name,intent), API28+ delegates shared AppComponentFactory.instantiateReceiver, API26/27 uses reflection. Extended factory fixture proves Receiver is fifth creation on same stateful declared factory and receives action; default Receiver construction also tested. This prepares previously reviewed GBox receiver factory boundary but no manifest dispatch caller has been wired yet; PendingResult/goAsync/restricted Context/process routing still required.
 
 Core tests/debug/test builds passed(31s), APKs installed; factory contracts OK(2),0.009s. No actual receiver onReceive or PendingIntent broadcast send verified. Full objective and original failures remain active.
+
+### PendingIntent wrapper flags and ClipData (2026-12-13)
+
+Re-read selected client/k receiver lifecycle: installs PendingResult, calls receiver with restricted Context, only completes synchronously if receiver still owns PendingResult after onReceive; goAsync clears ownership. Current manifest host/proxies remain missing. Separately fixed PendingIntentIdentity cloneFilter omission: wrapper now copies original flags and ClipData, matching previously reviewed GBox helper grant/payload boundary. No claim URI grants actually transferred: original virtual content authority may still require provider routing/export checks.
+
+Core tests/debug/test builds passed(12s), both APKs installed. Identity contract now asserts grant-read flag and ClipData URI retained, alongside system token tests. No real ContentResolver read as recipient or async receiver fixture; full objective/original workflows remain active.
