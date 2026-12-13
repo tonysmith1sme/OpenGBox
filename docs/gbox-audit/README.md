@@ -194,3 +194,7 @@ client/k.U0 旧 target 兼容：target<9 permitNetwork，SDK>=24且host target>=
 ## 原生库单文件原子替换
 
 GuestNativeLibs 更新先写同目录临时文件，fsync 并核对大小/CRC 后 ATOMIC_MOVE 替换目标，失败 finally 清理临时文件。故障注入测试覆盖读取异常及错误CRC均保留旧库；同尺寸更新测试继续通过。core:testDebugUnitTest 与 app:assembleDebug 通过。此为本项目一致性修复，不声称来自GBox相同算法。整组APK失败传播、旧库残留清理、跨进程提取协调及真实JNI设备加载尚未完成。
+
+## 原生库提取错误传播
+
+移除逐 APK 扫描/提取的静默 runCatching，失败携带 APK 文件名及 cause 抛 IOException，阻止返回部分成功结果。先完成所有 APK 目录扫描才开始写库；新增损坏配置 split 测试证明扫描失败时原有库未变化。core:testDebugUnitTest 与 app:assembleDebug 通过。提取阶段后续文件失败仍可能已有单文件替换，整组原子事务尚未实现；本阶段不宣称组级回滚完成。

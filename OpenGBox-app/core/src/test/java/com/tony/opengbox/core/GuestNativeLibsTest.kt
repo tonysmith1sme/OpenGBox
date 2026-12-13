@@ -9,6 +9,28 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class GuestNativeLibsTest {
+    @Test fun corruptSplitFailsBeforeChangingExistingLibraries() {
+        val root = Files.createTempDirectory("guest-libs-split").toFile()
+        try {
+            val apk = File(root, "base.apk")
+            ZipOutputStream(apk.outputStream()).use {
+                it.putNextEntry(ZipEntry("lib/x86_64/libtest.so"))
+                it.write("new".toByteArray())
+                it.closeEntry()
+            }
+            val broken = File(root, "config.apk").apply { writeText("not a zip") }
+            val destination = File(root, "out/x86_64").apply { mkdirs() }
+            val existing = File(destination, "libtest.so").apply { writeText("old") }
+            try {
+                GuestNativeLibs(File(root, "out"), listOf("x86_64")).extract(listOf(apk, broken))
+                fail("Corrupt split must fail the scan")
+            } catch (expected: java.io.IOException) {
+                assertTrue(expected.message!!.contains("config.apk"))
+            }
+            assertEquals("old", existing.readText())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun failedReplacementPreservesPreviousLibrary() {
         val root = Files.createTempDirectory("guest-libs-failure").toFile()
         try {

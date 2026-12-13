@@ -37,8 +37,10 @@ class GuestNativeLibs(
     fun extract(apks: List<File>): Result {
         val present = LinkedHashSet<String>()
         apks.forEach { apk ->
-            runCatching {
+            try {
                 ZipFile(apk).use { zip -> zip.entries().asSequence().mapNotNull { entryAbi(it.name) }.forEach { present += it } }
+            } catch (failure: Exception) {
+                throw java.io.IOException("Cannot scan native libraries in ${apk.name}", failure)
             }
         }
         if (present.isEmpty()) return Result(null, null, emptyList())
@@ -48,7 +50,7 @@ class GuestNativeLibs(
 
         val extracted = ArrayList<String>(8)
         apks.forEach { apk ->
-            runCatching {
+            try {
                 ZipFile(apk).use { zip ->
                     zip.entries().asSequence()
                         .filter { entryAbi(it.name) == abi && it.name.endsWith(".so") && !it.isDirectory }
@@ -78,6 +80,8 @@ class GuestNativeLibs(
                             if (name !in extracted) extracted += name
                         }
                 }
+            } catch (failure: Exception) {
+                throw java.io.IOException("Cannot extract native libraries from ${apk.name}", failure)
             }
         }
 
