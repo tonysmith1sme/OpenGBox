@@ -52,6 +52,7 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
     private class Entry(
         val receiver: BroadcastReceiver,
         val spec: Spec,
+        val filter: IntentFilter,
         /** 回调 `onReceive` 时交给 receiver 的 Context（与系统广播一致，是注册时的那个）。 */
         val context: Context,
     )
@@ -64,7 +65,7 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
         if (filter == null) return
         entries.removeAll { it.receiver === receiver }
         val spec = Spec.of(filter)
-        entries += Entry(receiver, spec, context)
+        entries += Entry(receiver, spec, IntentFilter(filter), context)
         log("广播登记：${receiver.javaClass.simpleName} actions=${spec.actions}")
     }
 
@@ -94,11 +95,12 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
         // registered receiver objects (even when their class/action matches).
         if (intent.component != null) return false
         val action = intent.action
-        val scheme = intent.data?.scheme
         val targets = synchronized(this) {
             entries.filter {
                 (intent.`package` == null || intent.`package` == it.context.packageName) &&
-                    it.spec.matches(action, scheme)
+                    it.filter.match(
+                        it.context.contentResolver, intent, true, "OpenGBoxReceiver",
+                    ) >= 0
             }
                 .map { it.receiver to it.context }
         }

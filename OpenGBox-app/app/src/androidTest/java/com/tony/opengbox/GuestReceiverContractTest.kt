@@ -1,0 +1,43 @@
+package com.tony.opengbox
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.engine.context.GuestReceivers
+import org.junit.Assert.*
+import org.junit.Test
+
+class GuestReceiverContractTest {
+    @Test fun matchesFullFilterAndRejectsExplicitTargets() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        var calls = 0
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { calls++ }
+        }
+        val filter = IntentFilter("fixture.ACTION").apply {
+            addDataType("text/plain")
+            addDataScheme("content")
+            addDataAuthority("fixture", null)
+            addDataPath("/accepted", android.os.PatternMatcher.PATTERN_LITERAL)
+            addCategory("fixture.CATEGORY")
+        }
+        registry.register(receiver, filter, context)
+        val valid = Intent("fixture.ACTION").setDataAndType(Uri.parse("content://fixture/accepted"), "text/plain")
+            .addCategory("fixture.CATEGORY").setPackage(context.packageName)
+        assertTrue(registry.deliver(valid))
+        assertEquals(1, calls)
+        assertFalse(registry.deliver(Intent(valid).setType("image/png")))
+        assertFalse(registry.deliver(Intent(valid).setDataAndType(Uri.parse("content://fixture/rejected"), "text/plain")))
+        assertFalse(registry.deliver(Intent(valid).addCategory("fixture.OTHER")))
+        assertFalse(registry.deliver(Intent(valid).setPackage("other.package")))
+        assertFalse(registry.deliver(Intent(valid).setClassName(context.packageName, "fixture.ManifestReceiver")))
+        assertEquals(1, calls)
+        // Caller mutation after registration cannot widen the copied filter.
+        filter.addCategory("fixture.OTHER")
+        assertFalse(registry.deliver(Intent(valid).addCategory("fixture.OTHER")))
+    }
+}
