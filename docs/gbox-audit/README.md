@@ -280,3 +280,7 @@ ManifestLauncher.Result新增packageName、versionCode、splitName；manifest整
 ApkSetIdentity基于已验证AXML结果检查所有split包名、longVersionCode、非空splitName及名称唯一性，接入AppInstaller.commit且位于现有文件替换之前。单APK无split保持兼容。新增接受一致集合、拒绝混包/版本差异/无名/重复split的单元测试。签名证书、feature依赖、base本身不能是split等仍待校验，不宣称完整APK集验证。
 
 验证：core:testDebugUnitTest（含新组校验测试）与app:assembleDebug通过。此前AXML读取真实Play配置split已设备通过；本轮安装提交拒绝错误集合未做完整设备事务验证。
+
+## base身份提交前校验
+
+ApkSetIdentity新增base检查：拒绝带splitName的配置/功能APK作为base，并要求manifest包名/版本与系统inspect结果一致。保留未声明versionCode默认0的Android语义；解析失败无包名仍拒绝。测试覆盖实际base、split伪base、版本差异、解析失败；最终core单元测试与debug构建通过。真实base与该新提交校验的设备端到端仍待补充，签名/依赖和事务未完成。

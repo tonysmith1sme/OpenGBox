@@ -188,9 +188,9 @@ object ManifestLauncher {
                             "manifest" -> {
                                 pkgName = attrs["package"]
                                 manifestSplit = attrs["split"]
-                                val low = attrs["versionCode"]?.toLongOrNull()
+                                val low = attrs["versionCode"]?.toLongOrNull() ?: 0L
                                 val high = attrs["versionCodeMajor"]?.toLongOrNull() ?: 0L
-                                manifestVersion = low?.let { (high shl 32) or (it and 0xffffffffL) }
+                                manifestVersion = (high shl 32) or (low and 0xffffffffL)
                             }
 
                             "uses-permission", "uses-permission-sdk-23" -> {

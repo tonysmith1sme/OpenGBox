@@ -137,6 +137,9 @@ class AppInstaller(
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
         }
 
+        ApkSetIdentity.validateBase(info.packageName, info.versionCode, ManifestLauncher.resolve(apk))?.let {
+            return InstallOutcome.Failure(it)
+        }
         ApkSetIdentity.validate(info.packageName, info.versionCode,
             splits.map { ManifestLauncher.resolve(it) })?.let {
             return InstallOutcome.Failure(it)

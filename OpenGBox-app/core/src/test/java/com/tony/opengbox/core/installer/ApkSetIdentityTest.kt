@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApkSetIdentityTest {
+    @Test fun requiresActualBaseManifest() {
+        assertNull(ApkSetIdentity.validateBase("example.app", 42, split(null)))
+        assertNotNull(ApkSetIdentity.validateBase("example.app", 42, split()))
+        assertNotNull(ApkSetIdentity.validateBase("example.app", 42, split(null, version = 43)))
+        assertNotNull(ApkSetIdentity.validateBase("example.app", 42,
+            ManifestLauncher.Result(null, null, "parse failure")))
+    }
     private fun split(name: String? = "config.arm64", pkg: String = "example.app", version: Long = 42) =
         ManifestLauncher.Result(null, null, "test", packageName = pkg, versionCode = version, splitName = name)
 
