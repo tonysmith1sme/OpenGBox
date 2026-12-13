@@ -298,7 +298,7 @@ class GuestServiceHost(
         registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
         runCatching {
-            r.service.onStartCommand(intent, 0, startId)
+            r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId)
         }.onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
         log("service start: ${r.component.flattenToShortString()} startId=$startId")
         return r.component
@@ -443,7 +443,7 @@ class GuestServiceHost(
         r.started = true
         registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
-        runCatching { r.service.onStartCommand(intent, 0, startId) }
+        runCatching { r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId) }
             .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
         return true
     }
@@ -848,7 +848,7 @@ class GuestServiceHost(
                     )
                 }.onFailure { log("端点 onCreate 后探测失败：${it.javaClass.simpleName}") }
             }
-            var binder = runCatching { service.onBind(intent) }.getOrNull()
+            var binder = runCatching { service.onBind(intent.apply { setExtrasClassLoader(instance.loader) }) }.getOrNull()
             if (service.javaClass.name == "org.microg.gms.auth.loginservice.GoogleLoginService") {
                 val authenticator = service.javaClass.getDeclaredField("authenticator").apply {
                     isAccessible = true
