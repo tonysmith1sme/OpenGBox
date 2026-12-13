@@ -89,6 +89,29 @@ internal class VirtualInstallSessions(
         if (wasOpen) callback(id, "onSessionFinished", false)
     }
     private val root = File(context.filesDir, "container/install-sessions").apply { mkdirs() }
+    /** Durable high-water mark; the OS lock coordinates allocation across processes. */
+    private fun allocateId(): Int = synchronized(gate) {
+        java.io.RandomAccessFile(File(root, "allocation.lock"), "rw").use { lockFile ->
+            lockFile.channel.lock().use {
+                val counter = android.util.AtomicFile(File(root, "last-session-id"))
+                val persisted = if (counter.baseFile.exists() || File(root, "last-session-id.bak").exists()) {
+                    counter.openRead().bufferedReader().use { it.readText().toInt() }
+                } else 0
+                val existing = root.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.maxOrNull() ?: 0
+                val next = Math.addExact(maxOf(persisted, existing), 1)
+                check(next > 0) { "Session IDs exhausted" }
+                val output = counter.startWrite()
+                try {
+                    output.write(next.toString().toByteArray(Charsets.UTF_8))
+                    counter.finishWrite(output)
+                } catch (failure: Exception) {
+                    counter.failWrite(output)
+                    throw failure
+                }
+                next
+            }
+        }
+    }
     private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
     private fun metadata(id: Int) = android.util.AtomicFile(File(dir(id), "session.json"))
         .openRead().bufferedReader().use { JSONObject(it.readText()) }
@@ -110,7 +133,7 @@ internal class VirtualInstallSessions(
         when (method.name) {
             "createSession" -> synchronized(gate) {
                 val params = values.filterIsInstance<PackageInstaller.SessionParams>().first()
-                val id = (root.listFiles()?.mapNotNull { it.name.toIntOrNull() }?.maxOrNull() ?: 0) + 1
+                val id = allocateId()
                 val stage = File(root, "$id").apply { mkdirs() }
                 File(stage, "session.json").writeText(JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
                     .put("state", "open").put("userId", userId).put("installer", installerPackage).toString())

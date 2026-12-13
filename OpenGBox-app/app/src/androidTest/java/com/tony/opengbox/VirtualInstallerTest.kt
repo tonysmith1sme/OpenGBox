@@ -157,6 +157,24 @@ class VirtualInstallerTest {
             other.unregisterSessionCallback(remote)
         }
     }
+    @Test fun abandonedIdsAreNotReusedByAnotherFacade() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val host = context.packageManager.packageInstaller
+        val first = IsolatedPackageInstaller.create(host)
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val oldId = first.createSession(params)
+        val oldHandle = first.openSession(oldId)
+        first.abandonSession(oldId)
+        val second = IsolatedPackageInstaller.create(host)
+        val newId = second.createSession(params)
+        try {
+            assertTrue(newId > oldId)
+            oldHandle.close()
+            assertNotNull(second.getSessionInfo(newId))
+            assertFalse(second.getSessionInfo(newId)!!.isActive)
+        } finally { second.abandonSession(newId) }
+    }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
