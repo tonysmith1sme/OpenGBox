@@ -156,6 +156,18 @@ class InstrumentationProxy(
         val resOk = runCatching {
             HiddenApi.setInstanceObject(activity, "mResources", instance.resources)
         }.getOrDefault(false)
+        // Guest Activity overrides may cache Resources while framework attach is
+        // still using the stub context. Refresh those caches before onCreate.
+        var resourceOwner: Class<*>? = activity.javaClass
+        while (resourceOwner != null && resourceOwner != Activity::class.java) {
+            resourceOwner.declaredFields.filter {
+                !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                    it.type == android.content.res.Resources::class.java
+            }.forEach { field ->
+                runCatching { field.isAccessible = true; field.set(activity, instance.resources) }
+            }
+            resourceOwner = resourceOwner.superclass
+        }
         // Activity.attach creates PhoneWindow's inflater with the host context.
         // Rebuild it after rebinding resources so guest layouts resolve in its APK.
         runCatching {
