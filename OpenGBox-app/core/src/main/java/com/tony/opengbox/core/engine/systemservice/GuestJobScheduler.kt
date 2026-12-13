@@ -12,7 +12,7 @@ internal class GuestJobScheduler(
     private val namespace: String? = null,
 ) : JobScheduler() {
     private val hostPackage = host.applicationInfo.packageName
-    private val mapping = JobIdStore(host)
+    private val mapping = JobIdStore.get(host)
     private fun key(id: Int) = "$guestPackage/${namespace.orEmpty()}/$id"
     private fun hostId(id: Int): Int = mapping.allocate(key(id))
     private fun rewrite(job: JobInfo): JobInfo {

@@ -7,6 +7,15 @@ import android.database.sqlite.SQLiteOpenHelper
 
 /** SQLite write transactions serialize allocation across guest processes. */
 internal class JobIdStore(context: Context) : SQLiteOpenHelper(context, "container-jobs.db", null, 1) {
+    companion object {
+        private val stores = mutableMapOf<String, JobIdStore>()
+        @Synchronized
+        fun get(context: Context): JobIdStore {
+            val application = context.applicationContext ?: context
+            val path = application.getDatabasePath("container-jobs.db").absolutePath
+            return stores.getOrPut(path) { JobIdStore(application) }
+        }
+    }
     private val legacy = context.getSharedPreferences("container_jobs", Context.MODE_PRIVATE)
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE mappings (identity TEXT PRIMARY KEY, host_id INTEGER NOT NULL UNIQUE)")
