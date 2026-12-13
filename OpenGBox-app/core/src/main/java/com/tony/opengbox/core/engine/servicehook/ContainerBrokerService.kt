@@ -134,6 +134,10 @@ class CrossProcessBroker(
     /** 拿到某个进程的 Agent（没有就把该进程叫起来），并挂上死亡观察。 */
     private fun agentFor(processIndex: Int): IBinder? {
         agents[processIndex]?.let { if (it.pingBinder()) return it }
+        val previous = agents.remove(processIndex)
+        recipients.remove(processIndex)?.let { recipient ->
+            previous?.let { runCatching { it.unlinkToDeath(recipient, 0) } }
+        }
 
         val component = ComponentName(context.packageName, SlotProcesses.serviceClassName(processIndex))
         val result = connector.bindAndWait(component)
@@ -164,7 +168,7 @@ class CrossProcessBroker(
     private fun watchAgent(processIndex: Int, binder: IBinder) {
         if (recipients.containsKey(processIndex)) return
         val recipient = IBinder.DeathRecipient {
-            onAgentDied(processIndex)
+            onAgentDied(processIndex, binder)
         }
         runCatching { binder.linkToDeath(recipient, 0) }
             .onSuccess { recipients[processIndex] = recipient }
@@ -176,8 +180,12 @@ class CrossProcessBroker(
      * 1. 丢掉 Agent 与死亡回调（下次 bind 会重新拉起进程）；
      * 2. 反向通知所有登记过的调用方，让它们收到 `onServiceDisconnected`。
      */
-    private fun onAgentDied(processIndex: Int) {
-        agents.remove(processIndex)
+    private fun onAgentDied(processIndex: Int, deadBinder: IBinder) {
+        synchronized(agents) {
+            // A delayed death from an old connection must not evict its replacement.
+            if (agents[processIndex] !== deadBinder) return
+            agents.remove(processIndex)
+        }
         recipients.remove(processIndex)
         val dead = watchers.takeDead(processIndex)
         log("broker: :g$processIndex 已死亡，通知 ${dead.size} 个调用方")

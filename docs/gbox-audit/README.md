@@ -808,3 +808,7 @@ Generic virtualservice/c caches typed service with server getPid and refreshes i
 ### Connector disconnect during initial wait (2026-12-13)
 
 SelfServiceConnector ignored onServiceDisconnected while initial bind waited, delaying known disconnection until timeout and potentially retaining a prior Binder value. Callback now clears result and signals initial latch; failure path unbinds. Existing connector terminal-event fixture now includes disconnected, asserting prompt completion and exactly one unbind. Core unit tests/debug/test APK builds passed; covered device installs and CrossProcIntentContractTest passed4 tests1.126s. This uses a fake Context disconnect callback, not actual Agent process death. Successful-connection lifetime ownership, callback races and per-filter guest service lifecycle remain open.
+
+### Agent death identity guard (2026-12-13)
+
+Broker death callbacks now capture exact Agent Binder and reject old callbacks whose slot already points to a replacement before removing cache. Reconnect clears previous recipient and unlinks it so replacement can register death. Core tests/debug build passed. This is partial: connection publication/recipient registry and watcher generations still need a coordinated atomic state model, link failure handling and real replacement/death fixture. No blocking broker-wide monitor added around connector wait. Not evidence original faults fixed.
