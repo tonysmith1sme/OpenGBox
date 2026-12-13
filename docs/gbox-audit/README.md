@@ -232,3 +232,11 @@ YouTube语言分支已解出 o2.f 为 com.google.android.apps.youtube.app.settin
 在com/vlite/sdk Java源码明文搜索未发现com.xingin相关条目，这只能说明当前搜索范围未命中，不能证明GBox无小红书专项（可能在混淆、native或动态配置）。小红书灰屏仍需设备复验，不能由上述其他App补丁推断修复。
 
 新增2项逐文件审查；清单25项reviewed-with-open-items、996项unreviewed。本轮无运行代码修改。
+
+## 小红书当前设备启动复验 2026-12-13 11:29
+
+覆盖安装当前debug后启动com.xingin.xhs，engine.log主进程9465进入IndexActivityV2再到LoginDelaySplashActivity，Activity身份/资源/主题绑定均记录true，网络XML配置ready；OS前台为容器代理Activity07。主进程9465仍存活，另有widgetProvider与longlinkNew进程。
+
+uiautomator两次返回null root，不能据此判定灰屏或页面内容。crash缓冲区11:29:19的com.xingin.xhs SIGSEGV属于pid10383而非9465，栈#00-04均libhoudini.so、fault dead241f；uiautomator pid10421另有退出时SIGSEGV。需进一步查派生进程角色及转译兼容，不将同名进程崩溃误报为主Activity崩溃。
+
+本次复验没有获得可用UI节点，未证明登录页可交互或用户反馈灰屏已修复。下一步使用截图/线程状态检查主进程，再追踪派生进程Houdini故障。未清除任何App数据。
