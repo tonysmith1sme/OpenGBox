@@ -6,6 +6,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestProviderRegistryContractTest {
+    private class CountingProvider : android.content.ContentProvider() {
+        var creates = 0
+        override fun onCreate(): Boolean { creates++; return true }
+        override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): android.database.Cursor? = null
+        override fun getType(uri: android.net.Uri): String? = null
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+        override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
+    @Test fun attachedProviderInitializesOnceAndAliasesReuseIt() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val suffix = java.util.UUID.randomUUID().toString()
+        val first = "fixture.provider.success.$suffix"
+        val second = "fixture.provider.alias.$suffix"
+        val info = ProviderInfo().apply {
+            authority = "$first;$second"
+            packageName = context.packageName
+            applicationInfo = context.applicationInfo
+            name = CountingProvider::class.java.name
+        }
+        val provider = CountingProvider()
+        var factories = 0
+        GuestProviderRegistry.register(info) {
+            factories++
+            provider.attachInfo(context, info)
+            provider
+        }
+        assertSame(provider, GuestProviderRegistry.warmUp(first).getOrThrow())
+        assertSame(provider, GuestProviderRegistry.warmUp(second).getOrThrow())
+        assertEquals(1, factories)
+        assertEquals(1, provider.creates)
+        assertSame(provider, GuestProviderRegistry.instanceFor(first))
+        assertSame(provider, GuestProviderRegistry.instanceFor(second))
+    }
     @Test fun aliasesShareRecursionGuardAndFailureCanRetry() {
         val suffix = java.util.UUID.randomUUID().toString()
         val first = "fixture.provider.first.$suffix"
