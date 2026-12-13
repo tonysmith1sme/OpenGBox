@@ -1950,7 +1950,8 @@
     "sha256": "0ed5d2afa33b91da3210d011643e3a2cc71267927d03b6109622db1e3ca2f641",
     "bytes": 683,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read JobWorkItem reflection declarations: Intent-only constructor/getIntent, mWorkId/mDeliveryCount/mGrants. No estimate/minimum-chunk fields declared. Envelope reconstruction must preserve modern attributes separately."
   },
   {
     "source": "reflect/android/appwidget/a.java",
@@ -5156,7 +5157,8 @@
     "sha256": "51f25a90871eadf59bcef12055ac77314701cc4505905c87f3fc826b29c42cc5",
     "bytes": 2637,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read deprecated virtual job client bound to context.p.l; uses virtual UID, wraps work in custom Parcelable, enqueue exception returns -1 while schedule returns 0; query may return null. Legacy compatibility transport, not an App-specific optimization to duplicate."
   },
   {
     "source": "p000/e.java",
@@ -5373,7 +5375,8 @@
     "sha256": "5f3e9cd14c1292260ac1ab7d2971d5c3d5e2b8fe980e5a29649f845fc6bb15db",
     "bytes": 2608,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read current virtual job client: singleton bound to context.p.m; selects virtual client UID when initialized, host UID fallback otherwise; schedule/enqueue return 0 on exception; queries unwrap list or return empty/null; cancel forwards UID. OpenGBox global/direct scheduler paths still lack equivalent unified UID routing."
   },
   {
     "source": "p000/h4.java",
