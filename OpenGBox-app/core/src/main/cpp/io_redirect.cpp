@@ -889,3 +889,42 @@ Java_com_tony_opengbox_core_engine_jni_NativeIo_nativeGetUid(JNIEnv *env, jobjec
     (void) thiz;
     return (jint) (orig_getuid != nullptr ? orig_getuid() : 0);
 }
+
+// Construct a separate framework facade: never mutate the host PM cached installer.
+extern "C" JNIEXPORT jobject JNICALL
+Java_com_tony_opengbox_core_installer_InstallerTransport_create(
+        JNIEnv* env, jobject, jobject transport, jstring installerPackage, jint userId) {
+    JavaVM* vm = nullptr;
+    env->GetJavaVM(&vm);
+    jobject replacement = env->NewGlobalRef(transport);
+    jobject packageName = env->NewGlobalRef(installerPackage);
+    jobject result = nullptr;
+    std::thread worker([&] {
+        JNIEnv* nativeEnv = nullptr;
+        if (vm->AttachCurrentThread(&nativeEnv, nullptr) != JNI_OK) return;
+        jclass type = nativeEnv->FindClass("android/content/pm/PackageInstaller");
+        if (type) {
+            jmethodID constructor = nativeEnv->GetMethodID(type, "<init>",
+                "(Landroid/content/pm/IPackageInstaller;Ljava/lang/String;Ljava/lang/String;I)V");
+            jobject local = nullptr;
+            if (constructor) {
+                local = nativeEnv->NewObject(type, constructor, replacement, packageName, nullptr, userId);
+            } else {
+                nativeEnv->ExceptionClear();
+                constructor = nativeEnv->GetMethodID(type, "<init>",
+                    "(Landroid/content/pm/IPackageInstaller;Ljava/lang/String;I)V");
+                if (constructor) local = nativeEnv->NewObject(type, constructor, replacement, packageName, userId);
+            }
+            if (local && !nativeEnv->ExceptionCheck()) result = nativeEnv->NewGlobalRef(local);
+        }
+        if (nativeEnv->ExceptionCheck()) nativeEnv->ExceptionClear();
+        vm->DetachCurrentThread();
+    });
+    worker.join();
+    env->DeleteGlobalRef(replacement);
+    env->DeleteGlobalRef(packageName);
+    if (!result) return nullptr;
+    jobject local = env->NewLocalRef(result);
+    env->DeleteGlobalRef(result);
+    return local;
+}

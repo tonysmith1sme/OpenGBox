@@ -105,6 +105,11 @@ class VirtualInstallerTest {
         val host = context.packageManager.packageInstaller
         val before = host.mySessions.map { it.sessionId }.toSet()
         val virtual = IsolatedPackageInstaller.create(host)
+        assertNotSame("Host cached installer must remain separate", host, virtual)
+        val another = IsolatedPackageInstaller.create(host)
+        assertNotSame(virtual, another)
+        assertSame(host, context.packageManager.packageInstaller)
+        assertEquals(before, host.mySessions.map { it.sessionId }.toSet())
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName("fixture.example.invalid")
         val id = virtual.createSession(params)

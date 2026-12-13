@@ -13,7 +13,8 @@ object IsolatedPackageInstaller {
     fun create(base: PackageInstaller): PackageInstaller {
         val iface = Class.forName("android.content.pm.IPackageInstaller")
         val blocker = VirtualInstallSessions(requireNotNull(host) { "Container installer not initialized" }).proxy(iface)
-        check(InstallerTransport.replace(base, blocker)) { "Cannot isolate installer transport" }
-        return base
+        return requireNotNull(InstallerTransport.create(blocker, requireNotNull(host).packageName, 0)) {
+            "Cannot construct isolated installer"
+        }
     }
 }
