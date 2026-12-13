@@ -7094,21 +7094,21 @@
     "sha256": "e5ea5bfbeee8d003621e52623d5d5a127e2dff21f1a5a951431b472bca2c554e",
     "bytes": 5398,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "proxy/PendingReceiverProxyStub.java",
     "sha256": "2a32b0b8fdf3e6b27fbda146af9cacc816375291661e865254bd0a9c64865086",
     "bytes": 5175,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "proxy/PendingServiceProxyStub.java",
     "sha256": "079cd0fcfb0b8183d94d348dd2b73ce2e049788df1bc47fc91b101b006119fe6",
     "bytes": 2827,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "proxy/ProxyRecognitionService.java",
