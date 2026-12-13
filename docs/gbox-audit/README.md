@@ -222,3 +222,13 @@ GuestStorage 与 ContainerPaths.dataDir 共用 resolveDataDir，用户0已有 co
 client/k.W0最终为指定包启用Native.setHookProcMaps：com.bpi.ng.app、com.db.pwcc.dbmobile、com.rcbc.mobilebanking、com.indivara.bpi、com.hanpass.remittance、com.funtomic.matchmasters、de.postbank.bestsign。包名单已识别，混淆分支及native过滤细节仍需独立验证，不将此方法视为所有针对这些App的完整优化。
 
 本轮新增2项逐文件审查；无运行代码改动。清单23项reviewed-with-open-items、998项unreviewed。专项融合、原生实现和真实App回归仍未完成。
+
+## Activity resume 专项与语言来源
+
+完整阅读 c2：仅 com.arabbank.arabimobilev2 的 com.finanteq.finance.arabbank.ui.splash.SplashActivity，恢复后decor.post发送START_MENU、限定包、flags537395200、requestCode784，然后finish；进程一次标记，失败重置。此改变导航的专项需对应版本回归，不直接作为通用启动修复。
+
+YouTube语言分支已解出 o2.f 为 com.google.android.apps.youtube.app.settings.SettingsActivity；InstrumentationLiteApp.a在该页面使用 context/f.d 的语言列表设置Locale默认首项。完整阅读context/f：__vlite_local_list__存locale_<package>语言标签；c仅返回保存值，d无保存值时走系统Locale服务；e忽略空列表和无变化；f记录宿主当前配置。当前项目没有等价按App持久化语言链，不能只复制Locale.setDefault导致与资源配置脱节。o2另含Chrome、Maps和配置transaction处理，仅部分阅读，整文件不标已审。
+
+在com/vlite/sdk Java源码明文搜索未发现com.xingin相关条目，这只能说明当前搜索范围未命中，不能证明GBox无小红书专项（可能在混淆、native或动态配置）。小红书灰屏仍需设备复验，不能由上述其他App补丁推断修复。
+
+新增2项逐文件审查；清单25项reviewed-with-open-items、996项unreviewed。本轮无运行代码修改。

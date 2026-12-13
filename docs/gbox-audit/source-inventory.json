@@ -4649,7 +4649,8 @@
     "sha256": "07c4e9c70546c1d3330bfbc8beb9686f9c366b0730032ad29ae3be7655bcf394",
     "bytes": 2912,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods: per-package locale language-tag persistence, explicit vs system-fallback getters, host locale snapshot; cross-process preference semantics and instance scope pending."
   },
   {
     "source": "context/g.java",
@@ -5049,7 +5050,8 @@
     "sha256": "a8d10a1cc0a5d5925af8a86379507818c3b55ed137a58322723e469a50ed349c",
     "bytes": 1737,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods: Arabi Mobile exact SplashActivity resume -> posted START_MENU startActivityForResult(784), finish; process once flag reset on failure. App-version validation/integration pending."
   },
   {
     "source": "p000/c3.java",
