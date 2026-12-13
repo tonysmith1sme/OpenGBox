@@ -347,12 +347,7 @@ internal class VirtualInstallSessions(
             }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session", if (it is IllegalArgumentException) -2 else -110) }
             val success = outcome is InstallOutcome.Success
             val legacyStatus = if (success) 1 else (outcome as InstallOutcome.Failure).legacyStatus
-            val publicStatus = when (legacyStatus) {
-                1 -> PackageInstaller.STATUS_SUCCESS
-                -2 -> PackageInstaller.STATUS_FAILURE_INVALID
-                -12 -> PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
-                else -> PackageInstaller.STATUS_FAILURE
-            }
+            val publicStatus = InstallStatus.publicStatus(legacyStatus)
             val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
                 .putExtra(PackageInstaller.EXTRA_STATUS, publicStatus)
                 .putExtra("android.content.pm.extra.LEGACY_STATUS", legacyStatus)

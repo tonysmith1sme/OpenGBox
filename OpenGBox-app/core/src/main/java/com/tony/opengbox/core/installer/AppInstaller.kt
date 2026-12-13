@@ -142,7 +142,7 @@ class AppInstaller(
         }
         val splitManifests = splits.map { ManifestLauncher.resolve(it) }
         ApkSetIdentity.validate(info.packageName, info.versionCode, splitManifests)?.let {
-            return InstallOutcome.Failure(it)
+            return InstallOutcome.Failure(it, -2)
         }
         val existing = registry.find(info.packageName, instanceId)
         val pkgDir = paths.appDir(userId, info.packageName, instanceId)
