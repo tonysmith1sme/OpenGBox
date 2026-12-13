@@ -156,6 +156,14 @@ class InstrumentationProxy(
         val resOk = runCatching {
             HiddenApi.setInstanceObject(activity, "mResources", instance.resources)
         }.getOrDefault(false)
+        // Activity.attach creates PhoneWindow's inflater with the host context.
+        // Rebuild it after rebinding resources so guest layouts resolve in its APK.
+        runCatching {
+            val window = activity.window
+            val inflater = android.view.LayoutInflater.from(instance.context).cloneInContext(activity)
+            HiddenApi.setInstanceObject(window, "mLayoutInflater", inflater)
+            HiddenApi.setInstanceObject(activity, "mInflater", inflater)
+        }.onFailure { Logger.w("guest window inflater binding failed: ${it.javaClass.simpleName}") }
         // 主题：AMS 是按**桩**的 manifest 解析的，宿主桩只声明了一个 framework 主题，
         // 于是 guest 里所有 `com.android.vending:attr/...` 都解析不到。这里按 guest 自己
         // 的 ActivityInfo 重建 Theme（用 guest Resources 解析）。
