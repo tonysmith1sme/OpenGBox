@@ -816,3 +816,7 @@ Broker death callbacks now capture exact Agent Binder and reject old callbacks w
 ### Atomic Agent cache bookkeeping (2026-12-13)
 
 Grouped cache lookup/old recipient removal, connection publication, and accepted-death cache/recipient/watch snapshot under the same agents monitor. Connector wait remains outside monitor; death notifications also run outside it. Rechecks existing live Agent after waiting before publication. Core unit tests/debug assembly passed. Still incomplete: concurrent successful connector handles can remain bound; linkToDeath failure and immediate-death publication race, WATCH registration generation and per-slot connection ownership need coordinated redesign/runtime fixture. This increment does not claim a complete death protocol or original App fix.
+
+### Reject unwatchable Agent publication (2026-12-13)
+
+Broker now requires linkToDeath plus successful ping before publishing a new Agent; failure returns null rather than caching/returning an unobserved Binder. Registration/replacement bookkeeping stays under agents monitor; callback on Binder thread observes published pair after monitor release. Replaced stale recipient is unlinked before new registration. Core tests/debug assembly passed. No real death-during-publication fixture; connector bound-handle release, WATCH generations and same Binder synchronous fake callback behavior remain uncovered. Not proof download/auth/App workflows fixed.

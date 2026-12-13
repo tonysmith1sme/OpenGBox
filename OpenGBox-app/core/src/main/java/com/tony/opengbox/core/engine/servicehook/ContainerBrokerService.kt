@@ -150,8 +150,8 @@ class CrossProcessBroker(
         }
         synchronized(agents) {
             agents[processIndex]?.let { if (it.pingBinder()) return it }
+            if (!watchAgent(processIndex, binder)) return null
             agents[processIndex] = binder
-            watchAgent(processIndex, binder)
         }
         log("broker: 已连接 :g$processIndex（$component）")
         return binder
@@ -170,14 +170,28 @@ class CrossProcessBroker(
         }
     }.getOrDefault(1)
 
-    private fun watchAgent(processIndex: Int, binder: IBinder) {
-        if (recipients.containsKey(processIndex)) return
+    private fun watchAgent(processIndex: Int, binder: IBinder): Boolean {
+        // Called with agents monitor held; death dispatch cannot observe a
+        // partially published cache/recipient pair.
+        recipients.remove(processIndex)?.let { previous ->
+            agents[processIndex]?.let { runCatching { it.unlinkToDeath(previous, 0) } }
+        }
         val recipient = IBinder.DeathRecipient {
             onAgentDied(processIndex, binder)
         }
-        runCatching { binder.linkToDeath(recipient, 0) }
-            .onSuccess { recipients[processIndex] = recipient }
-            .onFailure { log("broker: linkToDeath 失败（:g$processIndex）：${it.javaClass.simpleName}") }
+        return try {
+            binder.linkToDeath(recipient, 0)
+            if (!binder.pingBinder()) {
+                runCatching { binder.unlinkToDeath(recipient, 0) }
+                false
+            } else {
+                recipients[processIndex] = recipient
+                true
+            }
+        } catch (failure: Throwable) {
+            log("broker: linkToDeath 失败（:g$processIndex）：${failure.javaClass.simpleName}")
+            false
+        }
     }
 
     /**
