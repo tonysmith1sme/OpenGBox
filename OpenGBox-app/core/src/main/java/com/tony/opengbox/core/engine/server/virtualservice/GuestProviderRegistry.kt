@@ -40,12 +40,13 @@ object GuestProviderRegistry {
     private val instances = HashMap<String, ContentProvider>()
 
     /** 创建中的 authority，防止 provider 互相查询导致无限递归。 */
-    private val creating = ThreadLocal.withInitial { HashSet<String>() }
+    private val creating = ThreadLocal.withInitial { HashSet<Entry>() }
 
     fun register(info: ProviderInfo, factory: () -> ContentProvider) {
         val authority = info.authority ?: return
+        val entry = Entry(info, factory)
         authority.split(';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { a ->
-            entries[a] = Entry(info, factory)
+            entries[a] = entry
         }
     }
 
@@ -66,14 +67,14 @@ object GuestProviderRegistry {
         instances[authority]?.let { return it }
         val entry = entries[authority] ?: error("未注册的 authority：$authority")
         val guard = creating.get()!!
-        if (!guard.add(authority)) error("循环依赖：$authority 正在创建")
+        if (!guard.add(entry)) error("循环依赖：$authority 所属 Provider 正在创建")
         try {
             val provider = entry.factory()
             entry.info.authority?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?.forEach { a -> instances[a] = provider }
             return provider
         } finally {
-            guard.remove(authority)
+            guard.remove(entry)
         }
     }
 

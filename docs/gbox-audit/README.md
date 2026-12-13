@@ -951,3 +951,7 @@ Selected GBox client/k E0 delegates provider installation to ActivityThread with
 ### Provider initOrder priority (2026-12-13)
 
 GuestProviderHost now sorts selected-process providers by descending initOrder before registration/warmup, retaining stable order for ties. Previously archive array order alone controlled eager initialization. Lazy dependency resolution remains available after all providers registered. Core tests/debug assembly passed. No multi-provider fixture validating invocation order; archive split metadata, enabled state overrides, directBoot and factory ownership still incomplete. GBox selected E0 delegates ordered provider list to framework but producer ordering not fully traced; no claim exact GBox parity or original App fault fix.
+
+### Provider alias recursive initialization (2026-12-13)
+
+Registry previously created separate Entry per semicolon authority and guarded initialization by queried alias. A provider querying its own alternate alias during onCreate could enter factory a second time before instances were published. Registration now shares one Entry across aliases and ThreadLocal guard keys Entry identity, rejecting same-thread alias recursion. Core tests/debug build passed; no alias recursion device fixture yet. Concurrent creation/map access, replacement invalidation, instance/user keys and partially attached framework maps remain unresolved. No original App fix claimed; full objective active.
