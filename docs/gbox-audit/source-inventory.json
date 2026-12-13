@@ -3373,14 +3373,16 @@
     "sha256": "b358a36184a9f65d41220d7cba00c15d96df0a4970126ed32d9382e5c7a718af",
     "bytes": 4510,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read Java wrapper: nullable framework JobWorkItem field, getter/setter/constructors, writeParcelable/readParcelable and Creator only. No guest Intent adaptation here; no wrapper transplant needed for direct framework transport. Obfuscated unreachable alternate branches not reproduced."
   },
   {
     "source": "server/virtualservice/job/l.java",
     "sha256": "12540b8d7cd5fd7cd616c12fd6c8d38254aae210bd4fb148d073ffa4747aa542",
     "bytes": 141,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read single-method execution-removal listener a(int hostJobId), implemented by ProxyJobService.a to remove context. Existing OpenGBox cleanup maps provide analogous role; lifecycle equivalence still unverified."
   },
   {
     "source": "server/virtualservice/job/m.java",
