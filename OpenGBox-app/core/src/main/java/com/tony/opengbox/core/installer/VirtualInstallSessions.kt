@@ -13,7 +13,8 @@ import org.json.JSONObject
 internal class VirtualInstallSessions(private val context: Context) {
     private val root = File(context.filesDir, "container/install-sessions").apply { mkdirs() }
     private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
-    private fun metadata(id: Int) = JSONObject(File(dir(id), "session.json").readText())
+    private fun metadata(id: Int) = android.util.AtomicFile(File(dir(id), "session.json"))
+        .openRead().bufferedReader().use { JSONObject(it.readText()) }
     private fun info(id: Int): PackageInstaller.SessionInfo {
         val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
         HiddenApi.setInstanceObject(result, "appPackageName", metadata(id).optString("package"))
@@ -186,9 +187,20 @@ internal class VirtualInstallSessions(private val context: Context) {
                 .putExtra(PackageInstaller.EXTRA_STATUS, if (success) PackageInstaller.STATUS_SUCCESS else PackageInstaller.STATUS_FAILURE)
                 .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
             if (outcome is InstallOutcome.Success) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, outcome.app.packageName)
-            sender.sendIntent(context, 0, result, null, null)
             val meta = metadata(id).put("state", if (success) "installed" else "failed")
-            File(dir(id), "session.json").writeText(meta.toString())
+                .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
+                .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            val atomic = android.util.AtomicFile(File(dir(id), "session.json"))
+            val output = atomic.startWrite()
+            try {
+                output.write(meta.toString().toByteArray(Charsets.UTF_8))
+                atomic.finishWrite(output)
+            } catch (failure: Exception) {
+                atomic.failWrite(output)
+                throw failure
+            }
+            runCatching { sender.sendIntent(context, 0, result, null, null) }
+                .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
         }, "opengbox-install-$id").start()
     }
 }

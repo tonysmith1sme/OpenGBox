@@ -362,3 +362,7 @@ commit此前删除旧base/split后复制，并吞split复制异常继续登记�
 ## 虚拟session按manifest选择base
 
 VirtualInstallSessions.commit曾按base.apk或<package>.apk文件名猜base，且生成未使用payload.apks浪费磁盘/时间。现按AXML选择唯一无splitName且包名有效的base，校验非空session声明包名与实际一致；多个base或无base明确失败。删除无用ZIP生成。core单元测试与debug构建通过；任意上传名的真实公开Session commit回调设备测试未完成。seal/重复commit/写流存活/回调发送异常仍是明确缺口。
+
+## session终态先于结果通知
+
+commit此前sender.sendIntent失败会跳过状态写入，已安装session仍为open。现用AtomicFile先保存installed/failed、status与message，再隔离IntentSender发送异常并记录；metadata读取也走AtomicFile.openRead以恢复备份。最终core单元测试与debug构建通过。未有失效IntentSender设备注入测试；重复commit、并发metadata写、abandon竞态及session封存仍未补齐，不宣称会话状态机完成。
