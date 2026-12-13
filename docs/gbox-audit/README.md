@@ -707,3 +707,7 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### Service start generation guard (2026-12-13)
 
 Compared client/virtualservice/g.java stopServiceIfNecessary: a numbered stop must match the latest startId; -1 is unconditional. GuestServiceHost now records the dispatched ID in both local and remote start paths and rejects stale stopSelf requests before changing started state. This prevents an older asynchronous request from stopping a newer service start. Core unit tests and debug APK assembly passed offline. No new live guest service lifecycle test was run; per-filter binding groups/onRebind and runtime Play/Xiaohongshu verification remain open.
+
+### Destroy callback ownership (2026-12-13)
+
+GuestServiceHost previously posted destruction to main, then executed the same callback on the calling thread after a five-second timeout while the original remained queued. Removed this duplicate/off-main fallback. A delayed callback stays owned by main. Destruction also checks the Running record identity and clears its idle timer, local connection records and pending foreground requirement. GBox g.d.callDestroyLocked confirms main-thread onDestroy dispatch; its unbounded wait under lock is not copied. Offline core unit tests and debug assembly passed; delayed-main runtime coverage remains missing. Binding-group lifecycle is still open.

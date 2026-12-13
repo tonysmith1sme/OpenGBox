@@ -483,7 +483,12 @@ class GuestServiceHost(
     private fun key(cn: ComponentName): String = "${cn.packageName}/${cn.className}"
 
     private fun stopInstance(r: Running) {
-        running.remove(key(r.component))
+        val serviceKey = key(r.component)
+        if (running[serviceKey] !== r) return
+        running.remove(serviceKey)
+        pendingStops.remove(serviceKey)?.let { main.removeCallbacks(it) }
+        connectionOf.entries.removeAll { it.value == serviceKey }
+        foregroundRequired.remove(serviceKey)
         // 前台通知必须一起撤掉，否则服务已销毁、通知栏还常驻（"划不掉的通知"）
         foregroundIds.remove(key(r.component))?.let { id ->
             runCatching { foregroundNotifier?.invoke(r.component.packageName, id, null) }
@@ -497,39 +502,22 @@ class GuestServiceHost(
                 r.service.onDestroy()
             }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
         }
-        if (lifecycleAffinity.remove(key(r.component)) == true &&
-            Looper.myLooper() !== Looper.getMainLooper()
-        ) {
-            // 同步排到主线程并等它跑完（停服务通常不需要立刻返回，但顺序要对）
+        lifecycleAffinity.remove(key(r.component))
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            // A wait timeout does not cancel an enqueued callback. Never run a
+            // second copy on the Binder thread: Lifecycle requires real main.
             val latch = java.util.concurrent.CountDownLatch(1)
-            android.os.Handler(Looper.getMainLooper()).post {
+            val posted = main.post {
                 try {
                     destroy()
                 } finally {
                     latch.countDown()
                 }
             }
-            runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }
-        } else if (Looper.myLooper() !== Looper.getMainLooper()) {
-            // 非主线程调进来的 onUnbind/onDestroy 一样会踩 Lifecycle 的主线程断言。
-            // `lifecycleAffinity` 只记了"非主线程创建的"服务，那些在主线程建的服务
-            // （端点服务就是）从 binder 线程被解绑时会绕过上面那条分支 —— 实测就是
-            // `IllegalStateException: Method handleLifecycleEvent must be called on
-            // the main thread`，服务当场被销毁，Play Store 的 gRPC 端点随之消失，
-            // 于是"点安装毫无反应"。
-            val latch = java.util.concurrent.CountDownLatch(1)
-            android.os.Handler(Looper.getMainLooper()).post {
-                try {
-                    destroy()
-                } finally {
-                    latch.countDown()
-                }
-            }
-            val ok = runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
-            if (!ok) {
-                // 主线程队列被 guest 清过时不硬等：就地跑，至少把资源放开
-                log("service 停止：主线程 5s 内没跑到，就地销毁")
-                destroy()
+            if (!posted) {
+                log("service 销毁无法投递：${r.component.flattenToShortString()}")
+            } else if (!runCatching { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)) {
+                log("service 销毁仍在等待主线程：${r.component.flattenToShortString()}")
             }
         } else {
             destroy()
