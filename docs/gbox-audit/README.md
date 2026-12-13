@@ -971,3 +971,7 @@ Entry now retains normalized distinct authority list captured at registration. S
 ### Mutable ProviderInfo authority device check (2026-12-13)
 
 Extended successful attached-provider fixture to mutate original ProviderInfo.authority inside factory after attachInfo. Both registered aliases still publish/reuse one provider; injected unregistered authority has no instance or registry membership. Device2 tests0.007s passed after test build/current APK installs. Only publication aliases protected; Entry.info still references mutable metadata and infoOf/holder may expose changed authority. Defensive metadata snapshot and full production host path remain unresolved; do not claim full metadata isolation. Original workflows/full objective active.
+
+### Provider metadata copy boundaries (2026-12-13)
+
+Registry now copies ProviderInfo on registration, infoOf queries and holder construction; copies ApplicationInfo and provider metaData Bundle so common mutable metadata does not alias caller-owned objects. Factory closure still uses host's original mutable ProviderInfo for attach/fill; registered snapshot may therefore precede runtime sourceDir adjustments, requiring coordinated finalized metadata construction. Copies are not deep for arrays/nested Bundle objects or ApplicationInfo metaData. Core tests/debug build passed; no mutation device assertion for infoOf yet. This is partial metadata boundary, not full isolation/update/user lifecycle. Original App faults/full objective remain open.

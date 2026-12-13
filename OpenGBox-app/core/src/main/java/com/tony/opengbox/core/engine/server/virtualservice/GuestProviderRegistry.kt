@@ -46,7 +46,7 @@ object GuestProviderRegistry {
     fun register(info: ProviderInfo, factory: () -> ContentProvider) {
         val authority = info.authority ?: return
         val aliases = authority.split(';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val entry = Entry(info, aliases, factory)
+        val entry = Entry(copyInfo(info), aliases, factory)
         aliases.forEach { a ->
             entries[a] = entry
         }
@@ -56,7 +56,12 @@ object GuestProviderRegistry {
     fun instanceFor(authority: String): ContentProvider? = synchronized(this) { instances[authority] }
 
     /** 已登记（可能还没实例化）的 authority 的 ProviderInfo —— 给包管理视图用。 */
-    fun infoOf(authority: String): ProviderInfo? = entries[authority]?.info
+    fun infoOf(authority: String): ProviderInfo? = entries[authority]?.info?.let(::copyInfo)
+
+    private fun copyInfo(info: ProviderInfo): ProviderInfo = ProviderInfo(info).apply {
+        applicationInfo = info.applicationInfo?.let { android.content.pm.ApplicationInfo(it) }
+        metaData = info.metaData?.let { android.os.Bundle(it) }
+    }
 
     fun authorities(): List<String> = entries.keys.sorted()
 
@@ -98,7 +103,7 @@ object GuestProviderRegistry {
             val holderCls = Class.forName("android.app.ContentProviderHolder")
             val holder = holderCls
                 .getDeclaredConstructor(ProviderInfo::class.java)
-                .newInstance(entry.info)
+                .newInstance(copyInfo(entry.info))
             holderCls.declaredFields.firstOrNull { it.name == "provider" }
                 ?.let { f: Field ->
                     f.isAccessible = true
