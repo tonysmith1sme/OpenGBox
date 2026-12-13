@@ -1,0 +1,182 @@
+[
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libBugly_Native.so",
+    "bytes": 199272,
+    "sha256": "d21cb5c4ad6077a5969540a7b76128503b7242f7b83e30162e5cddeae8f63ea3",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libglide-webp.so",
+    "bytes": 448840,
+    "sha256": "0974d3b7da8409c4519756b78416c039dd215e3ac080286c735b05b8dd584997",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libloader32.so",
+    "bytes": 76100,
+    "sha256": "27e64603a5a3ff29c98e8c9cdea7e8ca711d7a91dae25e780f62bfba2fe48de1",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libloader64.so",
+    "bytes": 66928,
+    "sha256": "0eef31607445f74c1284c539ac383ed994f61da271e3150b7e0e92e1f1694c20",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libmmkv.so",
+    "bytes": 483120,
+    "sha256": "8157304cdd1f41a75f95629bc352d52e234009b765f0d4f0d7ccc31884f34149",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libscannative.so",
+    "bytes": 506216,
+    "sha256": "88b4beb0b2a0749be2819627c12ad21bc895000db43a42e011d6082a4d093d7a",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libTransform.so",
+    "bytes": 9928,
+    "sha256": "c84692a70d7a0837f460882a25ad21f8503694008519f4dc8e578e89ec11b176",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libucs-credential.so",
+    "bytes": 310584,
+    "sha256": "44998a8c58cb9dd586ad0d5efbfe1fc044be023d5b9d755dbd78c50839a4cb9e",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libvlitecore32.so",
+    "bytes": 743904,
+    "sha256": "85238d29df6f0c42f42a9bf8bb8c0453935f92137713a2552f0f09c814d937cd",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libvlitecore64.so",
+    "bytes": 915888,
+    "sha256": "7b8bd3b2061fc9d6ed86df4f330e5e203fa7003bb2ca18d69861fdcc3cff2b14",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libxcrash_dumper.so",
+    "bytes": 113664,
+    "sha256": "8a6b82d6a1f0c7a56110a8cc4cd681016b92360351c082c9f442d20a3486eb31",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/arm64-v8a/libxcrash.so",
+    "bytes": 76152,
+    "sha256": "3ff74756f7b7b7f5856105b1932ef1c9261473a27b71437cd5418206391d8410",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libBugly_Native.so",
+    "bytes": 182308,
+    "sha256": "a9946a57c1a8889006b077f50a0a60b2e43b522f60fa13bcf586a506f8b7b10e",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libglide-webp.so",
+    "bytes": 284376,
+    "sha256": "c75fa1258628b6a13f79189bf331afab74c50f3f0165c261800d5d24060d08ae",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libloader32.so",
+    "bytes": 76100,
+    "sha256": "27e64603a5a3ff29c98e8c9cdea7e8ca711d7a91dae25e780f62bfba2fe48de1",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libloader64.so",
+    "bytes": 66928,
+    "sha256": "0eef31607445f74c1284c539ac383ed994f61da271e3150b7e0e92e1f1694c20",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libmmkv.so",
+    "bytes": 281168,
+    "sha256": "6b7a26af8981d82893a9f3aae96c3e9495f4395b160611c3d35bde0789c8d9c4",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libscannative.so",
+    "bytes": 313164,
+    "sha256": "fcd0c5729d10eb1df172b8aea8cf2544fe6933b697382dadbf0364990fae1831",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libTransform.so",
+    "bytes": 17960,
+    "sha256": "38e91b3950a3c39556c798d2db3db4fc035bb82a678b03ec498897373c6024c7",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libucs-credential.so",
+    "bytes": 243388,
+    "sha256": "f9d9bd8b7f25d86619cf7baef6b222d0eaf7110b7eb72a683d761c272bf06715",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libvlitecore32.so",
+    "bytes": 743904,
+    "sha256": "cef8f6c08d8e6612ce7b3dcb972e3f07b98c7adc531140849eeb1a729105486e",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libvlitecore64.so",
+    "bytes": 915888,
+    "sha256": "d6f120b4b54d5e1bc776f2e2fea25fa4e021324fae92493aab064c0c6a8f1f37",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libxcrash_dumper.so",
+    "bytes": 75784,
+    "sha256": "9fcedd59b7b011bccdb701bd867248e91e9fc48249ddcc6b47a5310277cde599",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/lib/armeabi-v7a/libxcrash.so",
+    "bytes": 51044,
+    "sha256": "b788f747e55bc782ba5e4af74d6b0fb5d5ce65820bd592579b3019759d12b438",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/libpreload32.so",
+    "bytes": 126280,
+    "sha256": "3e99607258bb122a3519802c225b65aed88beedaad5285dda73b8ac192d81da8",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/libpreload64.so",
+    "bytes": 184584,
+    "sha256": "e606dba49fe3f4aa6a6fedff7c5721e649a789af638477f7de0e1aa48c195c9a",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/preset_apps/gbox-helper.apk",
+    "bytes": 7012673,
+    "sha256": "8dc144008507189ff36b88a25fc9b067f5c832edba3e9e50c8e663e4ec9323d4",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/preset_apps/gpstore400013.apk",
+    "bytes": 61718181,
+    "sha256": "c56dedb39391b25ab35b25d8045300f0147582026a74d2d8f1e581b2cebcb88a",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/preset_apps/MG-250952077.apk",
+    "bytes": 39732061,
+    "sha256": "ff7bffc4af468cd0e706f72da632be2bff4dab9689b08f8ef53b0e302e0c721a",
+    "status": "unreviewed"
+  },
+  {
+    "source": ".analysis/apktool/assets/preset_apps/MGC.apk",
+    "bytes": 3468804,
+    "sha256": "0914021aaeb27ca254fe8dff7bae791568f82009ebd5ffce286b3e4abd19e111",
+    "status": "unreviewed"
+  }
+]

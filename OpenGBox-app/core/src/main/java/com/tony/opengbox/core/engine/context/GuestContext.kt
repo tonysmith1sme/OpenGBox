@@ -121,6 +121,13 @@ class GuestContext(
 
     override fun getPackageResourcePath(): String = applicationInfo.publicSourceDir
 
+    override fun createPackageContext(packageName: String, flags: Int): Context {
+        // The host PMS cannot create a Context for a package installed only in
+        // the container. Self lookup must preserve the guest resource/code view.
+        if (packageName == guestPackage) return this
+        return super.createPackageContext(packageName, flags)
+    }
+
     /**
      * Activity / AppCompat 在 `applyOverrideConfiguration`、`createConfigurationContext`
      * 这类调用里会"基于当前 Context 派生一个新 Context"。

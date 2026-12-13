@@ -64,3 +64,13 @@ GBox server/virtualservice/pm/e.java 的 user_component_state_<user> SharedPrefe
 依据 server/virtualservice/pm/e.b.c 的 package + 分隔符前缀清理，ComponentStateStore 新增同锁事务内按包删除；AppInstaller.uninstall 在移除登记前清理对应 app.userId / instanceId 的状态。共享 ContainerPaths.componentStateDir，避免启动和卸载路径漂移。升级安装继续保留状态。
 
 验证：core:testDebugUnitTest、debug 与 androidTest APK 构建通过；覆盖安装后 ComponentStateStoreTest 2 tests 通过，新增验证删除 example.app 的所有组件且保留 example.application 的状态。没有为验证清理而卸载真实用户应用；完整卸载/重装设备链仍待验证。
+
+## 包 Context 与网络安全配置审查
+
+GBox p000/s3.f 用 createPackageContext(pkg,3) 获取通知资源；client/k 也用此接口创建 Service 和加载类。OpenGBox GuestContext 原先全部委托宿主，对仅虚拟安装的自身包会 NameNotFoundException。现自身包返回当前 guest Context，保留资源和类加载器；系统/宿主包仍委托系统。其他虚拟包 Context 仍待实现，不能通过 GuestAppRuntime.get 强行初始化另一个 Application（会改变进程身份）。
+
+新增 binary-inventory.json，覆盖当前解包目录 lib 下全部 SO 与 assets 下 APK/SO/DEX/JAR，记录长度及 SHA256，全部仍标 unreviewed。此清单不代表原生反编译完成，也不覆盖动态下载产物。
+
+新发现：p000/r0 在 SDK>=30 且 GMS 服务时清理 ApplicationConfig.sInstance 并调用 NetworkSecurityConfigProvider.handleNewApplication；client/k.X0 在 GMS guest 的 networkSecurityConfigRes 非零时于 makeApplication 前清空旧实例。client/k 中还存在 guest/host 配置安装与回退分支（约 532–768），需回看 dex 补全后再融合。当前不能仅清空 singleton 而缺少后续安装。
+
+上述自身包 Context 修复验证：core 单元测试、debug / androidTest 构建通过；模拟器 GuestPackageContextTest 1 test 通过，覆盖自身包两类 flags、资源/类加载器保留、android 包遵循宿主委托结果和缺失包异常。最初测试错误假定 createPackageContext("android") 的 packageName 一定为 android，设备实际遵循宿主 Context 的 framework 特例；改为比较宿主同调用的结果后通过。新版已覆盖安装。未验证跨虚拟包 Context 与 WebView 初始化。
