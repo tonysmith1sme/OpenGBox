@@ -55,7 +55,19 @@ class GuestNativeLibs(
                         .forEach { entry ->
                             val name = entry.name.substringAfterLast('/')
                             val target = File(dir, name)
-                            if (!target.isFile || target.length() != entry.size) {
+                            val currentCrc = if (target.isFile && target.length() == entry.size) {
+                                java.util.zip.CRC32().also { crc ->
+                                    target.inputStream().use { input ->
+                                        val buffer = ByteArray(16384)
+                                        var count = input.read(buffer)
+                                        while (count >= 0) {
+                                            if (count > 0) crc.update(buffer, 0, count)
+                                            count = input.read(buffer)
+                                        }
+                                    }
+                                }.value
+                            } else -1L
+                            if (currentCrc != entry.crc) {
                                 zip.getInputStream(entry).use { input ->
                                     target.outputStream().use { output -> input.copyTo(output) }
                                 }
@@ -75,9 +87,10 @@ class GuestNativeLibs(
     companion object {
         /** `lib/arm64-v8a/libfoo.so` → `arm64-v8a`；不是 lib 条目返回 null。 */
         fun entryAbi(entryName: String): String? {
-            if (!entryName.startsWith("lib/")) return null
+            if (!entryName.startsWith("lib/") || !entryName.endsWith(".so")) return null
             val parts = entryName.split('/')
-            return if (parts.size >= 3 && parts[1].isNotEmpty()) parts[1] else null
+            return if (parts.size == 3 && parts[1].isNotEmpty() && parts[1] != ".."
+                && parts[2].isNotEmpty() && '\\' !in entryName) parts[1] else null
         }
 
         /** 按设备首选顺序取交集：设备最优先的 ABI 有库就用它。 */

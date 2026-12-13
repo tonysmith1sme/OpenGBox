@@ -184,3 +184,9 @@ d 提供不同版本 finishActivity 参数和 orientation 回退，JADX 父 Acti
 i 的 ABI 扫描拒绝含 ../ 的条目，目录扫描合并全部 APK；native copy 分别尝试32/64 ABI，容忍 -114/-113，构造 handle 后强制 extractNativeLibs。当前项目需对照 split 原生库选择及多架构加载，而不是仅采用主 APK ABI。
 
 client/k.U0 旧 target 兼容：target<9 permitNetwork，SDK>=24且host target>=24时调用文件URI死亡禁用；混淆分支同时出现24/104阈值，尚不确认实际分支。target<21 Message recycle 与 AlarmManager targetSdk 适配继续待审。此批仅审查，未作未经验证的行为移植。清单21项 reviewed-with-open-items、1000项 unreviewed。
+
+## 原生库提取更新一致性
+
+对照 compat/i 的有效 lib 条目扫描，收紧 entryAbi 为直接 lib/<abi>/<name>.so，排除 ../、嵌套和反斜线条目。发现 GuestNativeLibs 原先只比较长度，同尺寸升级会保留旧 SO；现比较 ZIP CRC 与目标文件 CRC，不同则重新提取。新增同长度不同内容升级和无效条目 ABI 测试。此项为本项目已证实缺口修复，不声称 GBox 使用同一 CRC 缓存算法。原子提取、旧库清理及32/64双目录仍未补齐。
+
+验证：core:testDebugUnitTest（含新增原生库更新测试）及 app:assembleDebug 通过。未做真实应用升级后的 JNI 加载设备验证。
