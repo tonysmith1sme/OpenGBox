@@ -13,7 +13,7 @@ import java.lang.reflect.Method
  *
  * 做法：[ServiceBinderSpoofer] 换掉 `wifi` 服务，按方法名应答：
  * - `getScanResults*` / `getConfiguredNetworks*` → 空列表
- * - `getWifiEnabledState` / `isWifiEnabled` → 已启用
+ * - Wi-Fi 开关与扫描能力查询 → 真实系统值，避免错误判断连接可用性
  * - `getConnectionInfo*` → **仍转发真实值**：`WifiInfo` 在 SDK 里没有公开构造函数，
  *   字段也是非 SDK 成员（hidden API 会过滤），造不出可信对象。这条是已知限制。
  *
@@ -71,14 +71,6 @@ class WifiSpoofer(
             method.startsWith("getNetworkSuggestions") ->
             ServiceBinderSpoofer.fabricated(emptyListFor(returnType))
 
-        method.startsWith("getWifiEnabledState") ->
-            ServiceBinderSpoofer.fabricated(ENABLED_STATE)
-
-        method.startsWith("isWifiEnabled") ||
-            method.startsWith("isScanAlwaysAvailable") ||
-            method.startsWith("isEnhancedPowerReportingSupported") ->
-            ServiceBinderSpoofer.fabricated(true)
-
         else -> null
     }
 
@@ -107,9 +99,6 @@ class WifiSpoofer(
     }
 
     private companion object {
-        /** `WifiManager.WIFI_STATE_ENABLED`。 */
-        const val ENABLED_STATE = 3
-
         @Suppress("unused")
         fun unused(method: Method) = method
     }
