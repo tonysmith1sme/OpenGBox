@@ -19,6 +19,7 @@ class ContainerJobService : JobService() {
             ).getInt(null)
         }.getOrNull()
     private val startTransaction by lazy { transaction("startJob", "android.app.job.IJobService") }
+    private val networkTransaction by lazy { transaction("onNetworkChanged", "android.app.job.IJobService") }
     private val stopTransaction by lazy { transaction("stopJob", "android.app.job.IJobService") }
     private val dequeueTransaction by lazy { transaction("dequeueWork") }
     private val finishedTransaction by lazy { transaction("jobFinished") }
@@ -74,6 +75,16 @@ class ContainerJobService : JobService() {
             finally { cleanup(current) }
         }
         return true
+    }
+
+    override fun onNetworkChanged(params: JobParameters) {
+        if (active[params.jobId] == null) return
+        val service = binders[params.jobId] ?: return
+        val code = networkTransaction ?: return
+        runCatching { dispatch(service, code, params) }
+            .onFailure {
+                com.tony.opengbox.core.engine.logger.Logger.i("job network-change forwarding failed id=" + params.jobId)
+            }
     }
 
     override fun onDestroy() {
