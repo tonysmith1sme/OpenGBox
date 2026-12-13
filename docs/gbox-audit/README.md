@@ -812,3 +812,7 @@ SelfServiceConnector ignored onServiceDisconnected while initial bind waited, de
 ### Agent death identity guard (2026-12-13)
 
 Broker death callbacks now capture exact Agent Binder and reject old callbacks whose slot already points to a replacement before removing cache. Reconnect clears previous recipient and unlinks it so replacement can register death. Core tests/debug build passed. This is partial: connection publication/recipient registry and watcher generations still need a coordinated atomic state model, link failure handling and real replacement/death fixture. No blocking broker-wide monitor added around connector wait. Not evidence original faults fixed.
+
+### Atomic Agent cache bookkeeping (2026-12-13)
+
+Grouped cache lookup/old recipient removal, connection publication, and accepted-death cache/recipient/watch snapshot under the same agents monitor. Connector wait remains outside monitor; death notifications also run outside it. Rechecks existing live Agent after waiting before publication. Core unit tests/debug assembly passed. Still incomplete: concurrent successful connector handles can remain bound; linkToDeath failure and immediate-death publication race, WATCH registration generation and per-slot connection ownership need coordinated redesign/runtime fixture. This increment does not claim a complete death protocol or original App fix.
