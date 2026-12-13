@@ -88,3 +88,9 @@ GBox p000/s3.f 用 createPackageContext(pkg,3) 获取通知资源；client/k 也
 设备已明确失败字段为 ApplicationInfo.networkSecurityConfigRes（并非证明 ROM 删除字段）。复用 InstallerTransport 的 native attached-thread 模式新增 NativeFields：GetFieldID / GetStaticFieldID + ToReflectedField 返回真实字段句柄，避免固定 ART 偏移。接入资源 ID 复制及 ApplicationConfig.sInstance 访问。仍需验证后续 install 方法是否同样受限。
 
 NativeFields 验证：三 ABI 构建、core 单元测试通过；新 APK 覆盖安装并启动 microG，最新进程不再报 networkSecurityConfigRes 字段缺失，而推进到 NetworkSecurityConfigProvider.install(Context) 的 NoSuchMethodException。说明字段句柄链实际通过，但方法仍受隐藏 API 限制；尚未修改 singleton，原配置保留。下一步需同样为隐藏静态方法提供原生解析/调用入口，不能宣称网络配置安装完成。
+
+## 隐藏静态方法句柄
+
+NativeMethods 使用与 NativeFields 相同的 attached-thread JNI 路径，GetStaticMethodID + ToReflectedMethod 解析 install(Context)，然后在原调用线程 invoke，保留初始化线程语义。另核对 GBox proxy/StubService 约 644/837：在服务获取/绑定前调用 r0.b；am/f 约484 在 SDK>=30、虚拟 GMS 进程且 J(ServiceInfo) 命中时清理配置。服务入口仍待融合，不能用 Application 入口覆盖其验证范围。
+
+验证：三 ABI、core 单元测试及 debug 构建通过；覆盖安装 microG 最新进程从 NoSuchMethodException 推进到 InvocationTargetException，证明隐藏方法已成功解析并被调用。补充区分方法抛错但 singleton 已更新（GBox H0 同样检查该状态）与 singleton 仍为空的失败；前者记录 ready，后者恢复旧配置并报告实际 cause。该最后诊断分支尚未在设备复验，不能据此判定 XML 已生效。

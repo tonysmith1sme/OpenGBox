@@ -16,8 +16,7 @@ internal object GuestNetworkSecurity {
             val config = Class.forName("android.security.net.config.ApplicationConfig")
             val singleton = com.tony.opengbox.core.engine.reflect.NativeFields.find(config, "sInstance", "Landroid/security/net/config/ApplicationConfig;", true)
             val provider = Class.forName("android.security.net.config.NetworkSecurityConfigProvider")
-            val install = provider.getDeclaredMethod("install", Context::class.java)
-                .apply { isAccessible = true }
+            val install = com.tony.opengbox.core.engine.reflect.NativeMethods.staticContextMethod(provider, "install")
             val previous = singleton.get(null)
             try {
                 singleton.set(null, null)
@@ -27,8 +26,11 @@ internal object GuestNetworkSecurity {
             } catch (failure: Throwable) {
                 // Some Android versions update sInstance before provider insertion
                 // throws. Keep that valid guest instance; otherwise restore host.
-                if (singleton.get(null) == null) singleton.set(null, previous)
-                throw failure
+                if (singleton.get(null) == null) {
+                    singleton.set(null, previous)
+                    throw (failure.cause ?: failure)
+                }
+                log("Guest NetworkSecurityConfig ready for ${context.packageName}; provider install reported ${(failure.cause ?: failure).javaClass.simpleName}")
             }
         }.onFailure {
             log("Guest NetworkSecurityConfig: ${it.javaClass.simpleName}: ${it.message?.take(160)}")
