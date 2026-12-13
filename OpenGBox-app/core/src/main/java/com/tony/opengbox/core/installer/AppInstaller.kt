@@ -149,11 +149,19 @@ class AppInstaller(
         val target = paths.apkFile(userId, info.packageName, instanceId)
         val iconFile = paths.iconFile(userId, info.packageName, instanceId)
 
+        var prepared: File? = null
         return runCatching {
+            val stage = java.nio.file.Files.createTempDirectory(paths.stagingDir(context).toPath(), "commit-").toFile()
+            prepared = stage
+            val stagedBase = File(stage, "base.apk")
+            apk.copyTo(stagedBase)
+            val stagedSplits = splits.mapIndexed { index, file ->
+                File(stage, "split-$index.apk").also { file.copyTo(it) }
+            }
             pkgDir.mkdirs()
             if (target.exists()) target.delete()
-            if (!apk.renameTo(target)) {
-                apk.copyTo(target, overwrite = true)
+            if (!stagedBase.renameTo(target)) {
+                stagedBase.copyTo(target, overwrite = true)
             }
 
             // split APK 落到包目录；重装时先清掉上一份，避免残留旧配置
@@ -162,10 +170,10 @@ class AppInstaller(
             }?.forEach { runCatching { it.delete() } }
 
             val splitPaths = ArrayList<String>(splits.size)
-            splits.filter { it.isFile }.forEachIndexed { index, file ->
+            stagedSplits.forEachIndexed { index, file ->
                 val splitTarget = File(pkgDir, "split-$index.apk")
-                runCatching { file.copyTo(splitTarget, overwrite = true) }
-                    .onSuccess { splitPaths += splitTarget.absolutePath }
+                file.copyTo(splitTarget, overwrite = true)
+                splitPaths += splitTarget.absolutePath
             }
 
             // OBB 不走包目录：guest 读 Android/obb/<pkg>/ 时被路径规则映射到
@@ -205,6 +213,7 @@ class AppInstaller(
             )
             registry.upsert(app)
             InstallOutcome.Success(app, reinstalled = existing != null)
+        }.also { prepared?.deleteRecursively()
         }.getOrElse { t ->
             InstallOutcome.Failure(t.message ?: "安装失败")
         }

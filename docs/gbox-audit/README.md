@@ -350,3 +350,7 @@ ad/a内存在静态默认包集合及序列化/加载方法，本轮只核对构
 b4.b在插入包装Provider后又调用j恢复原Provider，JADX逻辑与成功标志存在疑点，必须回看smali/运行状态，不推断安装一直生效。当前OpenGBox的PackageManager签名应答不是该链的等价实现。此处只记录接口与消费者，不移植认证证书结果改写。原生容器兼容、Provider生命周期和合法KeyStore访问问题仍可独立分析。
 
 新增2项逐文件审查，清单31项reviewed-with-open-items、990项unreviewed。本轮无运行代码改动。
+
+## 安装文件预复制与错误传播
+
+commit此前删除旧base/split后复制，并吞split复制异常继续登记成功。现先将base和全部split复制到独立staging，准备失败不触碰原安装；发布split失败明确返回Failure，不再登记缩短路径列表。输入原文件保留，finally式Result.also清理临时目录，也避免输入恰为已安装base时自删源。core单元测试与debug构建通过。发布阶段仍逐文件替换，错误可能留下部分新文件；完整组回滚/断电恢复、OBB事务及故障注入设备验证未完成，不能称完整原子安装。
