@@ -23,6 +23,8 @@ class ProcessAgent(
     private val log: (String) -> Unit = {},
 ) : DescriptorBinder(CrossProcProtocol.AGENT_DESCRIPTOR) {
 
+    private val remoteBindings = java.util.concurrent.ConcurrentHashMap<IBinder, Pair<String, String?>>()
+
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         if (code == CrossProcProtocol.CODE_PING) {
             reply?.writeNoException()
@@ -46,13 +48,17 @@ class ProcessAgent(
 
         when (code) {
             CrossProcProtocol.CODE_BIND -> {
+                val token = requireNotNull(request.bindingToken) { "Missing binding token" }
+                check(!remoteBindings.containsKey(token)) { "Binding token already registered" }
                 val binder = guestServices.bindAndGet(intent, request.callerPackage)
+                if (binder != null) remoteBindings[token] = request.targetPackage to request.className
                 BinderCall.writeBinderResult(reply ?: return true, binder)
                 return true
             }
 
             CrossProcProtocol.CODE_UNBIND -> {
-                guestServices.unbindComponent(request.targetPackage, request.className)
+                val token = requireNotNull(request.bindingToken) { "Missing binding token" }
+                remoteBindings.remove(token)?.let { (pkg, cls) -> guestServices.unbindComponent(pkg, cls) }
                 reply?.writeNoException()
                 return true
             }

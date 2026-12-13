@@ -89,7 +89,7 @@ class CrossProcClient(
                 CrossProcProtocol.CODE_BIND,
             ) { data ->
                 CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
-                    request.callerPackage, request.targetPackage, request.className, null, request.intent))
+                    request.callerPackage, request.targetPackage, request.className, null, request.intent, bindingToken = binding.notifier))
             }
 
             if (binder != null) {
@@ -128,7 +128,7 @@ class CrossProcClient(
                 CrossProcProtocol.CODE_UNWATCH,
             ) { data ->
                 CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
-                    binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent))
+                    binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent, bindingToken = binding.notifier))
                 data.writeStrongBinder(binding.notifier)
             }
             BinderCall.transactVoid(

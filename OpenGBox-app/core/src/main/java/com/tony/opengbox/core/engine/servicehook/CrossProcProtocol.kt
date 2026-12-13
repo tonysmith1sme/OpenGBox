@@ -66,6 +66,7 @@ object CrossProcProtocol {
         val intentUri: String?,
         val intent: Intent? = null,
         val processName: String? = intent?.getStringExtra("opengbox.guestProcess"),
+        val bindingToken: IBinder? = null,
     )
 
     fun writeRequest(data: Parcel, descriptor: String, code: Int, request: Request) {
@@ -74,22 +75,24 @@ object CrossProcProtocol {
     }
 
     fun writePayload(data: Parcel, request: Request) {
-        data.writeInt(4) // protocol version; all in-app endpoints upgrade together
+        data.writeInt(5) // protocol version; all in-app endpoints upgrade together
         data.writeString(request.callerPackage)
         data.writeString(request.targetPackage)
         data.writeString(request.className)
+        data.writeStrongBinder(request.bindingToken)
         data.writeString(request.processName)
         data.writeTypedObject(request.intent ?: decodeIntent(request.intentUri), 0)
     }
 
     fun readRequest(data: Parcel): Request {
-        require(data.readInt() == 4) { "Unsupported cross-process request version" }
+        require(data.readInt() == 5) { "Unsupported cross-process request version" }
         val caller = data.readString().orEmpty()
         val target = data.readString().orEmpty()
         val className = data.readString()
+        val bindingToken = data.readStrongBinder()
         val processName = data.readString()
         val intent = data.readTypedObject(Intent.CREATOR)
-        return Request(caller, target, className, null, intent, processName)
+        return Request(caller, target, className, null, intent, processName, bindingToken)
     }
 
     /** 把 Intent 序列化成可跨进程传输的形式（失败返回 null，由调用方降级）。 */
