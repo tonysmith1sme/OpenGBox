@@ -9,6 +9,27 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class GuestNativeLibsTest {
+    @Test fun failedReplacementPreservesPreviousLibrary() {
+        val root = Files.createTempDirectory("guest-libs-failure").toFile()
+        try {
+            val target = File(root, "libtest.so").apply { writeText("working") }
+            val broken = object : java.io.InputStream() {
+                override fun read(): Int = throw java.io.IOException("injected read failure")
+            }
+            try {
+                GuestNativeLibs.replaceLibrary(target, broken, 4, 0)
+                fail("Read failure must propagate")
+            } catch (expected: java.io.IOException) { }
+            assertEquals("working", target.readText())
+            assertEquals(listOf("libtest.so"), root.listFiles()!!.map { it.name })
+            try {
+                GuestNativeLibs.replaceLibrary(target, "bad".byteInputStream(), 3, 0)
+                fail("Checksum mismatch must reject replacement")
+            } catch (expected: IllegalStateException) { }
+            assertEquals("working", target.readText())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun sameSizeUpdateReplacesNativeLibrary() {
         val root = Files.createTempDirectory("guest-libs").toFile()
         try {

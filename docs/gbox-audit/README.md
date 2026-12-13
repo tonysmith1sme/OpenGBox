@@ -190,3 +190,7 @@ client/k.U0 旧 target 兼容：target<9 permitNetwork，SDK>=24且host target>=
 对照 compat/i 的有效 lib 条目扫描，收紧 entryAbi 为直接 lib/<abi>/<name>.so，排除 ../、嵌套和反斜线条目。发现 GuestNativeLibs 原先只比较长度，同尺寸升级会保留旧 SO；现比较 ZIP CRC 与目标文件 CRC，不同则重新提取。新增同长度不同内容升级和无效条目 ABI 测试。此项为本项目已证实缺口修复，不声称 GBox 使用同一 CRC 缓存算法。原子提取、旧库清理及32/64双目录仍未补齐。
 
 验证：core:testDebugUnitTest（含新增原生库更新测试）及 app:assembleDebug 通过。未做真实应用升级后的 JNI 加载设备验证。
+
+## 原生库单文件原子替换
+
+GuestNativeLibs 更新先写同目录临时文件，fsync 并核对大小/CRC 后 ATOMIC_MOVE 替换目标，失败 finally 清理临时文件。故障注入测试覆盖读取异常及错误CRC均保留旧库；同尺寸更新测试继续通过。core:testDebugUnitTest 与 app:assembleDebug 通过。此为本项目一致性修复，不声称来自GBox相同算法。整组APK失败传播、旧库残留清理、跨进程提取协调及真实JNI设备加载尚未完成。

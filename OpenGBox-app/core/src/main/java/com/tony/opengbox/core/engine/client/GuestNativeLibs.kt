@@ -69,7 +69,7 @@ class GuestNativeLibs(
                             } else -1L
                             if (currentCrc != entry.crc) {
                                 zip.getInputStream(entry).use { input ->
-                                    target.outputStream().use { output -> input.copyTo(output) }
+                                    replaceLibrary(target, input, entry.size, entry.crc)
                                 }
                             }
                             // 必须可执行，否则 dlopen 会以 EACCES 失败
@@ -85,6 +85,24 @@ class GuestNativeLibs(
     }
 
     companion object {
+        internal fun replaceLibrary(target: File, input: java.io.InputStream, size: Long, crc: Long) {
+            val staging = File.createTempFile(".native-", ".tmp", target.parentFile)
+            try {
+                val checksum = java.util.zip.CRC32()
+                val copied = java.io.FileOutputStream(staging).use { output ->
+                    val count = java.util.zip.CheckedInputStream(input, checksum).copyTo(output)
+                    output.fd.sync()
+                    count
+                }
+                check(copied == size && checksum.value == crc) { "Native library integrity mismatch" }
+                staging.setReadable(true, false)
+                staging.setExecutable(true, false)
+                java.nio.file.Files.move(staging.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { staging.delete() }
+        }
+
         /** `lib/arm64-v8a/libfoo.so` → `arm64-v8a`；不是 lib 条目返回 null。 */
         fun entryAbi(entryName: String): String? {
             if (!entryName.startsWith("lib/") || !entryName.endsWith(".so")) return null
