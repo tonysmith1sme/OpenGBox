@@ -1096,3 +1096,9 @@ This supersedes the earlier assumption that guests were uninstalled: records had
 AppRegistry no longer catches arbitrary read/parse failures, renames the source to .broken and returns empty. Existing files are parsed strictly (apps array and object entries required); failures propagate, preserving original file and preventing upsert/remove from writing an incomplete replacement snapshot. Missing files retain empty-new-registry behavior. This fixes a proven destructive error-handling path, not the unproven cause of the earlier quarantine. UI error presentation and multi-process writer locking/atomic replacement remain outstanding.
 
 Core tests/debug APK build passed. Added real-file tests for truncated JSON, missing apps array, null entry and directory I/O error: list fails, mutation fails, original bytes/path remain and no .broken file is created. No fault injection on Android yet; original app workflows not declared fixed. Full objective active.
+
+### Registry atomic replacement without destructive fallback (2026-12-13)
+
+writeSnapshot now uses unique same-directory temp file, writes UTF8 through one output stream, requires fd.sync success and uses API26+ Files.move(ATOMIC_MOVE,REPLACE_EXISTING). Removed swallowed fsync failures, shared .tmp collision and delete-old-then-unchecked-rename fallback. Failure propagates while previous registry remains; temp cleanup in finally. Parent directory fsync/power-loss durability and read-modify-write process locking are not established; simultaneous writers can still lose updates.
+
+Core unit tests/debug/test builds passed; both APKs installed. Device RegistryRecoveryTest OK(2),0.033s includes private cache copy of restored7-record registry: update one label through production upsert, reload preserves selected change and every other record, no temp residue. Original registry untouched by test. Does not simulate storage failure or process kill. Full objective/original app verification active.

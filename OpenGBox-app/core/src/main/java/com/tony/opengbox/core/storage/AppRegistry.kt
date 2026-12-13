@@ -97,16 +97,22 @@ class AppRegistry(private val file: File) {
             put(KEY_SCHEMA, SCHEMA)
             put(KEY_APPS, JSONArray().apply { snapshot.apps.forEach { put(toJson(it)) } })
         }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(json.toString())
-        // 先落盘再改名，尽量保证 rename 的原子性语义
-        runCatching { java.io.FileOutputStream(tmp, true).use { it.fd.sync() } }
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
+        val parent = requireNotNull(file.absoluteFile.parentFile)
+        val tmp = File.createTempFile(file.name + ".", ".tmp", parent)
+        try {
+            java.io.FileOutputStream(tmp).use { output ->
+                output.write(json.toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            // API26+ supports NIO atomic replacement. Fail without deleting the
+            // previous registry if the filesystem cannot provide it.
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
     }
-
     private fun toJson(app: InstalledApp): JSONObject = JSONObject().apply {
         put("packageName", app.packageName)
         put("label", app.label)

@@ -7,6 +7,26 @@ import org.junit.Test
 import java.io.File
 
 class RegistryRecoveryTest {
+    @Test fun atomicReplacementPreservesAllRecordsOnDevice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = File(context.filesDir, "container/users/0/apps.json")
+        val scratch = File(context.cacheDir, "registry-write-check-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val copy = File(scratch, "apps.json")
+            source.copyTo(copy)
+            val registry = AppRegistry(copy)
+            val before = registry.list()
+            assertTrue(before.isNotEmpty())
+            val selected = before.first().copy(label = "Atomic write fixture")
+            registry.upsert(selected)
+            val after = AppRegistry(copy).list()
+            assertEquals(before.size, after.size)
+            assertEquals(selected, after.single { it.instanceKey == selected.instanceKey })
+            assertEquals(before.filter { it.instanceKey != selected.instanceKey },
+                after.filter { it.instanceKey != selected.instanceKey })
+            assertEquals(listOf("apps.json"), scratch.list()!!.toList())
+        } finally { scratch.deleteRecursively() }
+    }
     @Test fun validateQuarantinedRegistryWithoutChangingOriginal() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val source = File(context.filesDir, "container/users/0/apps.json.broken")
