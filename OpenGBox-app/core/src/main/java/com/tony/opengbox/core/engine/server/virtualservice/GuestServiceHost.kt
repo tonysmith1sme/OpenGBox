@@ -54,6 +54,7 @@ class GuestServiceHost(
         var connections: Int = 0,
         var binder: IBinder? = null,
         var started: Boolean = false,
+        var lastStartId: Int = 0,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -300,6 +301,7 @@ class GuestServiceHost(
         r.started = true
         registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
+        r.lastStartId = startId
         runCatching {
             r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId)
         }.onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
@@ -365,6 +367,8 @@ class GuestServiceHost(
     fun stopSelf(component: ComponentName?, startId: Int): Boolean {
         val cn = component ?: return false
         val r = running[key(cn)] ?: return false
+        // An older asynchronous start must not stop a newer request.
+        if (startId != -1 && startId != r.lastStartId) return false
         log("service stopSelf: ${cn.flattenToShortString()} startId=$startId")
         r.started = false
         if (r.connections == 0) stopInstance(r)
@@ -467,6 +471,7 @@ class GuestServiceHost(
         r.started = true
         registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
+        r.lastStartId = startId
         runCatching { r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId) }
             .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
         true
