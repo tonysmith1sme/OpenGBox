@@ -13,6 +13,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GuestComponentQueryTest {
+    @Test fun installedBaseManifestsAgreeWithFrameworkIdentity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val apps = ContainerEngine.get(context).registry.list()
+        assertTrue(apps.isNotEmpty())
+        for (app in apps) {
+            val framework = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath, 0))
+            val manifest = com.tony.opengbox.core.installer.ManifestLauncher.resolve(java.io.File(app.apkPath))
+            assertEquals(app.packageName, framework.packageName)
+            assertEquals(framework.packageName, manifest.packageName)
+            assertEquals(framework.longVersionCode, manifest.versionCode)
+            assertTrue("Base declares split: ${app.packageName}", manifest.splitName.isNullOrEmpty())
+        }
+    }
+
     @Test fun selectedSplitArchivesExposeMatchingIdentity() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pkg = requireNotNull(InstrumentationRegistry.getArguments().getString("guestPackage"))

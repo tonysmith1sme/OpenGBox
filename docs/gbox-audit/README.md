@@ -284,3 +284,7 @@ ApkSetIdentity基于已验证AXML结果检查所有split包名、longVersionCode
 ## base身份提交前校验
 
 ApkSetIdentity新增base检查：拒绝带splitName的配置/功能APK作为base，并要求manifest包名/版本与系统inspect结果一致。保留未声明versionCode默认0的Android语义；解析失败无包名仍拒绝。测试覆盖实际base、split伪base、版本差异、解析失败；最终core单元测试与debug构建通过。真实base与该新提交校验的设备端到端仍待补充，签名/依赖和事务未完成。
+
+## 全部登记base身份设备回归
+
+新增installedBaseManifestsAgreeWithFrameworkIdentity，遍历设备registry全部应用，将AXML包名/longVersionCode与系统base archive解析逐项比对，并确认splitName为空。覆盖当前设备的小红书、microG/Play/伴侣、helper、probe及Play下载应用。模拟器1 test通过（0.632s），无缺参数跳过；debug/test APK覆盖安装。只证明当前样本解析一致，不证明所有格式或真实提交事务通过，签名/feature依赖仍待补齐。
