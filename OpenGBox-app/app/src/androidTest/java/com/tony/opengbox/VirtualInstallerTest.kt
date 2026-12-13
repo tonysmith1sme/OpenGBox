@@ -173,7 +173,13 @@ class VirtualInstallerTest {
         val id = virtual.createSession(params)
         try {
             assertEquals("fixture.example.invalid", virtual.getSessionInfo(id)?.appPackageName)
+            assertFalse(virtual.getSessionInfo(id)!!.isActive)
             virtual.openSession(id).use { session ->
+                assertTrue(virtual.getSessionInfo(id)!!.isActive)
+                val second = virtual.openSession(id)
+                second.close()
+                second.close()
+                assertTrue(virtual.getSessionInfo(id)!!.isActive)
                 assertTrue(session.names.isEmpty())
                 for (name in listOf("session.json", "session.json.bak", "session.json.new")) {
                     var denied = false
@@ -197,6 +203,7 @@ class VirtualInstallerTest {
                 // Opening/closing a real public Session exercises the hidden
                 // transport without creating an OS install session.
             }
+            assertFalse(virtual.getSessionInfo(id)!!.isActive)
             assertTrue(java.io.File(context.filesDir, "container/install-sessions/$id/session.json").isFile)
         } finally { virtual.abandonSession(id) }
         assertNull(virtual.getSessionInfo(id))

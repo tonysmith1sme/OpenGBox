@@ -25,6 +25,8 @@ internal class VirtualInstallSessions(
         private val callbackThread = HandlerThread("opengbox-installer-callbacks").apply { start() }
         private val callbackHandler = Handler(callbackThread.looper)
         private val gate = Any()
+        private val openHandles = mutableMapOf<String, Int>()
+        private val committing = mutableSetOf<String>()
         private val writers = mutableMapOf<String, MutableList<Writer>>()
     }
     private fun callback(id: Int, name: String, vararg arguments: Any) {
@@ -39,6 +41,15 @@ internal class VirtualInstallSessions(
         }
     }
     private fun key(id: Int) = File(root, id.toString()).absolutePath
+    private fun isActive(id: Int) = synchronized(gate) {
+        (openHandles[key(id)] ?: 0) > 0 || key(id) in committing
+    }
+    private fun changeActive(id: Int, action: () -> Unit) = synchronized(gate) {
+        val before = isActive(id)
+        action()
+        val after = isActive(id)
+        if (before != after) callback(id, "onSessionActiveChanged", after)
+    }
     private fun progress(id: Int, value: Float, add: Boolean = false) = synchronized(gate) {
         requireOpen(id)
         require(value.isFinite()) { "Invalid progress" }
@@ -72,6 +83,7 @@ internal class VirtualInstallSessions(
         requireOwner(id)
         check(metadata(id).optString("state") != "sealed") { "Session is committing" }
         writers.remove(key(id)).orEmpty().forEach { runCatching { it.server.close() } }
+        changeActive(id) { openHandles.remove(key(id)); committing.remove(key(id)) }
         val wasOpen = metadata(id).optString("state") == "open"
         dir(id).deleteRecursively()
         if (wasOpen) callback(id, "onSessionFinished", false)
@@ -87,6 +99,7 @@ internal class VirtualInstallSessions(
         HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package"))
         result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
             .setBoolean(result, meta.optString("state") != "open")
+        result.javaClass.getDeclaredField("active").apply { isAccessible = true }.setBoolean(result, isActive(id))
         result.javaClass.getDeclaredField("progress").apply { isAccessible = true }
             .setFloat(result, meta.optDouble("progress", 0.0).toFloat())
         result.javaClass.getDeclaredField("sessionId").apply { isAccessible = true }.setInt(result, id)
@@ -141,6 +154,17 @@ internal class VirtualInstallSessions(
     }
     private fun session(id: Int): Any {
         requireOwner(id)
+        changeActive(id) { openHandles[key(id)] = (openHandles[key(id)] ?: 0) + 1 }
+        var closed = false
+        fun closeHandle() = synchronized(gate) {
+            if (!closed) {
+                closed = true
+                changeActive(id) {
+                    val remaining = (openHandles[key(id)] ?: 0) - 1
+                    if (remaining <= 0) openHandles.remove(key(id)) else openHandles[key(id)] = remaining
+                }
+            }
+        }
         val iface = Class.forName("android.content.pm.IPackageInstallerSession")
         val transport = object : Binder() {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -169,7 +193,7 @@ internal class VirtualInstallSessions(
                         response.writeNoException()
                         response.writeTypedObject(fd, Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
                     }
-                    8 -> response.writeNoException() // close
+                    8 -> { closeHandle(); response.writeNoException() }
                     10 -> { abandon(id); response.writeNoException() }
                     17 -> { response.writeNoException(); response.writeTypedObject<Parcelable>(null, 0) }
                     else -> return super.onTransact(code, data, reply, flags)
@@ -202,7 +226,7 @@ internal class VirtualInstallSessions(
                 "setClientProgress", "addClientProgress" -> {
                     progress(id, values[0] as Float, method.name == "addClientProgress"); null
                 }
-                "close" -> null
+                "close" -> { closeHandle(); null }
                 "isMultiPackage", "isStaged" -> false
                 "getParentSessionId" -> -1
                 "getChildSessionIds" -> intArrayOf()
@@ -274,6 +298,7 @@ internal class VirtualInstallSessions(
             check(active.none { it.failed }) { "Session write failed" }
             check(active.all { it.closed }) { "Files still open" }
             save(id, metadata(id).put("state", "sealed").put("clientProgress", 1f).put("progress", 0.8f))
+            changeActive(id) { committing.add(key(id)) }
             callback(id, "onSessionProgressChanged", 0.8f)
         }
         Thread({
@@ -309,6 +334,7 @@ internal class VirtualInstallSessions(
             synchronized(gate) {
                 save(id, meta)
                 writers.remove(key(id))
+                changeActive(id) { committing.remove(key(id)); openHandles.remove(key(id)) }
             }
             if (success) callback(id, "onSessionProgressChanged", 1f)
             callback(id, "onSessionFinished", success)
