@@ -100,3 +100,9 @@ NativeMethods 使用与 NativeFields 相同的 attached-thread JNI 路径，GetS
 进一步核对 am/f.J：仅命中宿主包且类名前缀为 ComponentProxyStubs 的代理 Service，不能解释为所有 GMS Service 创建都清空配置。OpenGBox 应针对代理生命周期分析，避免照抄成每个 Service 无条件清空。
 
 设备复验通过 XML 预读，最新 microG 主/服务进程均报告 ready；实际 RuntimeException 为 Failed to install provider as highest priority provider. Provider was installed at position -1，即重复注册已存在的安全 Provider，并非字段或 XML 读取失败。此验证证明 XML 资源可访问且 ApplicationConfig 已设置，尚不证明真实 Google TLS 登录成功。后续应按 GBox r0.e 使用 handleNewApplication 做服务重建，避免重复注册 Provider；原始 H0 的 install 行为已保留且准确记录。
+
+## GMS Service 网络配置重建
+
+依照 p000/r0.b/c/e，SDK>=30 且 Google 三件套 Service 创建前使用 guest Context 调用 handleNewApplication；复用已有 JNI 方法解析和 singleton 失败恢复，不重复执行 install 的 Provider 注册。接入 GuestServiceHost 创建真实 Service 之前。当前只覆盖新建服务入口，已存在服务重复 bind 与系统代理创建消息清理尚未覆盖。
+
+验证：core 单元测试和 app:assembleDebug 通过。覆盖安装并启动 microG，最新服务进程 p6725 多次记录 Guest NetworkSecurityConfig handleNewApplication ready，未出现该入口的反射失败或重复 Provider 注册异常。Application 的 install 仍按既有 GBox H0 路径报告已存在 Provider 的 -1，已建立配置保留。Google 真实登录与长期 TLS 请求未测试；重复绑定、代理 Service 生命周期仍未完成。

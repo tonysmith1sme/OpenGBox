@@ -806,6 +806,7 @@ class GuestServiceHost(
         }
         return runCatching {
             val instance = GuestAppRuntime.get(app, hostContext, log)
+            com.tony.opengbox.core.engine.client.GuestNetworkSecurity.beforeService(instance.context, log)
             mark("runtime")
             val clazz = instance.loader.loadClass(component.className)
             mark("loadClass")
