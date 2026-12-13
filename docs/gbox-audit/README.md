@@ -967,3 +967,7 @@ Added actual CountingProvider fixture; registry factory calls framework attachIn
 ### Provider authority publication snapshot (2026-12-13)
 
 Entry now retains normalized distinct authority list captured at registration. Successful factory publishes only those aliases still owned by same Entry, rather than re-reading mutable ProviderInfo.authority and overwriting replacement ownership. Core tests/debug build passed. No mutation/replacement fixture yet; current requesting caller can still receive an old result after replacement, stale existing instance invalidation and map concurrency remain unresolved. This is publication guard only, not full package update/user isolation. Original faults/full GBox integration outstanding.
+
+### Mutable ProviderInfo authority device check (2026-12-13)
+
+Extended successful attached-provider fixture to mutate original ProviderInfo.authority inside factory after attachInfo. Both registered aliases still publish/reuse one provider; injected unregistered authority has no instance or registry membership. Device2 tests0.007s passed after test build/current APK installs. Only publication aliases protected; Entry.info still references mutable metadata and infoOf/holder may expose changed authority. Defensive metadata snapshot and full production host path remain unresolved; do not claim full metadata isolation. Original workflows/full objective active.

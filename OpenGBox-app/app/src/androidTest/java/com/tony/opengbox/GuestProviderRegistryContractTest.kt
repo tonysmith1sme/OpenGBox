@@ -21,6 +21,7 @@ class GuestProviderRegistryContractTest {
         val suffix = java.util.UUID.randomUUID().toString()
         val first = "fixture.provider.success.$suffix"
         val second = "fixture.provider.alias.$suffix"
+        val injected = "fixture.provider.injected.$suffix"
         val info = ProviderInfo().apply {
             authority = "$first;$second"
             packageName = context.packageName
@@ -32,6 +33,7 @@ class GuestProviderRegistryContractTest {
         GuestProviderRegistry.register(info) {
             factories++
             provider.attachInfo(context, info)
+            info.authority = injected
             provider
         }
         assertSame(provider, GuestProviderRegistry.warmUp(first).getOrThrow())
@@ -40,6 +42,8 @@ class GuestProviderRegistryContractTest {
         assertEquals(1, provider.creates)
         assertSame(provider, GuestProviderRegistry.instanceFor(first))
         assertSame(provider, GuestProviderRegistry.instanceFor(second))
+        assertNull(GuestProviderRegistry.instanceFor(injected))
+        assertFalse(GuestProviderRegistry.authorities().contains(injected))
     }
     @Test fun aliasesShareRecursionGuardAndFailureCanRetry() {
         val suffix = java.util.UUID.randomUUID().toString()
