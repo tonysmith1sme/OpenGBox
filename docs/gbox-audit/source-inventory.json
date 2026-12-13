@@ -6199,7 +6199,8 @@
     "sha256": "dd8fee01f12e4303ae868ef8dcad9e9f71ce735ea60e14850f4f7e2a52c87c41",
     "bytes": 14574,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read JobScheduler hook, decoded registration strings: cancel/cancelAll/getAllPendingJobs/schedule/scheduleAsPackage/getPendingJob/enqueue/getAllPendingJobsInNamespace. API34/33preview shifts id argument; namespace query routes same UID list. scheduleAsPackage routes container targets via h2 else super with SecurityException failure. Full super hook/target predicate semantics unresolved; no blind namespace regression port."
   },
   {
     "source": "p000/t8.java",
