@@ -44,6 +44,8 @@ class GuestProviderHost(
             (info.processName ?: app.packageName) == current
         }.sortedByDescending { it.initOrder }
         if (providers.isEmpty()) return Result(emptyList(), emptyList())
+        // Bootstrap also shares one factory across all providers in this installation.
+        val factory = componentFactory ?: GuestComponentFactory(loader, providers.first().applicationInfo)
 
         val created = ArrayList<String>(providers.size)
         val failed = ArrayList<Pair<String, String>>(0)
@@ -77,8 +79,7 @@ class GuestProviderHost(
                 if (!ContentProvider::class.java.isAssignableFrom(clazz)) {
                     error("不是 ContentProvider")
                 }
-                val provider = (componentFactory ?: GuestComponentFactory(loader, info.applicationInfo))
-                    .provider(loader, className)
+                val provider = factory.provider(loader, className)
                 provider.attachInfo(context, info)
                 // attachInfo invokes onCreate; never initialize the provider twice.
                 // 顺手填本进程的 mProviderMap（首次解析靠 AMS 代理应答，
