@@ -10,6 +10,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun missingGuestServiceReportsNullBindingThroughBroker() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val client = com.tony.opengbox.core.engine.servicehook.CrossProcClient(context) { logs.add(it) }
+        val events = java.util.concurrent.LinkedBlockingQueue<String>()
+        val component = android.content.ComponentName("fixture.missing", "fixture.missing.Worker")
+        val connection = object : android.content.ServiceConnection {
+            override fun onServiceConnected(name: android.content.ComponentName?, service: android.os.IBinder?) {
+                events.add("connected")
+            }
+            override fun onServiceDisconnected(name: android.content.ComponentName?) { events.add("disconnected") }
+            override fun onNullBinding(name: android.content.ComponentName?) {
+                events.add(if (name == component) "null" else "wrong-component")
+            }
+        }
+        try {
+            assertTrue(client.bind(Intent().setComponent(component), connection, context.packageName, component.packageName))
+            assertEquals("null", events.poll(20, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(logs.toString(), logs.any { it.contains("crossproc: bind fixture.missing/fixture.missing.Worker binder=false") })
+        } finally { assertTrue(client.unbind(connection)) }
+        assertNull(events.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+    }
+
     @Test fun unregisteringOneObserverPreservesOtherClient() {
         val registry = com.tony.opengbox.core.engine.servicehook.DeathWatchRegistry()
         val first = android.os.Binder()
