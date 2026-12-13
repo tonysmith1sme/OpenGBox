@@ -34,7 +34,7 @@ class CrossProcClient(
 ) {
 
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newCachedThreadPool { r -> Thread(r, "opengbox-crossproc").apply { isDaemon = true } }
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "opengbox-crossproc").apply { isDaemon = true } }
     private val connector = SelfServiceConnector(context)
 
     @Volatile
@@ -77,7 +77,7 @@ class CrossProcClient(
             val b = broker ?: connectBroker()
             if (b == null) {
                 log("crossproc: Broker 不可用（target=$targetPackage）")
-                fail(conn)
+                main.post { if (conn != null && bindings[conn] === binding) fail(conn) }
                 return@execute
             }
             broker = b
@@ -98,6 +98,7 @@ class CrossProcClient(
 
             log("crossproc: bind ${request.targetPackage}/${request.className} binder=${binder != null}")
             main.post {
+                if (conn != null && bindings[conn] !== binding) return@post
                 if (binder == null) {
                     fail(conn)
                 } else {
