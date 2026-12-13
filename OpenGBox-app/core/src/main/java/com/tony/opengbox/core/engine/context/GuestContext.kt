@@ -244,6 +244,7 @@ class GuestContext(
      * Dialog / PopupWindow / 输入法不受影响。
      */
     override fun getSystemService(name: String): Any? {
+        if (name == Context.LAYOUT_INFLATER_SERVICE) return guestInflater
         val service = super.getSystemService(name)
         if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
             return com.tony.opengbox.core.engine.systemservice.GuestJobScheduler(
