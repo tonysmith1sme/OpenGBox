@@ -176,7 +176,7 @@ object GmsResolver {
                 // NetworkSecurityConfigProvider reads this hidden resource id
                 // through ApplicationInfo; a synthesized zero loses the guest XML.
                 runCatching {
-                    val field = ApplicationInfo::class.java.getDeclaredField("networkSecurityConfigRes")
+                    val field = com.tony.opengbox.core.engine.reflect.NativeFields.find(ApplicationInfo::class.java, "networkSecurityConfigRes", "I")
                         .apply { isAccessible = true }
                     field.setInt(info, field.getInt(original))
                 }

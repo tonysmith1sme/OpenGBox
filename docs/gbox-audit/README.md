@@ -82,3 +82,9 @@ GBox p000/s3.f 用 createPackageContext(pkg,3) 获取通知资源；client/k 也
 暂未实现无 guest XML 时 GBox L0 的宿主空配置回退，也未接入 p000/r0 的 GMS Service 再初始化入口；这些仍需生命周期验证。此改动不改变证书验证策略，不额外添加信任证书。
 
 验证结果：core:testDebugUnitTest 与 app:assembleDebug 通过，覆盖安装并启动 microG 后，engine.log 多个 guest 进程记录 Guest NetworkSecurityConfig: NoSuchFieldException。因此设备上尚未成功安装 guest 配置，不可宣称 TLS 配置切换已生效。当前失败发生在清空 singleton 前，原配置保留。需继续定位 Android15 ROM 上反射字段的可见性/名称；补充异常字段名诊断以区分 ApplicationInfo 与 ApplicationConfig。
+
+## Android15 隐藏字段访问定位
+
+设备已明确失败字段为 ApplicationInfo.networkSecurityConfigRes（并非证明 ROM 删除字段）。复用 InstallerTransport 的 native attached-thread 模式新增 NativeFields：GetFieldID / GetStaticFieldID + ToReflectedField 返回真实字段句柄，避免固定 ART 偏移。接入资源 ID 复制及 ApplicationConfig.sInstance 访问。仍需验证后续 install 方法是否同样受限。
+
+NativeFields 验证：三 ABI 构建、core 单元测试通过；新 APK 覆盖安装并启动 microG，最新进程不再报 networkSecurityConfigRes 字段缺失，而推进到 NetworkSecurityConfigProvider.install(Context) 的 NoSuchMethodException。说明字段句柄链实际通过，但方法仍受隐藏 API 限制；尚未修改 singleton，原配置保留。下一步需同样为隐藏静态方法提供原生解析/调用入口，不能宣称网络配置安装完成。

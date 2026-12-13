@@ -13,6 +13,36 @@
 #include <thread>
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_com_tony_opengbox_core_engine_reflect_NativeFields_resolve(
+        JNIEnv* env, jobject, jclass owner, jstring name, jstring signature, jboolean isStatic) {
+    JavaVM* vm = nullptr;
+    env->GetJavaVM(&vm);
+    jclass target = static_cast<jclass>(env->NewGlobalRef(owner));
+    const char* nameChars = env->GetStringUTFChars(name, nullptr);
+    const char* sigChars = env->GetStringUTFChars(signature, nullptr);
+    jobject result = nullptr;
+    std::thread worker([&] {
+        JNIEnv* e = nullptr;
+        if (vm->AttachCurrentThread(&e, nullptr) != JNI_OK) return;
+        jfieldID field = isStatic ? e->GetStaticFieldID(target, nameChars, sigChars)
+                                 : e->GetFieldID(target, nameChars, sigChars);
+        if (field) {
+            jobject reflected = e->ToReflectedField(target, field, isStatic);
+            if (reflected) result = e->NewGlobalRef(reflected);
+        }
+        if (e->ExceptionCheck()) e->ExceptionClear();
+        vm->DetachCurrentThread();
+    });
+    worker.join();
+    env->ReleaseStringUTFChars(name, nameChars);
+    env->ReleaseStringUTFChars(signature, sigChars);
+    env->DeleteGlobalRef(target);
+    jobject local = result ? env->NewLocalRef(result) : nullptr;
+    if (result) env->DeleteGlobalRef(result);
+    return local;
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_com_tony_opengbox_core_installer_InstallerTransport_settingsTransport(
         JNIEnv* env, jobject, jobject provider) {
     JavaVM* vm = nullptr;

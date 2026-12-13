@@ -10,11 +10,11 @@ internal object GuestNetworkSecurity {
     fun install(context: Context, log: (String) -> Unit) {
         if (Build.VERSION.SDK_INT < 24) return
         runCatching {
-            val resource = ApplicationInfo::class.java.getDeclaredField("networkSecurityConfigRes")
+            val resource = com.tony.opengbox.core.engine.reflect.NativeFields.find(ApplicationInfo::class.java, "networkSecurityConfigRes", "I")
                 .apply { isAccessible = true }.getInt(context.applicationInfo)
             if (resource == 0) return
             val config = Class.forName("android.security.net.config.ApplicationConfig")
-            val singleton = config.getDeclaredField("sInstance").apply { isAccessible = true }
+            val singleton = com.tony.opengbox.core.engine.reflect.NativeFields.find(config, "sInstance", "Landroid/security/net/config/ApplicationConfig;", true)
             val provider = Class.forName("android.security.net.config.NetworkSecurityConfigProvider")
             val install = provider.getDeclaredMethod("install", Context::class.java)
                 .apply { isAccessible = true }
