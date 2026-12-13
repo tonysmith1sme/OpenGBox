@@ -987,3 +987,7 @@ Actual probe.launch with current installed debug starts guest PID30890, widget c
 ### Provider authority replacement invalidation (2026-12-13)
 
 Registering an authority now invalidates cached instance for that exact alias; previously obtain returned old instance even after factory/metadata replacement. Extended device fixture replaces one alias, confirms cache cleared/new factory returned, other old alias preserved. Core tests/debug/test builds and installs passed; provider2 tests0.01s passed. This is registry cache invalidation only: retained provider transports/ActivityThread cache, shutdown, package generation semantics and concurrent old obtains remain unresolved. No package live-update or original App success claim; full objective active.
+
+### Provider holder required fields (2026-12-13)
+
+holderFor previously used optional field enumeration and could return ContentProviderHolder with null provider or default release semantics when hidden fields were filtered. Require provider/noReleaseNeeded lookup/set; any missing field fails existing runCatching and returns null rather than claiming usable holder. Core tests/debug assembly passed. No live holder reflection success/failure fixture; returning null currently falls back system path, diagnostics/error isolation still limited. Map generation/instance keys/full factory and original App faults remain open.

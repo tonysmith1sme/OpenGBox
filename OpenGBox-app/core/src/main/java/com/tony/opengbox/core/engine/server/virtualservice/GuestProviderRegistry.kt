@@ -105,13 +105,13 @@ object GuestProviderRegistry {
             val holder = holderCls
                 .getDeclaredConstructor(ProviderInfo::class.java)
                 .newInstance(copyInfo(entry.info))
-            holderCls.declaredFields.firstOrNull { it.name == "provider" }
-                ?.let { f: Field ->
+            holderCls.getDeclaredField("provider")
+                .let { f: Field ->
                     f.isAccessible = true
                     f.set(holder, icp)
                 }
-            holderCls.declaredFields.firstOrNull { it.name == "noReleaseNeeded" }
-                ?.let { f: Field ->
+            holderCls.getDeclaredField("noReleaseNeeded")
+                .let { f: Field ->
                     f.isAccessible = true
                     f.setBoolean(holder, true)
                 }
