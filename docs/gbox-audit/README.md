@@ -1170,3 +1170,9 @@ Core tests/debug APK build passed(33s). Earlier Parcel tests validate envelope d
 ### PendingIntent caller package position (2026-12-13)
 
 AmHook no longer scans all String arguments and replaces every guest-package match during getIntentSender creation. It recognizes AOSP prefix(int type,String packageName) and rewrites only argument1; featureId/other strings remain intact. Unknown prefixes do not receive speculative caller rewriting. Prefix validation is not complete OEM signature validation; actual sender type proxies, identity preservation and send fixtures remain outstanding. Core tests/debug build passed; no actual getIntentSender binder fixture this increment. Full objective/original app issues remain open.
+
+### Preserve PendingIntent filter identity (2026-12-13)
+
+AmHook wrappers now use PendingIntentIdentity.wrap: cloneFilter preserves original action/data/type/categories/identifier, clears guest package restriction, replaces component with proxy, and adds deterministic category encoding guest package, instance and original component. Original payload remains in typed envelope. Distinct original components sharing a proxy and different instances no longer collapse solely because wrapper extras are excluded from filterEquals. This is OpenGBox identity representation; GBox reviewed helper uses augmented MIME identity, not this exact implementation. Sender-type proxies, mutable fill-in behavior and user key isolation remain incomplete.
+
+Core tests/debug/test APK builds passed(23s), both installed. Device PendingIntentIdentityTest OK(1),0.006s checks actual Intent.filterEquals: changed extras keep identity; action/data/type/category/component/instance changes differ, source remains unchanged. This is filter identity validation, not actual PendingIntent equality/send/update/cancel/no-create or original workflow proof. Full objective active.
