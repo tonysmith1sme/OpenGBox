@@ -9,6 +9,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestComponentFactoryContractTest {
+    class FixtureReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = Unit
+    }
     class FixtureService : Service() {
         override fun onBind(intent: Intent?): IBinder? = null
     }
@@ -31,6 +34,9 @@ class GuestComponentFactoryContractTest {
         override fun instantiateService(cl: ClassLoader, name: String, intent: Intent?): Service {
             calls.add("service:${++sequence}:$name:${intent?.action}"); return FixtureService()
         }
+        override fun instantiateReceiver(cl: ClassLoader, name: String, intent: Intent?): BroadcastReceiver {
+            calls.add("receiver:${++sequence}:$name:${intent?.action}"); return FixtureReceiver()
+        }
         override fun instantiateProvider(cl: ClassLoader, name: String): ContentProvider {
             calls.add("provider:${++sequence}:$name"); return FixtureProvider()
         }
@@ -51,8 +57,9 @@ class GuestComponentFactoryContractTest {
         }
         assertTrue(factory.service(loader, "guest.Service", Intent("service-action")) is FixtureService)
         assertTrue(factory.provider(loader, "guest.Provider") is FixtureProvider)
+        assertTrue(factory.receiver(loader, "guest.Receiver", Intent("receiver-action")) is FixtureReceiver)
         assertEquals(listOf("application:1:guest.Application", "activity:2:guest.Activity:activity-action",
-            "service:3:guest.Service:service-action", "provider:4:guest.Provider"), Factory.calls)
+            "service:3:guest.Service:service-action", "provider:4:guest.Provider", "receiver:5:guest.Receiver:receiver-action"), Factory.calls)
     }
 
     @Test fun defaultFactoryInstantiatesDeclaredClasses() {
@@ -61,5 +68,6 @@ class GuestComponentFactoryContractTest {
         assertTrue(factory.application(loader, Application::class.java.name) is Application)
         assertTrue(factory.service(loader, FixtureService::class.java.name, Intent()) is FixtureService)
         assertTrue(factory.provider(loader, FixtureProvider::class.java.name) is FixtureProvider)
+        assertTrue(factory.receiver(loader, FixtureReceiver::class.java.name, Intent()) is FixtureReceiver)
     }
 }

@@ -1180,3 +1180,9 @@ Core tests/debug/test APK builds passed(23s), both installed. Device PendingInte
 ### Real system PendingIntent token identity contract (2026-12-13)
 
 Extended PendingIntentIdentityTest to create actual immutable Activity PendingIntents through Android system with production wrap helper and unique test action. Different guest components mapped to same proxy produce distinct tokens; extras-only UPDATE_CURRENT reuses original token; NO_CREATE finds it; cancellation removes only that identity and leaves second component token available. Tokens canceled in finally; no Activity launched. Device OK(2 tests),0.012s, test build passed and test APK installed. This validates system token identity but does not execute AmHook interception, send payload delivery, CANCEL_CURRENT replacement, mutable fill-in, remote receiver/service proxies or original app workflows. Full objective active.
+
+### Receiver component factory preparation (2026-12-13)
+
+GuestComponentFactory now exposes receiver(loader,name,intent), API28+ delegates shared AppComponentFactory.instantiateReceiver, API26/27 uses reflection. Extended factory fixture proves Receiver is fifth creation on same stateful declared factory and receives action; default Receiver construction also tested. This prepares previously reviewed GBox receiver factory boundary but no manifest dispatch caller has been wired yet; PendingResult/goAsync/restricted Context/process routing still required.
+
+Core tests/debug/test builds passed(31s), APKs installed; factory contracts OK(2),0.009s. No actual receiver onReceive or PendingIntent broadcast send verified. Full objective and original failures remain active.

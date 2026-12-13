@@ -28,6 +28,10 @@ class GuestComponentFactory(loader: ClassLoader, info: ApplicationInfo?) {
         if (Build.VERSION.SDK_INT >= 28) factory!!.instantiateService(loader, name, intent)
         else loader.loadClass(name).getDeclaredConstructor().newInstance() as Service
 
+    fun receiver(loader: ClassLoader, name: String, intent: Intent): android.content.BroadcastReceiver =
+        if (Build.VERSION.SDK_INT >= 28) factory!!.instantiateReceiver(loader, name, intent)
+        else loader.loadClass(name).getDeclaredConstructor().newInstance() as android.content.BroadcastReceiver
+
     fun provider(loader: ClassLoader, name: String): ContentProvider =
         if (Build.VERSION.SDK_INT >= 28) factory!!.instantiateProvider(loader, name)
         else loader.loadClass(name).getDeclaredConstructor().newInstance() as ContentProvider
