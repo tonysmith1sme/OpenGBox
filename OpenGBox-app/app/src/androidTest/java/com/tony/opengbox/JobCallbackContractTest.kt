@@ -5,6 +5,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobCallbackContractTest {
+    @Test fun pendingJobQueriesRestoreGuestIdentity() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
+        val type = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
+        val ctor = type.getDeclaredConstructor(android.content.Context::class.java, String::class.java,
+            android.app.job.JobScheduler::class.java, String::class.java)
+        ctor.isAccessible = true
+        val scheduler = ctor.newInstance(context, "fixture.jobs", delegate, null) as android.app.job.JobScheduler
+        val extras = android.os.PersistableBundle().apply { putString("payload", "preserved") }
+        val component = android.content.ComponentName("fixture.jobs", "fixture.jobs.Worker")
+        val job = android.app.job.JobInfo.Builder(31415, component).setExtras(extras)
+            .setMinimumLatency(3600000).build()
+        try {
+            assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS, scheduler.schedule(job))
+            val restored = requireNotNull(scheduler.getPendingJob(31415))
+            assertEquals(31415, restored.id)
+            assertEquals(component, restored.service)
+            assertEquals("preserved", restored.extras.getString("payload"))
+            assertFalse(restored.extras.containsKey("opengbox.job.package"))
+            assertTrue(scheduler.allPendingJobs.any { it.id == 31415 && it.service == component })
+        } finally { scheduler.cancel(31415) }
+    }
+
     @Test fun callbackTransactionsAndParameterTypesAreAvailable() {
         val stub = Class.forName("android.app.job.IJobCallback\$Stub")
         val names = listOf("jobFinished", "acknowledgeStartMessage", "acknowledgeStopMessage",
