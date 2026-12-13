@@ -29,6 +29,23 @@ class GuestComponentQueryTest {
         archive.receivers.orEmpty().forEach {
             assertEquals(it.name, pm.getReceiverInfo(ComponentName(pkg, it.name), 0).name)
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val flags = PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+            archive.activities?.firstOrNull()?.let {
+                assertEquals(it.name, pm.getActivityInfo(ComponentName(pkg, it.name), flags).name)
+            }
+            archive.receivers?.firstOrNull()?.let {
+                assertEquals(it.name, pm.getReceiverInfo(ComponentName(pkg, it.name), flags).name)
+            }
+            val services = context.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES)?.services
+            services?.firstOrNull()?.let {
+                assertEquals(it.name, pm.getServiceInfo(ComponentName(pkg, it.name), flags).name)
+            }
+            val providers = context.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_PROVIDERS)?.providers
+            providers?.firstOrNull()?.let {
+                assertEquals(it.name, pm.getProviderInfo(ComponentName(pkg, it.name), flags).name)
+            }
+        }
         assertEquals(app.splits.size, pm.getApplicationInfo(pkg, 0).splitSourceDirs?.size ?: 0)
         archive.activities?.firstOrNull()?.let {
             assertNotNull(pm.getResourcesForActivity(ComponentName(pkg, it.name)))

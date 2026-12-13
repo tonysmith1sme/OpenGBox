@@ -36,6 +36,22 @@ public final class GuestPackageManager extends PackageManager {
     public ApplicationInfo getApplicationInfo(String name, PackageManager.ApplicationInfoFlags flags) throws PackageManager.NameNotFoundException {
         return getApplicationInfo(name, (int) flags.getValue());
     }
+    @Override
+    public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName name, PackageManager.ComponentInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getActivityInfo(name, (int) flags.getValue());
+    }
+    @Override
+    public android.content.pm.ActivityInfo getReceiverInfo(android.content.ComponentName name, PackageManager.ComponentInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getReceiverInfo(name, (int) flags.getValue());
+    }
+    @Override
+    public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName name, PackageManager.ComponentInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getServiceInfo(name, (int) flags.getValue());
+    }
+    @Override
+    public android.content.pm.ProviderInfo getProviderInfo(android.content.ComponentName name, PackageManager.ComponentInfoFlags flags) throws PackageManager.NameNotFoundException {
+        return getProviderInfo(name, (int) flags.getValue());
+    }
     private final PackageManager base;
     private final GmsPackageState state;
 
