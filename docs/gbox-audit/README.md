@@ -46,3 +46,9 @@ LiteCompatibility.c 只有 SDK>=30 且宿主 targetSdk>=30 且 guest targetSdk<�
 四种 ComponentInfoFlags 重载（Activity/Receiver/Service/Provider）已路由到虚拟查询，避免 PackageManager 默认实现抛 UnsupportedOperationException。扩展设备测试覆盖四类 typed 查询，在 Play 安装的 kajfosz.antimatterdimensions 上通过（1.043 秒）；构建和 core 单元测试通过。
 
 GBox server/virtualservice/pm/e.java 的 user_component_state_<user> SharedPreferences 提供按用户组件状态持久化与按包清理，compat/g.p 优先应用覆盖状态。当前 OpenGBox 仅静态 COMPONENT_STATE Map，仍存在进程重启丢失、跨进程不共享和多实例不隔离的问题；此项明确未融合，不能宣称组件状态链完成。
+
+## 组件状态持久化：首阶段
+
+依据 server/virtualservice/pm/e.java 的按用户组件状态表，新增 ComponentStateStore。运行时按 userId / instanceId 分目录，以包名与类名作为键；每次读取磁盘，文件锁协调多个进程，AtomicFile 保护写入。DEFAULT 删除覆盖值，非法状态拒绝。旧构造器保留独立内存状态，避免测试或临时 PM 实例污染全局。
+
+验证：core:testDebugUnitTest、app:assembleDebug、app:assembleDebugAndroidTest 通过；模拟器 ComponentStateStoreTest 通过，覆盖重新创建 store、用户/实例隔离、DEFAULT 恢复与 20 个并发更新。新版已覆盖安装，保留应用数据。尚未验证独立进程并发和进程重启；ComponentInfo.enabled、查询过滤、卸载清理仍未融合，不能视为完整组件状态链。

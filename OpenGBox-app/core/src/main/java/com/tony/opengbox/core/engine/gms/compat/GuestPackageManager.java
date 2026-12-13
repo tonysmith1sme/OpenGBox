@@ -81,6 +81,13 @@ public final class GuestPackageManager extends PackageManager {
         this.spoofSignatures = spoofSignatures;
     }
 
+    public GuestPackageManager(PackageManager base, GmsPackageState state, int fakeUid,
+                               java.io.File componentStateDirectory) {
+        this(base, state, fakeUid, true);
+        componentStateStore = new ComponentStateStore(componentStateDirectory);
+    }
+
+    private ComponentStateStore componentStateStore;
     private final boolean spoofSignatures;
     private boolean spoofLogged = false;
 
@@ -365,7 +372,7 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     /** 组件启用状态覆盖表：key = "包名/类名"。语义等同系统的 PackageManagerService 内存态。 */
-    private static final java.util.Map<java.lang.String, java.lang.Integer> COMPONENT_STATE =
+    private final java.util.Map<java.lang.String, java.lang.Integer> COMPONENT_STATE =
             new java.util.concurrent.ConcurrentHashMap<java.lang.String, java.lang.Integer>();
 
     private static java.lang.String stateKey(android.content.ComponentName c) {
@@ -382,6 +389,7 @@ public final class GuestPackageManager extends PackageManager {
         if (p0 == null) {
             return android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
         }
+        if (componentStateStore != null) return componentStateStore.get(stateKey(p0));
         java.lang.Integer v = COMPONENT_STATE.get(stateKey(p0));
         return v == null
                 ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
@@ -838,7 +846,12 @@ public final class GuestPackageManager extends PackageManager {
         // guest 包未安装，转发给系统必抛 RemoteException（实测中断 guest onCreate），
         // 因此只记在容器自己的覆盖表里，让后续 getComponentEnabledSetting 读得到。
         if (p0 != null) {
-            COMPONENT_STATE.put(stateKey(p0), java.lang.Integer.valueOf(p1));
+            if (p1 < COMPONENT_ENABLED_STATE_DEFAULT || p1 > COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED) {
+                throw new IllegalArgumentException("Invalid component enabled state: " + p1);
+            }
+            if (componentStateStore != null) componentStateStore.set(stateKey(p0), p1);
+            else if (p1 == COMPONENT_ENABLED_STATE_DEFAULT) COMPONENT_STATE.remove(stateKey(p0));
+            else COMPONENT_STATE.put(stateKey(p0), java.lang.Integer.valueOf(p1));
         }
     }
 
