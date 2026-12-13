@@ -293,7 +293,7 @@ object GuestAppRuntime {
     }
 
     /**
-     * 创建 guest 的 Application（`attachBaseContext` + `onCreate`），失败退化为裸 Application。
+     * 创建 guest 的 Application（`attachBaseContext` + `onCreate`）；初始化失败必须中止构建。
      *
      * 必须只有一个实例：Activity 与 Service 共享同一个 Application，
      * 否则应用内的单例会出现"两份"。
@@ -319,15 +319,9 @@ object GuestAppRuntime {
         // Use the actual instance cache until virtual-path IO is fully available.
         System.setProperty("java.io.tmpdir", ctx.cacheDir.absolutePath)
         GuestNetworkSecurity.install(ctx, log)
-        val app = runCatching {
-
-            componentFactory.application(loader, declared?.takeIf { it.isNotBlank() } ?: android.app.Application::class.java.name)
-        }.getOrNull()
-
-        val target = app ?: android.app.Application().also {
-            log("guest Application 使用裸实现（${declared ?: "未声明"}）")
-        }
-        attachBaseContext(target, ctx, log)
+        val target = componentFactory.application(loader,
+            declared?.takeIf { it.isNotBlank() } ?: android.app.Application::class.java.name)
+        attachBaseContext(target, ctx)
         // guest 的 `getApplicationContext()` 必须拿到它自己的 Application，
         // 否则 Play Store 的 DispatchingAndroidInjector 会拿宿主 Application 去比对 interface。
         (ctx as? com.tony.opengbox.core.engine.context.GuestContext)?.guestApplication = target
@@ -438,6 +432,7 @@ object GuestAppRuntime {
                     }
                 }
             }
+            .getOrThrow()
         // 应用可能在自己的 onCreate 里换了默认异常处理器（Play Store 有 CrashDetector），
         // 这里再包一层，确保容错网在最外层。
         runCatching { GuestCrashGuard.install(log) }
@@ -445,7 +440,7 @@ object GuestAppRuntime {
         return target
     }
 
-    private fun attachBaseContext(app: android.app.Application, ctx: Context, log: (String) -> Unit) {
+    private fun attachBaseContext(app: android.app.Application, ctx: Context) {
         var type: Class<*>? = app.javaClass
         var method: java.lang.reflect.Method? = null
         while (type != null && method == null) {
@@ -454,13 +449,13 @@ object GuestAppRuntime {
             }.getOrNull()
             type = type.superclass
         }
-        if (method == null) {
-            log("找不到 attachBaseContext")
-            return
-        }
+        checkNotNull(method) { "Application.attachBaseContext unavailable" }
         method.isAccessible = true
-        runCatching { method.invoke(app, ctx) }
-            .onFailure { log("attachBaseContext 失败：${it.javaClass.simpleName}") }
+        try {
+            method.invoke(app, ctx)
+        } catch (failure: java.lang.reflect.InvocationTargetException) {
+            throw failure.targetException
+        }
     }
 
     /**
