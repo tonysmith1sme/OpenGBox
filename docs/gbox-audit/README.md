@@ -637,3 +637,8 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### 2026-12-13 — Pending binding cancellation state
 - Replaced separate pending-set/component-map with per-token BindingState. Concurrent unbind marks pending state canceled; bind completion releases a successful reference and returns null if canceled. Completed state removal atomically claims component once, avoiding duplicate decrement. Guest lifecycle calls execute outside state monitors.
 - Core/debug build passed; APK installed; existing four IPC tests passed. Successful bind/cancel interleaving is still not directly injected; caller death, implicit component identity, exceptional cleanup after service creation and full multi-instance routing remain open. This is not a complete Binder ownership state machine or full GBox equivalence.
+
+### 2026-12-13 — Remote unbind main-thread affinity
+- Rechecked token cancel/complete interleaving: synchronized state transfers release responsibility to bind completion or unbind, not both. No duplicate-release patch was needed from that review.
+- Found unbindComponent ran under host monitor on Binder thread and could wait for main-thread destruction, risking guest callback reentrancy deadlock. It now posts/waits before acquiring host monitor, then mutates reference/registry and destroys on main, matching bindAndGet thread routing.
+- Core/debug build passed; APK installed; four existing IPC tests passed. Actual bound-service onUnbind/onDestroy affinity/reentrancy remains untested; 90-second queued task timeout cancellation and startAndForget thread routing still need attention. Full GBox/native audit and original App functional verification remain active.

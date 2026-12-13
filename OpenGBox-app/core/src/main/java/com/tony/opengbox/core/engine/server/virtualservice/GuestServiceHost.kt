@@ -427,8 +427,13 @@ class GuestServiceHost(
     }
 
     /** 跨进程解绑：按组件名减引用。 */
-    @Synchronized
     fun unbindComponent(packageName: String, className: String?): Boolean {
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val task = java.util.concurrent.FutureTask<Boolean> { unbindComponent(packageName, className) }
+            if (!main.post(task)) return false
+            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        return synchronized(this) {
         val component = className?.let { ComponentName(packageName, it) }
             ?: running.keys.firstOrNull { it.startsWith("$packageName/") }
                 ?.let { key -> key.split('/').let { ComponentName(it[0], it[1]) } }
@@ -437,7 +442,8 @@ class GuestServiceHost(
         r.connections = (r.connections - 1).coerceAtLeast(0)
         registry.onUnbind(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0 && !r.started) stopInstance(r)
-        return true
+        true
+        }
     }
 
     /** 跨进程 startService：只起不回调。 */
