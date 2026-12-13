@@ -642,3 +642,7 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 - Rechecked token cancel/complete interleaving: synchronized state transfers release responsibility to bind completion or unbind, not both. No duplicate-release patch was needed from that review.
 - Found unbindComponent ran under host monitor on Binder thread and could wait for main-thread destruction, risking guest callback reentrancy deadlock. It now posts/waits before acquiring host monitor, then mutates reference/registry and destroys on main, matching bindAndGet thread routing.
 - Core/debug build passed; APK installed; four existing IPC tests passed. Actual bound-service onUnbind/onDestroy affinity/reentrancy remains untested; 90-second queued task timeout cancellation and startAndForget thread routing still need attention. Full GBox/native audit and original App functional verification remain active.
+
+### 2026-12-13 — Remote start lifecycle main-thread routing
+- startAndForget had the same Binder-thread host-monitor/main-wait hazard as remote unbind. It now posts/waits before taking monitor, then creates service and invokes onStartCommand on main with guest Intent classloader. Bind/start/unbind remote entry paths now share this thread-affinity pattern.
+- Core/debug build passed; APK installed; four existing IPC device tests passed. No successful remote start fixture yet; start return-value/error semantics and timed-out queued task cancellation still need work. Full instance/user routing, token death cleanup, real guest job/service lifecycle and broad GBox/native audit remain incomplete.

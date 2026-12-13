@@ -447,8 +447,13 @@ class GuestServiceHost(
     }
 
     /** 跨进程 startService：只起不回调。 */
-    @Synchronized
     fun startAndForget(intent: Intent, callerPackage: String): Boolean {
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val task = java.util.concurrent.FutureTask<Boolean> { startAndForget(intent, callerPackage) }
+            if (!main.post(task)) return false
+            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        return synchronized(this) {
         val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         r.started = true
@@ -456,7 +461,8 @@ class GuestServiceHost(
         val startId = nextStartId++
         runCatching { r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId) }
             .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
-        return true
+        true
+        }
     }
 
     // ---------------------------------------------------------------- 内部
