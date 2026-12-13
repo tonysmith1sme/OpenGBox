@@ -43,6 +43,8 @@ object ManifestLauncher {
         val packageName: String? = null,
         val versionCode: Long? = null,
         val splitName: String? = null,
+        val usesSplitName: String? = null,
+        val configForSplit: String? = null,
     )
 
     /**
@@ -150,6 +152,8 @@ object ManifestLauncher {
         var pkgName: String? = null
         var manifestVersion: Long? = null
         var manifestSplit: String? = null
+        var usesSplit: String? = null
+        var configSplit: String? = null
         var requestsFakeSignature = false
         val metaData = LinkedHashMap<String, String>()
 
@@ -188,11 +192,13 @@ object ManifestLauncher {
                             "manifest" -> {
                                 pkgName = attrs["package"]
                                 manifestSplit = attrs["split"]
+                                configSplit = attrs["configForSplit"]
                                 val low = attrs["versionCode"]?.toLongOrNull() ?: 0L
                                 val high = attrs["versionCodeMajor"]?.toLongOrNull() ?: 0L
                                 manifestVersion = (high shl 32) or (low and 0xffffffffL)
                             }
 
+                            "uses-split" -> usesSplit = attrs["name"]
                             "uses-permission", "uses-permission-sdk-23" -> {
                                 if (attrs["name"] == FAKE_SIGNATURE_PERMISSION) {
                                     requestsFakeSignature = true
@@ -296,6 +302,8 @@ object ManifestLauncher {
             packageName = pkgName,
             versionCode = manifestVersion,
             splitName = manifestSplit,
+            usesSplitName = usesSplit,
+            configForSplit = configSplit,
         )
     }
 

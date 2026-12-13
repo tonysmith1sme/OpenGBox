@@ -288,3 +288,9 @@ ApkSetIdentity新增base检查：拒绝带splitName的配置/功能APK作为base
 ## 全部登记base身份设备回归
 
 新增installedBaseManifestsAgreeWithFrameworkIdentity，遍历设备registry全部应用，将AXML包名/longVersionCode与系统base archive解析逐项比对，并确认splitName为空。覆盖当前设备的小红书、microG/Play/伴侣、helper、probe及Play下载应用。模拟器1 test通过（0.632s），无缺参数跳过；debug/test APK覆盖安装。只证明当前样本解析一致，不证明所有格式或真实提交事务通过，签名/feature依赖仍待补齐。
+
+## split依赖元数据首阶段
+
+对照compat/g约523-538保留usesSplitNames/configForSplit及k的SplitAssetDependencyLoader，ManifestLauncher新增uses-split name与manifest configForSplit解析。ApkSetIdentity在收集全部名称后检查非空依赖是否存在，避免输入顺序影响；测试覆盖配置/子feature缺父feature拒绝及父feature后置通过。隔离资源依赖图、环检测和依赖类型检查仍未实现，不宣称等价GBox SplitAssetDependencyLoader。
+
+验证：core:testDebugUnitTest与app:assembleDebug通过。真实动态feature/configForSplit设备样本未验证；已有Play配置split身份解析验证不覆盖feature依赖图。

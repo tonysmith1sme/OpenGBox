@@ -17,6 +17,12 @@ internal object ApkSetIdentity {
             if (name.isNullOrBlank()) return "split 缺少有效名称"
             if (!names.add(name)) return "split 名称重复：$name"
         }
+        for (split in splits) {
+            for (dependency in listOf(split.usesSplitName, split.configForSplit)) {
+                if (!dependency.isNullOrEmpty() && dependency !in names)
+                    return "split 依赖缺失：$dependency"
+            }
+        }
         return null
     }
 }

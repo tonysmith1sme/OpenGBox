@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApkSetIdentityTest {
+    @Test fun requiresSelectedFeatureDependenciesRegardlessOfOrder() {
+        val feature = split("feature")
+        val config = split("feature.config.en").copy(configForSplit = "feature")
+        val child = split("child").copy(usesSplitName = "feature")
+        assertNull(ApkSetIdentity.validate("example.app", 42, listOf(config, child, feature)))
+        assertNotNull(ApkSetIdentity.validate("example.app", 42, listOf(config)))
+        assertNotNull(ApkSetIdentity.validate("example.app", 42, listOf(child)))
+    }
     @Test fun requiresActualBaseManifest() {
         assertNull(ApkSetIdentity.validateBase("example.app", 42, split(null)))
         assertNotNull(ApkSetIdentity.validateBase("example.app", 42, split()))
