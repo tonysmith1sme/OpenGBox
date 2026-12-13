@@ -47,6 +47,44 @@ class VirtualInstallerTest {
         assertTrue(result.toString(), result is com.tony.opengbox.core.installer.InstallOutcome.Success)
         assertEquals(splits.size, engine.registry.find(pkg)!!.splits.size)
     }
+    @Test fun rejectsOpenWritersAndSealsBeforeAsyncCommit() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val virtual = IsolatedPackageInstaller.create(context.packageManager.packageInstaller)
+        val id = virtual.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val pending = android.app.PendingIntent.getBroadcast(context, id,
+            android.content.Intent("com.tony.opengbox.TEST_INSTALL").setPackage(context.packageName),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE)
+        fun rejected(action: () -> Unit) {
+            var denied = false
+            try { action() } catch (expected: Exception) { denied = true }
+            assertTrue("Operation must be rejected", denied)
+        }
+        try {
+            virtual.openSession(id).use { session ->
+                session.openWrite("arbitrary-name", 0, -1).use { output ->
+                    rejected { session.commit(pending.intentSender) }
+                    assertFalse(virtual.getSessionInfo(id)!!.isSealed)
+                    output.write(byteArrayOf(1, 2, 3))
+                    session.fsync(output)
+                }
+                // Invalid payload deliberately exercises terminal failure without
+                // installing or modifying any guest package.
+                session.commit(pending.intentSender)
+                assertTrue(virtual.getSessionInfo(id)!!.isSealed)
+                rejected { session.openWrite("late", 0, -1).close() }
+                rejected { session.commit(pending.intentSender) }
+            }
+            val metadata = java.io.File(context.filesDir, "container/install-sessions/$id/session.json")
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+            while (org.json.JSONObject(metadata.readText()).optString("state") == "sealed" &&
+                android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20)
+            assertEquals("failed", org.json.JSONObject(metadata.readText()).getString("state"))
+        } finally {
+            pending.cancel()
+            virtual.abandonSession(id)
+        }
+    }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
