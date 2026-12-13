@@ -60,7 +60,7 @@ object SystemServiceHooks {
         Entry("appops", Status.NOT_HOOKED, "-", "透传宿主：多数应用不直接调用"),
         Entry("storage", Status.IMPLEMENTED, "engine.spoof.StorageSpoofer", "IStorageStatsManager 代理：按容器配额报容量（StatFs 仍是真实磁盘）"),
         Entry("shortcut", Status.IMPLEMENTED, "engine.spoof.ShortcutSpoofer", "IShortcutService 代理：建快捷方式应答成功、列表返回空"),
-        Entry("jobscheduler", Status.IMPLEMENTED, "engine.systemservice.JobSchedulerBridge", "BinderTap：注册/取消直接应答成功，不实际调度"),
+        Entry("jobscheduler", Status.IMPLEMENTED, "engine.systemservice.VirtualJobScheduler", "真实系统任务调度，代理组件转发至 guest 服务"),
     )
 
     fun implemented(): List<Entry> = ENTRIES.filter { it.status == Status.IMPLEMENTED }
