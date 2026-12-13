@@ -3267,7 +3267,8 @@
     "sha256": "3484d4615c5eb15ed63737a60fa43ceee6581d41c0f7a0551970761145f3ebd5",
     "bytes": 1576,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read IServiceConnection proxy factory: synchronized Binder-keyed map reuses original connection proxy; already-wrapped passthrough; context override host. Actual connected callback translation and removeProxy live in servicehook/utils/b, not reviewed here."
   },
   {
     "source": "server/virtualservice/am/r.java",
@@ -7167,7 +7168,8 @@
     "sha256": "a433f7600f7925f2ad9d0458b31c4a19bfb25c2075d899955106204c645cae96",
     "bytes": 4178,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read service proxy Intent builder: selects proxy by process slot/service flags/foreground type; bind MIME identity includes PID+AtomicInteger+package/class, carries IServiceConnection and flags via proxy/d.c. start/stop envelopes differ. Unique binding identity should inform OpenGBox per-binding token design; proxy/d implementation still unresolved."
   },
   {
     "source": "trace/a.java",
