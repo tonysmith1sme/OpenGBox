@@ -43,6 +43,7 @@ object GuestProviderRegistry {
     /** 创建中的 authority，防止 provider 互相查询导致无限递归。 */
     private val creating = ThreadLocal.withInitial { HashSet<Entry>() }
 
+    @Synchronized
     fun register(info: ProviderInfo, factory: () -> ContentProvider) {
         val authority = info.authority ?: return
         val aliases = authority.split(';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -57,6 +58,7 @@ object GuestProviderRegistry {
     fun instanceFor(authority: String): ContentProvider? = synchronized(this) { instances[authority] }
 
     /** 已登记（可能还没实例化）的 authority 的 ProviderInfo —— 给包管理视图用。 */
+    @Synchronized
     fun infoOf(authority: String): ProviderInfo? = entries[authority]?.info?.let(::copyInfo)
 
     private fun copyInfo(info: ProviderInfo): ProviderInfo = ProviderInfo(info).apply {
@@ -64,29 +66,36 @@ object GuestProviderRegistry {
         metaData = info.metaData?.let { android.os.Bundle(it) }
     }
 
+    @Synchronized
     fun authorities(): List<String> = entries.keys.sorted()
 
+    @Synchronized
     fun instanceCount(): Int = instances.size
 
     /** 预热创建：失败只记录，不影响后续按需创建。 */
     fun warmUp(authority: String): Result<ContentProvider> = runCatching { obtain(authority) }
 
     private fun obtain(authority: String): ContentProvider {
-        instances[authority]?.let { return it }
-        val entry = entries[authority] ?: error("未注册的 authority：$authority")
+        val entry = synchronized(this) {
+            instances[authority]?.let { return it }
+            entries[authority] ?: error("未注册的 authority：$authority")
+        }
         val guard = creating.get()!!
         if (!guard.add(entry)) error("循环依赖：$authority 所属 Provider 正在创建")
         try {
             val provider = entry.factory()
-            entry.authorities.forEach { a ->
-                if (entries[a] === entry) instances[a] = provider
+            return synchronized(this) {
+                check(entries[authority] === entry) { "Provider registration changed during creation: $authority" }
+                val selected = instances[authority] ?: provider
+                entry.authorities.forEach { a ->
+                    if (entries[a] === entry) instances[a] = selected
+                }
+                selected
             }
-            return provider
         } finally {
             guard.remove(entry)
         }
     }
-
     /**
      * 为某个 authority 构造 `ContentProviderHolder`。
      *
@@ -94,9 +103,14 @@ object GuestProviderRegistry {
      * `IActivityManager.getContentProvider` 的返回值。
      */
     fun holderFor(authority: String): Any? {
-        val entry = entries[authority] ?: return null
+        val entry = synchronized(this) { entries[authority] } ?: return null
         return runCatching {
             val provider = obtain(authority)
+            synchronized(this) {
+                check(entries[authority] === entry && instances[authority] === provider) {
+                    "Provider registration changed before holder creation: $authority"
+                }
+            }
             val getIcp = ContentProvider::class.java.getDeclaredMethod("getIContentProvider")
             getIcp.isAccessible = true
             val icp = getIcp.invoke(provider) ?: return null
@@ -119,6 +133,7 @@ object GuestProviderRegistry {
         }.getOrNull()
     }
 
+    @Synchronized
     fun clear() {
         entries.clear()
         instances.clear()

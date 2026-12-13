@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestProviderRegistryContractTest {
+    @Test fun replacedRegistrationCannotPublishOrReturnOldFactoryResult() {
+        val authority = "fixture.replaced.${java.util.UUID.randomUUID()}"
+        val replacement = CountingProvider()
+        GuestProviderRegistry.register(ProviderInfo().apply { this.authority = authority }) {
+            GuestProviderRegistry.register(ProviderInfo().apply { this.authority = authority }) { replacement }
+            CountingProvider()
+        }
+        assertTrue(GuestProviderRegistry.warmUp(authority).isFailure)
+        assertNull(GuestProviderRegistry.instanceFor(authority))
+        assertSame(replacement, GuestProviderRegistry.warmUp(authority).getOrThrow())
+    }
     @Test fun bootstrapRetriesRegisteredFactoryAndReportsActualAvailability() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val authority = "fixture.retry.${java.util.UUID.randomUUID()}"
