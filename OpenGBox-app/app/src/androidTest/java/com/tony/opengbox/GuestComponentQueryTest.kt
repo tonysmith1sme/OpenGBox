@@ -33,6 +33,14 @@ class GuestComponentQueryTest {
         val app = requireNotNull(ContainerEngine.get(context).registry.find(pkg))
         assertTrue("Choose a split-installed guest", app.splits.isNotEmpty())
         val base = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath, 0))
+        val pm = GuestPackageManager(context.packageManager,
+            GmsPackageState(ContainerEngine.get(context).registry.list(), ContainerEngine.get(context).gmsProfile()))
+        val exposed = pm.getApplicationInfo(pkg, 0)
+        assertEquals(app.splits, exposed.splitSourceDirs?.toList())
+        val expectedNames = app.splits.map {
+            com.tony.opengbox.core.installer.ManifestLauncher.resolve(java.io.File(it)).splitName
+        }
+        assertEquals(expectedNames, exposed.splitNames?.toList())
         for (path in app.splits) {
             val split = com.tony.opengbox.core.installer.ManifestLauncher.resolve(java.io.File(path))
             assertEquals(base.packageName, split.packageName)

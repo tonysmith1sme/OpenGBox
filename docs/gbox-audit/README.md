@@ -304,3 +304,7 @@ ApkSetIdentity对已确认存在的依赖进行迭代拓扑消除，拒绝自环
 compat/g.x按manifest splitName排序并一一绑定splitCodePaths，g.a写ApplicationInfo.splitNames/splitDependencies。当前运行时曾把容器文件名split-0当splitName，合成ApplicationInfo也未填名称。现两入口读取AXML真实名称，与现有路径顺序逐项对应；缺名称明确失败。尚未引入isolatedSplits加载器或排序迁移，避免单独重排名称使路径错位。运行时每次查询解析APK的成本后续应通过安装元数据持久化优化。
 
 验证：core:testDebugUnitTest与app:assembleDebug通过。真实名称字段的ApplicationInfo设备断言尚未补充，已有AXML split名称读取设备测试仅覆盖解析层。
+
+## ApplicationInfo split字段设备回归
+
+扩展selectedSplitArchivesExposeMatchingIdentity，核对guest PM返回splitSourceDirs与登记路径一致，splitNames与每份AXML真实名称按索引一致。模拟器kajfosz.antimatterdimensions完整GuestComponentQueryTest 4 tests通过（5.065s），含全部base身份、split身份、批量一致性与组件/资源查询。debug/test APK覆盖安装。该范围未覆盖isolatedSplits独立资源和类加载，也未执行真实安装提交。
