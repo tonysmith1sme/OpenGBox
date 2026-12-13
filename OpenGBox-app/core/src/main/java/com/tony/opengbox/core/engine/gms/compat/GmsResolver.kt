@@ -24,6 +24,9 @@ data class GmsPackageState(
 
     fun installed(pkg: String): InstalledApp? = byName[pkg]
 
+    /** One package identity per caller view, shared by single and batch queries. */
+    val visibleApps: List<InstalledApp> get() = byName.values.toList()
+
     val gmsInstalled: Boolean get() = byName.containsKey(GMS_PACKAGE)
 
     /** GMS 三件套是否要"报存在"：装了 microG 就报（GBox 的 `l` 集合语义）。 */
@@ -219,7 +222,7 @@ object GmsResolver {
         flags: Int,
     ): List<PackageInfo> {
         val host = runCatching { base.getInstalledPackages(flags) }.getOrDefault(emptyList())
-        val extra = state.containerApps.map { GmsPackageSynthesizer.toPackageInfo(it) }
+        val extra = state.visibleApps.map { getPackageInfo(base, state, it.packageName, flags) }
         return mergeByName(host, extra)
     }
 
@@ -230,7 +233,7 @@ object GmsResolver {
         flags: Int,
     ): List<ApplicationInfo> {
         val host = runCatching { base.getInstalledApplications(flags) }.getOrDefault(emptyList())
-        val extra = state.containerApps.map { GmsPackageSynthesizer.toApplicationInfo(it, asSystem = false) }
+        val extra = state.visibleApps.map { getApplicationInfo(base, state, it.packageName, flags) }
         val merged = LinkedHashMap<String, ApplicationInfo>()
         host.forEach { merged[it.packageName] = it }
         extra.forEach { merged[it.packageName] = it }
@@ -259,7 +262,7 @@ object GmsResolver {
         val apps = if (pkgFilter != null) {
             listOfNotNull(state.installed(pkgFilter))
         } else {
-            state.containerApps
+            state.visibleApps
         }
         if (apps.isEmpty()) return emptyList()
         val out = ArrayList<android.content.pm.ResolveInfo>()

@@ -20,6 +20,8 @@ class GmsResolverTest {
         for (apps in listOf(listOf(original, clone, gms, gmsClone), listOf(gmsClone, gms, clone, original))) {
             val state = GmsPackageState(apps, GmsProfile(), "example.app", 2)
             assertEquals(clone, state.installed("example.app"))
+            assertEquals(2, state.visibleApps.size)
+            assertEquals(clone, state.visibleApps.single { it.packageName == "example.app" })
             assertEquals(gms, state.installed(GmsPackageState.GMS_PACKAGE))
             assertEquals(original, GmsPackageState(apps, GmsProfile()).installed("example.app"))
         }

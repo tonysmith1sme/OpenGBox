@@ -120,3 +120,9 @@ source-inventory 六项更新为 reviewed-with-open-items，并逐项记录未�
 另确认 GuestServiceHost resolve 虽接收 callerInstanceId，但返回 ComponentName 后丢失实例；running key 只有包名/类名，创建时 registry.find(package) 默认实例。GBox StubService 同时校验虚拟进程名和虚拟用户。此服务多开隔离缺口尚未修复，后续必须统一路由、运行键、停止/解绑和进程分配；不能仅改创建时 find 而宣称完成。
 
 本阶段验证：core:testDebugUnitTest（含新增实例顺序测试）及 app:assembleDebug 通过。多开实际设备运行尚未验证，服务隔离修复仍待后续。
+
+## 批量包查询统一实例视图
+
+单包实例选择后仍发现安装列表直接遍历 containerApps，合并时后一个副本覆盖前一个；无 package 限制的服务查询也遍历所有副本。新增 visibleApps 统一唯一包视图，安装列表复用 getPackageInfo/getApplicationInfo，保留各单包查询已有清单元数据与签名处理。服务 archive 查询使用同一视图。测试增加唯一包数量及当前副本断言。此改动不解决 GuestServiceHost 的实例路由缺口。
+
+验证：core:testDebugUnitTest 与 app:assembleDebug 通过。当前只验证视图选择的单元行为和构建；批量 API 真机结果与服务多开端到端仍未验证。
