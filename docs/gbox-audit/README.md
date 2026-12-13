@@ -824,3 +824,7 @@ Broker now requires linkToDeath plus successful ping before publishing a new Age
 ### Agent connection handle release (2026-12-13)
 
 SelfServiceConnector successful Result now implements idempotent AutoCloseable unbind. Broker owns result alongside Agent and closes it on replacement/death, failed death registration, or duplicate concurrent connection not selected for cache. Success-handle fake Context test asserts no early unbind and exactly one close across repeated calls. Core tests/debug/test builds passed; covered APK installs and CrossProcIntentContractTest passed5 tests1.059s. Other connector callers still retain old implicit lifetime; Broker teardown and real remote death coverage remain open. Result remains data class, so copied handles could duplicate release ownership (no current copy caller identified); needs review. No original App fix inferred.
+
+### Noncopyable connection ownership (2026-12-13)
+
+Changed SelfServiceConnector.Result from data class to ordinary class: generated copy previously created a fresh closed flag over the same release callback, allowing duplicate unbind ownership. No result-copy/destructuring caller found in inspected servicehook and contract tests. Core unit tests/debug and instrumentation APK compilation passed. Existing idempotent-close device test unchanged; no extra device run for type-only change. Broker teardown/real death and full GBox/App compatibility work remain open.

@@ -138,7 +138,7 @@ class SelfServiceConnector(
     private val context: Context,
 ) {
 
-    data class Result(
+    class Result(
         val binder: IBinder?,
         val note: String,
         private val release: () -> Unit = {},
