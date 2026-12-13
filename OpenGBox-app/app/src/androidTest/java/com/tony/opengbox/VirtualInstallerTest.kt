@@ -70,6 +70,7 @@ class VirtualInstallerTest {
                 }
                 // Invalid payload deliberately exercises terminal failure without
                 // installing or modifying any guest package.
+                pending.cancel() // Terminal state must survive result delivery failure.
                 session.commit(pending.intentSender)
                 assertTrue(virtual.getSessionInfo(id)!!.isSealed)
                 rejected { session.openWrite("late", 0, -1).close() }
@@ -83,6 +84,19 @@ class VirtualInstallerTest {
         } finally {
             pending.cancel()
             virtual.abandonSession(id)
+        }
+    }
+    @Test fun abandoningAnOpenWriterDoesNotRestoreTheSession() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val virtual = IsolatedPackageInstaller.create(context.packageManager.packageInstaller)
+        val id = virtual.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        virtual.openSession(id).use { session ->
+            val output = session.openWrite("payload", 0, -1)
+            session.abandon()
+            runCatching { output.close() }
+            assertNull(virtual.getSessionInfo(id))
+            assertFalse(java.io.File(context.filesDir, "container/install-sessions/$id").exists())
         }
     }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
