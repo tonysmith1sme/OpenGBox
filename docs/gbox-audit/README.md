@@ -206,3 +206,9 @@ GuestNativeLibs 更新先写同目录临时文件，fsync 并核对大小/CRC �
 另发现 GuestStorage(root) 使用 container/data/<pkg>#N，而 ContainerPaths.dataDir/uninstall 使用 container/users/<user>/data/<pkg>#N；现有用户数据位于前者，不能直接切目录。用户隔离、迁移及卸载真实数据清理需要统一方案，列为明确待修复项。AlarmManager.mTargetSdkVersion 和 Message.updateCheckRecycle 已确认反射目标，调用适用性与验证仍待完成。
 
 验证：core:testDebugUnitTest 与 app:assembleDebug 通过；尚未设备验证 guest File.createTempFile 默认目录。
+
+## 数据目录选择统一首阶段
+
+GuestStorage 与 ContainerPaths.dataDir 共用 resolveDataDir，用户0已有 container/data/<instance> 时继续使用，其他情况使用 users/<user>/data/<instance>。启动与跨App provider 注入 app.userId；OBB导入和卸载因此命中同一实际目录。未搬移或删除现有账号数据。测试更新新安装路径，并验证已有副本数据保留、用户10不读取用户0旧数据；最终 core 单元测试与 debug构建通过。
+
+限制：同时存在新旧目录时优先旧运行数据，另一目录的历史OBB未自动合并；旧目录迁移、进程协调与卸载双目录残留清理仍需完整方案。未进行真实账号数据设备验证。本方案是兼容现有数据的过渡路径，不宣称完成GBox用户存储全链融合。

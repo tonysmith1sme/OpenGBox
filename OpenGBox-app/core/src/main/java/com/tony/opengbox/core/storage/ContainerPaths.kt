@@ -40,7 +40,7 @@ class ContainerPaths(context: Context) {
         File(appDir(userId, packageName, instanceId), "icon.png")
 
     fun dataDir(userId: Int, packageName: String, instanceId: Int = 1): File =
-        File(userDir(userId), "data/${instanceDirName(packageName, instanceId)}")
+        resolveDataDir(root, userId, instanceDirName(packageName, instanceId))
 
     fun registryFile(userId: Int): File = File(userDir(userId), "apps.json")
 
@@ -71,6 +71,13 @@ class ContainerPaths(context: Context) {
     }
 
     companion object {
+        /** Preserve existing user-0 data until a coordinated migration is available. */
+        fun resolveDataDir(root: File, userId: Int, instanceName: String): File {
+            val legacy = File(root, "data/$instanceName")
+            return if (userId == DEFAULT_USER_ID && legacy.isDirectory) legacy
+            else File(root, "users/$userId/data/$instanceName")
+        }
+
         const val DIR_CONTAINER = "container"
         const val DEFAULT_USER_ID = 0
     }

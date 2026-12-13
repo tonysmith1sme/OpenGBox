@@ -14,6 +14,19 @@ import java.io.File
 import com.tony.opengbox.core.engine.client.*
 
 class GuestRuntimeTest {
+    @Test fun legacyDataRemainsVisibleOnlyToUserZero() {
+        val root = tmp.newFolder("legacy-container")
+        val legacy = File(root, "data/com.example.app#2").apply { mkdirs() }
+        File(legacy, "account.db").writeText("preserved")
+        val existing = GuestStorage(root, "com.example.app", 2, 0).ensure()
+        assertEquals(legacy, existing.base)
+        assertEquals("preserved", File(existing.base, "account.db").readText())
+        val otherUser = GuestStorage(root, "com.example.app", 2, 10).ensure()
+        assertEquals(File(root, "users/10/data/com.example.app#2"), otherUser.base)
+        assertTrue(!File(otherUser.base, "account.db").exists())
+        assertEquals(existing.base, com.tony.opengbox.core.storage.ContainerPaths.resolveDataDir(
+            root, 0, "com.example.app#2"))
+    }
 
     @get:Rule
     val tmp = TemporaryFolder()
@@ -23,8 +36,8 @@ class GuestRuntimeTest {
         val root = tmp.newFolder("container")
         val storage = GuestStorage(root, "com.example.app").ensure()
 
-        assertEquals(File(root, "data/com.example.app").absolutePath, storage.base.absolutePath)
-        assertEquals(File(root, "data/com.example.app/files").absolutePath, storage.files.absolutePath)
+        assertEquals(File(root, "users/0/data/com.example.app").absolutePath, storage.base.absolutePath)
+        assertEquals(File(root, "users/0/data/com.example.app/files").absolutePath, storage.files.absolutePath)
         assertTrue(storage.files.isDirectory)
         assertTrue(storage.cache.isDirectory)
         assertTrue(storage.external.isDirectory)

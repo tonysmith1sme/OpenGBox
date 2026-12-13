@@ -100,7 +100,7 @@ object GuestAppRuntime {
         require(apk.isFile) { "APK 不存在：${app.apkPath}" }
 
         // 1) 存储隔离（native 库、odex 都要落在容器私有目录里）
-        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId).ensure()
+        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId, app.userId).ensure()
 
         // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
         // split APK 与 base 一起参与 native 库解包、类加载与资源合并

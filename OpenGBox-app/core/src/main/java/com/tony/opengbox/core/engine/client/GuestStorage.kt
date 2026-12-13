@@ -18,12 +18,12 @@ import java.io.File
  * 应用如果**写死绝对路径**（`/data/data/<pkg>/…`），仍然需要 native IO 重定向（M3 的 native 部分，
  * 依赖 NDK + ByteHook，见 docs/09）。
  */
-class GuestStorage(root: File, packageName: String, instanceId: Int = 1) {
+class GuestStorage(root: File, packageName: String, instanceId: Int = 1, userId: Int = 0) {
 
     /** 多开实例各自一份目录：`<pkg>` 或 `<pkg>#N`。 */
     private val dirName: String = if (instanceId <= 1) packageName else "$packageName#$instanceId"
 
-    val base: File = File(root, "data/$dirName")
+    val base: File = com.tony.opengbox.core.storage.ContainerPaths.resolveDataDir(root, userId, dirName)
     val files: File = File(base, "files")
     val cache: File = File(base, "cache")
     val databases: File = File(base, "databases")
