@@ -24,7 +24,7 @@ class RegistryRecoveryTest {
             assertEquals(selected, after.single { it.instanceKey == selected.instanceKey })
             assertEquals(before.filter { it.instanceKey != selected.instanceKey },
                 after.filter { it.instanceKey != selected.instanceKey })
-            assertEquals(listOf("apps.json"), scratch.list()!!.toList())
+            assertEquals(setOf("apps.json", "apps.json.lock"), scratch.list()!!.toSet())
         } finally { scratch.deleteRecursively() }
     }
     @Test fun validateQuarantinedRegistryWithoutChangingOriginal() {

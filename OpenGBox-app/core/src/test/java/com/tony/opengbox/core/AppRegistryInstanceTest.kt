@@ -15,6 +15,24 @@ import java.io.File
  * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
  */
 class AppRegistryInstanceTest {
+    @Test fun independentRegistryObjectsDoNotLoseConcurrentUpserts() {
+        val directory = java.nio.file.Files.createTempDirectory("registry-writers").toFile()
+        val file = File(directory, "apps.json")
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val jobs = (1..40).map { index ->
+                pool.submit {
+                    ready.await()
+                    AppRegistry(file).upsert(app("com.fixture.p$index", 1, index))
+                }
+            }
+            ready.countDown()
+            jobs.forEach { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals((1..40).map { "com.fixture.p$it" }.toSet(),
+                AppRegistry(file).list().map { it.packageName }.toSet())
+        } finally { pool.shutdownNow(); directory.deleteRecursively() }
+    }
     @Test fun failedReadsPreserveOriginalAndPreventMutation() {
         val file = File.createTempFile("invalid-registry", ".json")
         try {

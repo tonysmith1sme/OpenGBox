@@ -13,7 +13,16 @@ import java.io.File
  */
 class AppRegistry(private val file: File) {
 
-    private val lock = Any()
+    private val lock = processLocks.computeIfAbsent(file.canonicalPath) { Any() }
+
+    private fun <T> withWriteLock(block: () -> T): T = synchronized(lock) {
+        val parent = requireNotNull(file.absoluteFile.parentFile)
+        check(parent.isDirectory || parent.mkdirs()) { "Cannot create registry directory" }
+        // Lock a stable sibling inode; the registry inode is replaced atomically.
+        java.io.RandomAccessFile(File(parent, file.name + ".lock"), "rw").use { handle ->
+            handle.channel.lock().use { block() }
+        }
+    }
 
     fun list(): List<InstalledApp> = synchronized(lock) {
         readSnapshot().apps
@@ -37,7 +46,7 @@ class AppRegistry(private val file: File) {
         readSnapshot().apps.filter { it.packageName == packageName }.sortedBy { it.instanceId }
     }
 
-    fun upsert(app: InstalledApp) = synchronized(lock) {
+    fun upsert(app: InstalledApp) = withWriteLock {
         val apps = readSnapshot().apps.toMutableList()
         val idx = apps.indexOfFirst {
             it.packageName == app.packageName && it.instanceId == app.instanceId
@@ -47,7 +56,7 @@ class AppRegistry(private val file: File) {
     }
 
     /** 删除指定实例（默认实例 1）。 */
-    fun remove(packageName: String, instanceId: Int = 1) = synchronized(lock) {
+    fun remove(packageName: String, instanceId: Int = 1) = withWriteLock {
         val apps = readSnapshot().apps.filterNot {
             it.packageName == packageName && it.instanceId == instanceId
         }
@@ -166,6 +175,7 @@ class AppRegistry(private val file: File) {
     private data class Snapshot(val apps: List<InstalledApp>)
 
     companion object {
+        private val processLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         const val SCHEMA = 1
         const val MAX_SLOTS = 100
 
