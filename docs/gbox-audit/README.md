@@ -889,3 +889,7 @@ Systemservice wrapper extracts only actions from IntentFilter, maps receiver to 
 ### Dynamic receiver scheduler retention (2026-12-13)
 
 GuestContext scheduler-bearing registerReceiver overloads now pass Handler into GuestReceivers; entries retain scheduler and delivery posts there instead of always using fallback main dispatcher. Core tests/debug build passed. No HandlerThread device fixture yet; overlapping registrations with differing Handler, stopped Handler rejection, unregister-after-queue and default main affinity remain to verify. Permission/export/ordered/goAsync and PendingIntent proxies still incomplete. Original App faults/full GBox audit remain open.
+
+### Receiver queued callback ownership (2026-12-13)
+
+Delivery Runnable now verifies exact registration Entry still exists before invoking receiver, dropping callbacks queued before unregister (including later re-registration of same object). Added actual HandlerThread affinity test and manually queued fallback test for unregister-before-run. Core tests/debug/test assembly passed; covered installs and receiver instrumentation3 tests0.023s passed. Callback already executing during unregister is not canceled, consistent with no lock held across guest code. Handler rejection/default-main, permission/export and manifest/goAsync/PendingIntent paths remain open. Original App faults and full integration incomplete.

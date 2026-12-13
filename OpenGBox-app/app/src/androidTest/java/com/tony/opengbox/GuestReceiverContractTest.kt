@@ -11,6 +11,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestReceiverContractTest {
+    @Test fun dispatchesOnRegisteredHandlerAndDropsUnregisteredQueue() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        val thread = android.os.HandlerThread("receiver-contract").apply { start() }
+        val handler = android.os.Handler(thread.looper)
+        val received = java.util.concurrent.CountDownLatch(1)
+        var callbackThread: Thread? = null
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                callbackThread = Thread.currentThread()
+                received.countDown()
+            }
+        }
+        try {
+            registry.register(receiver, IntentFilter("fixture.THREAD"), context, handler)
+            assertTrue(registry.deliver(Intent("fixture.THREAD")) { fail("Used fallback scheduler") })
+            assertTrue(received.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            assertSame(thread, callbackThread)
+            val queued = ArrayList<Runnable>()
+            registry.unregister(receiver)
+            registry.register(receiver, IntentFilter("fixture.QUEUED"), context)
+            callbackThread = null
+            assertTrue(registry.deliver(Intent("fixture.QUEUED")) { queued += it })
+            registry.unregister(receiver)
+            queued.single().run()
+            assertNull(callbackThread)
+        } finally {
+            registry.unregister(receiver)
+            thread.quitSafely()
+            thread.join(3000)
+        }
+    }
     @Test fun retainsMultipleFiltersWithoutDuplicateDelivery() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val registry = GuestReceivers()

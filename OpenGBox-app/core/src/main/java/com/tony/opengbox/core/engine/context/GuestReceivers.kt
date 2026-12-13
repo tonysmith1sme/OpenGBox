@@ -112,6 +112,9 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
         delivered++
         targets.forEach { entry ->
             val task = Runnable {
+                // Like a forgotten framework dispatcher, a removed registration
+                // must not receive a callback still waiting in its Handler queue.
+                if (!synchronized(this) { entries.any { it === entry } }) return@Runnable
                 runCatching { entry.receiver.onReceive(entry.context, Intent(intent)) }.onFailure {
                     log(
                         "广播回调异常：${entry.receiver.javaClass.simpleName} " +
