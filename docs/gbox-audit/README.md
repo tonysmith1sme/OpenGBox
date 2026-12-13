@@ -963,3 +963,7 @@ Added registry device fixture with unique authority aliases: first factory recur
 ### Real provider attach and alias success contract (2026-12-13)
 
 Added actual CountingProvider fixture; registry factory calls framework attachInfo, two alias warmups return identical provider, factory count1/onCreate count1, both instanceFor entries identical. Instrumentation build/install passed, provider device2 tests0.009s passed. Confirms framework attachInfo initialization and current single-thread alias publication; does not invoke production GuestProviderHost archive enumeration/ActivityThread registration or verify cross-thread races/initOrder/factory. Prior duplicate-onCreate removal supported by framework fixture but full host lifecycle remains unverified. Original App workflows/full objective incomplete.
+
+### Provider authority publication snapshot (2026-12-13)
+
+Entry now retains normalized distinct authority list captured at registration. Successful factory publishes only those aliases still owned by same Entry, rather than re-reading mutable ProviderInfo.authority and overwriting replacement ownership. Core tests/debug build passed. No mutation/replacement fixture yet; current requesting caller can still receive an old result after replacement, stale existing instance invalidation and map concurrency remain unresolved. This is publication guard only, not full package update/user isolation. Original faults/full GBox integration outstanding.

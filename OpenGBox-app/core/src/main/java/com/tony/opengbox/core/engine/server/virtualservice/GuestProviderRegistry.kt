@@ -31,6 +31,7 @@ object GuestProviderRegistry {
 
     private class Entry(
         val info: ProviderInfo,
+        val authorities: List<String>,
         val factory: () -> ContentProvider,
     )
 
@@ -44,8 +45,9 @@ object GuestProviderRegistry {
 
     fun register(info: ProviderInfo, factory: () -> ContentProvider) {
         val authority = info.authority ?: return
-        val entry = Entry(info, factory)
-        authority.split(';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { a ->
+        val aliases = authority.split(';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val entry = Entry(info, aliases, factory)
+        aliases.forEach { a ->
             entries[a] = entry
         }
     }
@@ -70,8 +72,9 @@ object GuestProviderRegistry {
         if (!guard.add(entry)) error("循环依赖：$authority 所属 Provider 正在创建")
         try {
             val provider = entry.factory()
-            entry.info.authority?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?.forEach { a -> instances[a] = provider }
+            entry.authorities.forEach { a ->
+                if (entries[a] === entry) instances[a] = provider
+            }
             return provider
         } finally {
             guard.remove(entry)
