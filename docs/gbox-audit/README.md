@@ -995,3 +995,9 @@ holderFor previously used optional field enumeration and could return ContentPro
 ### Device ProviderHolder required-field success (2026-12-13)
 
 Extended attached-provider fixture to call production holderFor, assert nonnull IInterface transport with live Binder and noReleaseNeeded=true. Test build/current debug+test installs passed; provider2 tests0.01s passed. Confirms reflection success on emulator API35, not denied-field fallback or actual ContentResolver query through AMS/ActivityThread/cross-process transport. Full provider lifecycle/concurrency and original App faults remain unverified; objective active.
+
+### Provider holder and PendingResult reflection contracts (2026-12-13)
+
+Fully read/hash-verified reflect android/app/r, content/j,c,k. GBox declares legacy IActivityManager ContentProviderHolder and modern android.app.ContentProviderHolder fields info/provider/noReleaseNeeded, legacy variant waitProcessStart; reflection declarations alone do not establish active API gates. ContentProviderNative.asInterface helper wraps Binder interface. Current OpenGBox modern holder path was device-tested API35 only; minSDK compatibility must follow actual project support rather than blindly adding unused legacy class.
+
+Broadcast reflection helpers declare PendingResult ctor variants7/8/9 args, latter adding sendingUser and flags; result code/data/extras/abort/ordered/sticky/token/finished fields and BroadcastReceiver set/getPendingResult. These prove lifecycle metadata required for manifest proxy, not that current modern API signature matches (modern newer fields need runtime inspection). No runtime changes/tests; inventory90 reviewed-with-open-items,931 unreviewed. Full integration/original faults/native audit incomplete.
