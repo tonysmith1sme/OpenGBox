@@ -10,6 +10,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun unregisteringOneObserverPreservesOtherClient() {
+        val registry = com.tony.opengbox.core.engine.servicehook.DeathWatchRegistry()
+        val first = android.os.Binder()
+        val second = android.os.Binder()
+        val watch = com.tony.opengbox.core.engine.servicehook.DeathWatchRegistry.Watch(3, "fixture", "Service", first)
+        registry.add(watch)
+        registry.add(watch)
+        registry.add(watch.copy(notifier = second))
+        assertEquals(2, registry.size())
+        assertFalse(registry.remove(3, "fixture", "Service", android.os.Binder()))
+        assertTrue(registry.remove(3, "fixture", "Service", first))
+        assertFalse(registry.remove(3, "fixture", "Service", first))
+        val remaining = registry.takeDead(3)
+        assertEquals(1, remaining.size)
+        assertSame(second, remaining.single().notifier)
+    }
+
     @Test fun uriTransportLosesPayloadThatTypedParcelPreserves() {
         val original = Intent("fixture.BIND").apply {
             putExtra("nested", Bundle().apply { putString("value", "preserved") })

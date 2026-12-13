@@ -74,7 +74,7 @@ object CrossProcProtocol {
     }
 
     fun writePayload(data: Parcel, request: Request) {
-        data.writeInt(3) // protocol version; all in-app endpoints upgrade together
+        data.writeInt(4) // protocol version; all in-app endpoints upgrade together
         data.writeString(request.callerPackage)
         data.writeString(request.targetPackage)
         data.writeString(request.className)
@@ -83,7 +83,7 @@ object CrossProcProtocol {
     }
 
     fun readRequest(data: Parcel): Request {
-        require(data.readInt() == 3) { "Unsupported cross-process request version" }
+        require(data.readInt() == 4) { "Unsupported cross-process request version" }
         val caller = data.readString().orEmpty()
         val target = data.readString().orEmpty()
         val className = data.readString()
