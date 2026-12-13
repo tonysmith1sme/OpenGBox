@@ -185,7 +185,9 @@ object CrossAppProviderBootstrap {
         // 复用同进程那套安装流程：它除了注册进我们的注册表，还会写
         // `ActivityThread.mProviderMap` —— 这一步很关键：只答 AMS 的话，
         // 首次解析仍可能拿到 null holder（实测 Play Store 就是这种情况）。
-        runCatching { GuestProviderHost(hostContext, log).install(app, loader, providerContext) }
+        runCatching { GuestProviderHost(hostContext, log).install(
+            app, loader, providerContext, processName = app.packageName,
+        ) }
             .onFailure { log("跨应用 provider：安装异常 ${it.javaClass.simpleName}: ${it.message}") }
         val after = GuestProviderRegistry.authorities().size
         return (after - before).coerceAtLeast(0)

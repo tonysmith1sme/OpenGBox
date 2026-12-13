@@ -37,11 +37,11 @@ class GuestProviderHost(
         loader: ClassLoader,
         context: Context,
         componentFactory: GuestComponentFactory? = null,
+        processName: String = GuestAppRuntime.requestedProcessName ?: app.packageName,
         fillApplicationInfo: (android.content.pm.ApplicationInfo) -> Unit = {},
     ): Result {
         val providers = archiveProviders(app).filter { info ->
-            val current = GuestAppRuntime.requestedProcessName ?: app.packageName
-            (info.processName ?: app.packageName) == current
+            (info.processName ?: app.packageName) == processName
         }.sortedByDescending { it.initOrder }
         if (providers.isEmpty()) return Result(emptyList(), emptyList())
         // Bootstrap also shares one factory across all providers in this installation.
