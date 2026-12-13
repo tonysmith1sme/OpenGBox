@@ -40,3 +40,9 @@ LiteCompatibility.c 只有 SDK>=30 且宿主 targetSdk>=30 且 guest targetSdk<�
 验证：core:testDebugUnitTest / app:assembleDebug 通过。设备 GuestComponentQueryTest 指定 com.xingin.xhs，逐个查询清单 Activity、Receiver，核对源路径、split 数量、资源获取和不存在组件，1 test 通过（79.47 秒）。该验证未覆盖组件 enabled 状态持久化、typed ComponentInfoFlags 和 intent-filter 解析，仍待后续补齐。
 
 专项规则核验补充：p000/o1 的 Facebook appBounds 修补要求 utils/c0.l（SDK>=36 或 SDK35 且预览条件）及 guest targetSdk>=35。不能简化成所有 Android15 场景。
+
+## Android 13 typed 组件接口与状态存储审查
+
+四种 ComponentInfoFlags 重载（Activity/Receiver/Service/Provider）已路由到虚拟查询，避免 PackageManager 默认实现抛 UnsupportedOperationException。扩展设备测试覆盖四类 typed 查询，在 Play 安装的 kajfosz.antimatterdimensions 上通过（1.043 秒）；构建和 core 单元测试通过。
+
+GBox server/virtualservice/pm/e.java 的 user_component_state_<user> SharedPreferences 提供按用户组件状态持久化与按包清理，compat/g.p 优先应用覆盖状态。当前 OpenGBox 仅静态 COMPONENT_STATE Map，仍存在进程重启丢失、跨进程不共享和多实例不隔离的问题；此项明确未融合，不能宣称组件状态链完成。
