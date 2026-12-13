@@ -10,6 +10,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun closedBrokerRejectsTransactions() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val broker = com.tony.opengbox.core.engine.servicehook.CrossProcessBroker(context)
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            assertTrue(broker.transact(CrossProcProtocol.CODE_PING, data, reply, 0))
+            reply.setDataPosition(0)
+            reply.readException()
+            assertEquals(1, reply.readInt())
+            broker.close()
+            broker.close()
+            assertEquals(0, broker.watcherCount())
+            try {
+                broker.transact(CrossProcProtocol.CODE_PING, data, reply, 0)
+                fail("Closed Broker accepted ping")
+            } catch (expected: IllegalStateException) {
+                assertEquals("Broker is closed", expected.message)
+            }
+        } finally {
+            broker.close()
+            data.recycle()
+            reply.recycle()
+        }
+    }
     @Test fun successfulConnectorHandleClosesOnce() {
         val base = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val component = android.content.ComponentName("fixture", "fixture.Service")

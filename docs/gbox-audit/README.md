@@ -832,3 +832,7 @@ Changed SelfServiceConnector.Result from data class to ordinary class: generated
 ### Broker Service teardown ownership (2026-12-13)
 
 ContainerBrokerService retains one CrossProcessBroker per Service instance and closes it onDestroy. Broker close marks closed, unlinks recipients, clears cache/watch records and closes owned connection handles outside cache lock. agentFor rejects closed state before and after connector wait, releasing a late result; WATCH checks closed while registering under same cache lock. Core unit tests/debug build passed. No real service destroy/rebind fixture; in-flight requests past entry guard and client disconnect notification during deliberate broker teardown need further verification. Whole GBox integration and original App failures remain open.
+
+### Closed Broker Binder contract (2026-12-13)
+
+Added device Binder.transact contract: fresh Broker ping succeeds, repeated close is safe, watcher count zero, closed ping throws expected IllegalStateException. First compile attempt incorrectly used protected onTransact; corrected to public Binder.transact and rebuilt before final run. Instrumentation passed6 tests1.115s. This uses an empty local Broker, not bound Agent teardown or remote exception transport; does not prove underlying connection cleanup under races. Debug APK installed from current prior build, test APK rebuilt. Original App faults/full audit remain open.
