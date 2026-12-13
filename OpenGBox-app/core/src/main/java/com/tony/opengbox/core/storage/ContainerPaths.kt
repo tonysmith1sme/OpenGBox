@@ -73,6 +73,10 @@ class ContainerPaths(context: Context) {
     companion object {
         /** Preserve existing user-0 data until a coordinated migration is available. */
         fun resolveDataDir(root: File, userId: Int, instanceName: String): File {
+            require(userId >= 0) { "Invalid virtual user" }
+            require(instanceName.matches(Regex("[A-Za-z0-9_][A-Za-z0-9._]*(#[2-9][0-9]*|#1[0-9]+)?"))) {
+                "Invalid instance directory"
+            }
             val legacy = File(root, "data/$instanceName")
             return if (userId == DEFAULT_USER_ID && legacy.isDirectory) legacy
             else File(root, "users/$userId/data/$instanceName")

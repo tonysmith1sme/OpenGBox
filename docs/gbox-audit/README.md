@@ -246,3 +246,7 @@ uiautomator两次返回null root，不能据此判定灰屏或页面内容。cra
 截图 .verify/opengbox-xhs-current.png 确认11:30完整手机登录页，主进程9465存活；不是此前uiautomator null root所暗示的灰屏。强停宿主（保留数据）后重开，新主进程11078经过IndexActivityV2、LoginDelaySplashActivity与HalfWelcomeActivity。截图restart为启动页，restart2为短暂黑屏，restart3于11:32恢复完整登录页；主进程继续存活。证明当前版本可保留数据重启到登录入口，不能证明无启动延迟、登录后流程或所有协议场景已修复。未勾协议、未输入账号。Houdini派生进程异常仍独立待查。
 
 截图为本地诊断产物未纳入源码提交，记录位置供复核；无运行代码变更。
+
+## 数据目录解析边界
+
+共享resolveDataDir此前可由GuestStorage直接传任意instanceName，绕过ContainerPaths.sanitize。新增非负userId与包名/可选#N实例目录校验，拒绝路径分隔、绝对路径、..及非法实例号。测试覆盖路径逃逸和#10合法实例；core:testDebugUnitTest及app:assembleDebug通过。未改动已有合法数据位置；组级迁移与目录并存合并仍待完成。

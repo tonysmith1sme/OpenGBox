@@ -14,6 +14,17 @@ import java.io.File
 import com.tony.opengbox.core.engine.client.*
 
 class GuestRuntimeTest {
+    @Test fun rejectsEscapingDataDirectoryNames() {
+        val root = tmp.newFolder("path-validation")
+        for (name in listOf("../outside", "/absolute", "pkg/child", "pkg\\child", "..", "pkg#0")) {
+            try {
+                com.tony.opengbox.core.storage.ContainerPaths.resolveDataDir(root, 0, name)
+                org.junit.Assert.fail("Accepted invalid name: $name")
+            } catch (expected: IllegalArgumentException) { }
+        }
+        assertEquals(File(root, "users/0/data/pkg#10"),
+            com.tony.opengbox.core.storage.ContainerPaths.resolveDataDir(root, 0, "pkg#10"))
+    }
     @Test fun legacyDataRemainsVisibleOnlyToUserZero() {
         val root = tmp.newFolder("legacy-container")
         val legacy = File(root, "data/com.example.app#2").apply { mkdirs() }
