@@ -880,7 +880,7 @@ class GuestContext(
         scheduler: android.os.Handler?,
     ): Intent? {
         val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this, scheduler)
         return sticky
     }
 
@@ -892,7 +892,7 @@ class GuestContext(
         flags: Int,
     ): Intent? {
         val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        if (receiver != null && filter != null) receivers.register(receiver, filter, this, scheduler)
         return sticky
     }
 

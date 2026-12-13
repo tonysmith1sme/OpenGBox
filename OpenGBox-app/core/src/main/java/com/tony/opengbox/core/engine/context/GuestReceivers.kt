@@ -55,16 +55,17 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
         val filter: IntentFilter,
         /** 回调 `onReceive` 时交给 receiver 的 Context（与系统广播一致，是注册时的那个）。 */
         val context: Context,
+        val scheduler: android.os.Handler?,
     )
 
     private val entries = ArrayList<Entry>()
     private var delivered = 0
 
     @Synchronized
-    fun register(receiver: BroadcastReceiver, filter: IntentFilter?, context: Context) {
+    fun register(receiver: BroadcastReceiver, filter: IntentFilter?, context: Context, scheduler: android.os.Handler? = null) {
         if (filter == null) return
         val spec = Spec.of(filter)
-        entries += Entry(receiver, spec, IntentFilter(filter), context)
+        entries += Entry(receiver, spec, IntentFilter(filter), context, scheduler)
         log("广播登记：${receiver.javaClass.simpleName} actions=${spec.actions}")
     }
 
@@ -106,19 +107,19 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
                     // framework receiver dispatcher ownership.
                     entries.indexOfFirst { it.receiver === entry.receiver && it.context === entry.context }
                 }
-                .map { it.receiver to it.context }
         }
         if (targets.isEmpty()) return false
         delivered++
-        onMain {
-            targets.forEach { (receiver, context) ->
-                runCatching { receiver.onReceive(context, Intent(intent)) }.onFailure {
+        targets.forEach { entry ->
+            val task = Runnable {
+                runCatching { entry.receiver.onReceive(entry.context, Intent(intent)) }.onFailure {
                     log(
-                        "广播回调异常：${receiver.javaClass.simpleName} " +
+                        "广播回调异常：${entry.receiver.javaClass.simpleName} " +
                             "${it.javaClass.simpleName}: ${it.message}",
                     )
                 }
             }
+            if (entry.scheduler != null) entry.scheduler.post(task) else onMain(task)
         }
         log("广播投递：action=${action ?: "(无)"} 命中 ${targets.size} 个 receiver")
         return true
