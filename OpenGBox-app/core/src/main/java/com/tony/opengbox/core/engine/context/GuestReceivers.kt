@@ -94,12 +94,13 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
         // Explicit broadcasts address manifest components, never dynamically
         // registered receiver objects (even when their class/action matches).
         if (intent.component != null) return false
-        val action = intent.action
+        val snapshot = Intent(intent)
+        val action = snapshot.action
         val targets = synchronized(this) {
             entries.filter {
-                (intent.`package` == null || intent.`package` == it.context.packageName) &&
+                (snapshot.`package` == null || snapshot.`package` == it.context.packageName) &&
                     it.filter.match(
-                        it.context.contentResolver, intent, true, "OpenGBoxReceiver",
+                        it.context.contentResolver, snapshot, true, "OpenGBoxReceiver",
                     ) >= 0
             }
                 .distinctBy { entry ->
@@ -115,7 +116,7 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
                 // Like a forgotten framework dispatcher, a removed registration
                 // must not receive a callback still waiting in its Handler queue.
                 if (!synchronized(this) { entries.any { it === entry } }) return@Runnable
-                runCatching { entry.receiver.onReceive(entry.context, Intent(intent)) }.onFailure {
+                runCatching { entry.receiver.onReceive(entry.context, Intent(snapshot)) }.onFailure {
                     log(
                         "广播回调异常：${entry.receiver.javaClass.simpleName} " +
                             "${it.javaClass.simpleName}: ${it.message}",

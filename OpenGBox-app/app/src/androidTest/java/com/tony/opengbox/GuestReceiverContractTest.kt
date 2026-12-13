@@ -11,6 +11,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestReceiverContractTest {
+    @Test fun capturesIntentBeforeQueuedDelivery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        val queued = ArrayList<Runnable>()
+        var received: Intent? = null
+        registry.register(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { received = intent }
+        }, IntentFilter("fixture.SNAPSHOT"), context)
+        val original = Intent("fixture.SNAPSHOT").putExtra("value", "before")
+        assertTrue(registry.deliver(original) { queued += it })
+        original.action = "fixture.CHANGED"
+        original.putExtra("value", "after")
+        queued.single().run()
+        assertEquals("fixture.SNAPSHOT", received!!.action)
+        assertEquals("before", received!!.getStringExtra("value"))
+    }
     @Test fun dispatchesOnRegisteredHandlerAndDropsUnregisteredQueue() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val registry = GuestReceivers()
