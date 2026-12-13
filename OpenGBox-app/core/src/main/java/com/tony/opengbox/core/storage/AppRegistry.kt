@@ -9,7 +9,7 @@ import java.io.File
  * 容器安装登记表（`users/<id>/apps.json`）。
  *
  * - 写入采用 "tmp → fsync → rename"，避免进程被杀时把登记表写坏（GBox 商业版更新日志 744/749 条踩过这个坑）。
- * - 读失败时返回空表，并把坏文件改名备份，避免一次损坏导致应用永久打不开。
+ * - 读取/解析失败时保留原文件并抛出错误，禁止后续写入覆盖为不完整登记表。
  */
 class AppRegistry(private val file: File) {
 
@@ -80,20 +80,17 @@ class AppRegistry(private val file: File) {
 
     private fun readSnapshot(): Snapshot {
         if (!file.exists()) return Snapshot(emptyList())
-        return runCatching {
-            val json = JSONObject(file.readText())
-            val arr = json.optJSONArray(KEY_APPS) ?: JSONArray()
-            val apps = ArrayList<InstalledApp>(arr.length())
-            for (i in 0 until arr.length()) {
-                arr.optJSONObject(i)?.let { apps.add(fromJson(it)) }
-            }
-            Snapshot(apps)
-        }.getOrElse {
-            runCatching { file.renameTo(File(file.parentFile, file.name + ".broken")) }
-            Snapshot(emptyList())
+        // Read failures are not evidence of corrupt JSON. Never quarantine from a reader:
+        // another process may still own a valid file, and a subsequent upsert must not
+        // replace all existing records with a one-entry snapshot.
+        val json = JSONObject(file.readText())
+        val arr = json.getJSONArray(KEY_APPS)
+        val apps = ArrayList<InstalledApp>(arr.length())
+        for (i in 0 until arr.length()) {
+            apps.add(fromJson(arr.getJSONObject(i)))
         }
+        return Snapshot(apps)
     }
-
     private fun writeSnapshot(snapshot: Snapshot) {
         file.parentFile?.mkdirs()
         val json = JSONObject().apply {

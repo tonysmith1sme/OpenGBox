@@ -15,6 +15,29 @@ import java.io.File
  * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
  */
 class AppRegistryInstanceTest {
+    @Test fun failedReadsPreserveOriginalAndPreventMutation() {
+        val file = File.createTempFile("invalid-registry", ".json")
+        try {
+            for (content in listOf("{truncated", "{}", "{\"apps\":[null]}")) {
+                file.writeText(content)
+                val registry = AppRegistry(file)
+                org.junit.Assert.assertTrue(runCatching { registry.list() }.isFailure)
+                org.junit.Assert.assertTrue(runCatching { registry.upsert(app("com.new", 1, 1)) }.isFailure)
+                assertEquals(content, file.readText())
+                org.junit.Assert.assertFalse(File(file.parentFile, file.name + ".broken").exists())
+            }
+        } finally { file.delete() }
+    }
+
+    @Test fun ioFailureDoesNotRenameRegistryPath() {
+        val directory = java.nio.file.Files.createTempDirectory("registry-io-error").toFile()
+        try {
+            val registry = AppRegistry(directory)
+            org.junit.Assert.assertTrue(runCatching { registry.list() }.isFailure)
+            assertTrue(directory.isDirectory)
+            org.junit.Assert.assertFalse(File(directory.parentFile, directory.name + ".broken").exists())
+        } finally { directory.delete() }
+    }
     @Test fun splitNamesSurviveRegistryReloadInPathOrder() {
         val file = File.createTempFile("split-registry", ".json").also { it.delete() }
         try {
