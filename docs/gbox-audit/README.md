@@ -684,3 +684,8 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 - Running service record now snapshots the Intent used for its initial onBind. Existing destruction onUnbind callback receives a copy with guest extras loader instead of an empty Intent.
 - This is partial data preservation in the current single-Binder-per-component model, not full GBox filterEquals grouping: multiple filter groups, last-client onUnbind timing, started-service rebind and avoiding onUnbind on unrelated destruction remain unresolved.
 - Core/debug build passed; APK installed; four existing IPC tests passed. No successful service callback fixture covers the saved Intent yet. Full lifecycle/instance routing, original App verification and native audit remain active.
+
+### 2026-12-13 — Caller-scoped service Binder wrapper cache
+- Fully read/hash-verified proxy/b.java including failed-decompile instruction dump. Ordinary wrapper cache uses unwrapped base Binder and updates exposed Binder; isCallerScoped GMS adapters bypass reuse. Removed wrappers enter a pool. Selected StubService.c holds component and service Binder via server/h interface; client connection wrapper unwraps them.
+- Important integration constraint: never globally deduplicate caller-scoped adapters solely by underlying Binder. Pool lifecycle, wrapper reuse while remote holders survive, gms/proxy/a scope policy and full StubService adapters need review; pooling is not automatically a safe optimization.
+- Source-only increment, no runtime change/tests. Inventory now 53 reviewed-with-open-items, 968 unreviewed. Full Intent-group services, caller isolation, native audit and original App runtime verification remain incomplete.

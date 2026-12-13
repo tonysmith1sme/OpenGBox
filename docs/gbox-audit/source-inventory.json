@@ -6991,7 +6991,8 @@
     "sha256": "fd64880f31ccb7e169261cc62827b2dfff14f353f37a3db3a7eee98ca556ab90",
     "bytes": 4759,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read service Binder wrapper cache/recycle including b instruction dump. Caller-scoped gms/proxy/a bypasses cache; otherwise cache key is unwrapped base Binder and wrapper service Binder can be updated. Recycle removes base key and pools StubService.c. Pool lifecycle/caller isolation and gms proxy scope require further review; no direct transplantation."
   },
   {
     "source": "proxy/c.java",
