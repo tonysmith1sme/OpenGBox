@@ -236,8 +236,8 @@ class AppInstaller(
     ): InstallOutcome = withContext(Dispatchers.IO) {
         runCatching {
             val instanceId = registry.allocateInstanceId(source.packageName)
-            val srcApk = File(source.apkPath)
-            if (!srcApk.isFile) return@runCatching InstallOutcome.Failure("源实例的 APK 不存在")
+            val sourceFiles = com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(source)
+            val srcApk = sourceFiles.first()
 
             val pkgDir = paths.appDir(userId, source.packageName, instanceId).apply { mkdirs() }
             val target = paths.apkFile(userId, source.packageName, instanceId)
@@ -245,7 +245,7 @@ class AppInstaller(
 
             // split 一起复制
             val splitPaths = ArrayList<String>(source.splits.size)
-            source.splits.map(::File).filter { it.isFile }.forEachIndexed { index, file ->
+            sourceFiles.drop(1).forEachIndexed { index, file ->
                 val splitTarget = File(pkgDir, "split-$index.apk")
                 file.copyTo(splitTarget, overwrite = true)
                 splitPaths += splitTarget.absolutePath

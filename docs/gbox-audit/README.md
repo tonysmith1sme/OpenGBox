@@ -314,3 +314,7 @@ compat/g.x按manifest splitName排序并一一绑定splitCodePaths，g.a写Appli
 ManifestLauncher.Result保留manifest isFeatureSplit，支持AXML TYPE_INT_BOOLEAN（0x12）属性。此字段与GBox compat/g.x的ApkLite.isFeatureSplit对应。暂不启用类型拒绝规则，需核对旧格式/平台SplitDependencyLoader语义，避免仅凭默认false误拒绝合法split。资源隔离与依赖类型校验仍明确未完成。
 
 验证：core:testDebugUnitTest与app:assembleDebug通过。尚无isFeatureSplit=true的真实设备样本断言；现有配置split设备回归未在本次改动后重跑，不能宣称feature解析设备完成。
+
+## 多开复制完整APK集
+
+createInstance曾filter(isFile)跳过缺失split，创建不完整副本。现复用GuestApkFiles.requireComplete，在创建目标目录/复制base之前验证源base与全部split；按已验证列表复制，失败不伪装为base-only成功。core单元测试与debug构建通过，已有缺split单测覆盖共享校验器；完整多开设备及复制中途回滚仍未验证。split元数据持久化尚未接入。
