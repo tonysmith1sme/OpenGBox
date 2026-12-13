@@ -196,7 +196,7 @@ class GuestProviderHost(
         val pm = hostContext.packageManager
         val pi = pm.getPackageArchiveInfo(
             app.apkPath,
-            PackageManager.GET_PROVIDERS,
+            PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA,
         ) ?: return emptyList()
         pi.applicationInfo?.apply {
             sourceDir = app.apkPath
