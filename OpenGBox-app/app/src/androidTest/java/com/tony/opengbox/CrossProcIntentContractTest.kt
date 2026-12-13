@@ -10,6 +10,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun connectorCleansTerminalAndInterruptedWaits() {
+        val base = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val component = android.content.ComponentName("fixture", "fixture.Service")
+        for (event in listOf("null", "died", "interrupt")) {
+            val unbound = java.util.concurrent.atomic.AtomicInteger()
+            val bound = java.util.concurrent.CountDownLatch(1)
+            val context = object : android.content.ContextWrapper(base) {
+                override fun bindService(intent: Intent, conn: android.content.ServiceConnection, flags: Int): Boolean {
+                    if (event == "null") conn.onNullBinding(component)
+                    if (event == "died") conn.onBindingDied(component)
+                    bound.countDown()
+                    return true
+                }
+                override fun unbindService(conn: android.content.ServiceConnection) { unbound.incrementAndGet() }
+            }
+            val outcome = java.util.concurrent.atomic.AtomicReference<com.tony.opengbox.core.engine.servicehook.SelfServiceConnector.Result>()
+            val interrupted = java.util.concurrent.atomic.AtomicBoolean()
+            val worker = Thread {
+                outcome.set(com.tony.opengbox.core.engine.servicehook.SelfServiceConnector(context).bindAndWait(component, 10000))
+                interrupted.set(Thread.currentThread().isInterrupted)
+            }
+            worker.start()
+            assertTrue(bound.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            if (event == "interrupt") worker.interrupt()
+            worker.join(3000)
+            assertFalse("Wait must finish: " + event, worker.isAlive)
+            assertNotNull(outcome.get())
+            assertNull(outcome.get().binder)
+            assertEquals(1, unbound.get())
+            assertEquals(event == "interrupt", interrupted.get())
+        }
+    }
+
     @Test fun missingGuestServiceReportsNullBindingThroughBroker() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
