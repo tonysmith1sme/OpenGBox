@@ -93,7 +93,7 @@ object DeathNotifierCalls {
             data.writeString(targetPackage)
             data.writeString(className)
             val ok = notifier.transact(CrossProcProtocol.NOTIFIER_CODE_DIED, data, reply, 0)
-            if (ok) runCatching { reply.readException() }
+            if (ok) reply.readException()
             ok
         } catch (t: Throwable) {
             false

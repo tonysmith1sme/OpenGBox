@@ -10,6 +10,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun notifierRejectsRemoteExceptionReply() {
+        val failing = object : android.os.Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                data.enforceInterface(CrossProcProtocol.NOTIFIER_DESCRIPTOR)
+                reply!!.writeException(SecurityException("fixture rejection"))
+                return true
+            }
+        }
+        assertFalse(com.tony.opengbox.core.engine.servicehook.DeathNotifierCalls.notifyDied(failing, "fixture", null))
+        var notified = false
+        val success = com.tony.opengbox.core.engine.servicehook.DeathNotifierBinder { pkg, cls ->
+            assertEquals("fixture", pkg)
+            assertNull(cls)
+            notified = true
+        }
+        assertTrue(com.tony.opengbox.core.engine.servicehook.DeathNotifierCalls.notifyDied(success, "fixture", null))
+        assertTrue(notified)
+    }
     @Test fun closedBrokerRejectsTransactions() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val broker = com.tony.opengbox.core.engine.servicehook.CrossProcessBroker(context)
