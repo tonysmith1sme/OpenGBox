@@ -30,6 +30,17 @@ object ProcessNameSpoof {
             m.invoke(null, guestPackage)
         }
 
+        // GBox context.k.a also updates DdmHandleAppName, so debugger/process
+        // observers see the same name as Application.getProcessName().
+        runCatching {
+            val ddm = Class.forName("android.ddm.DdmHandleAppName")
+            val setter = ddm.declaredMethods.firstOrNull {
+                it.name == "setAppName" && it.parameterTypes.contentEquals(
+                    arrayOf(String::class.java, Int::class.javaPrimitiveType))
+            } ?: return@runCatching
+            setter.isAccessible = true
+            setter.invoke(null, guestPackage, android.os.Process.myUid() / 100000)
+        }
         val threadClass = runCatching { Class.forName("android.app.ActivityThread") }.getOrNull()
         if (threadClass != null) {
             // 1) AppBindData.processName
