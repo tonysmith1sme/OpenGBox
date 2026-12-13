@@ -556,3 +556,8 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### 2026-12-13 — Coordinated service-instance migration scope
 - Read current CrossProcProtocol request serialization, CrossProcessBroker routing/forwarding, ProcessAgent dispatch and selected GuestServiceHost bind/create/lookup paths. Confirmed instance identity is lost at multiple independent boundaries, including package-only process-name keys and service running maps, not only scheduler metadata.
 - Added service-instance-routing.md with observed call chain, required coordinated changes and concrete two-instance lifecycle/job verification. No runtime change; this prevents presenting a mapping-key-only patch as multi-instance correctness. Full implementation and fixture execution remain pending, alongside GBox source/native audit and original Play/Xiaohongshu issues.
+
+### 2026-12-13 — Cross-process Intent payload loss reproduced
+- Current client/Broker/Agent uses Intent.toUri/parseUri across four-string requests, including bind/start and separately serialized watch/unwatch messages. Added device regression proving nested Bundle and ClipData are dropped by that transport while typed Parcel preserves payload, URI and flags.
+- AndroidTest build passed; installed test APK; CrossProcIntentContractTest passed 0.010 s. This is a reproduced defect, not a runtime fix. Need versioned typed-Intent protocol across every request writer/reader/forwarder plus payload classloader handling and instance identity; changing only bind would desynchronize WATCH notifier parsing.
+- This can affect service binding payloads generally, but no evidence yet ties it to the specific microG/Play failure. Full GBox audit, paired work envelope and original App runtime verification remain incomplete.
