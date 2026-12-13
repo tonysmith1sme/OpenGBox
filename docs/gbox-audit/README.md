@@ -1192,3 +1192,7 @@ Core tests/debug/test builds passed(31s), APKs installed; factory contracts OK(2
 Re-read selected client/k receiver lifecycle: installs PendingResult, calls receiver with restricted Context, only completes synchronously if receiver still owns PendingResult after onReceive; goAsync clears ownership. Current manifest host/proxies remain missing. Separately fixed PendingIntentIdentity cloneFilter omission: wrapper now copies original flags and ClipData, matching previously reviewed GBox helper grant/payload boundary. No claim URI grants actually transferred: original virtual content authority may still require provider routing/export checks.
 
 Core tests/debug/test builds passed(12s), both APKs installed. Identity contract now asserts grant-read flag and ClipData URI retained, alongside system token tests. No real ContentResolver read as recipient or async receiver fixture; full objective/original workflows remain active.
+
+### Native proc maps consumers and symbol inventory correction (2026-12-13)
+
+Resolved setHookProcMaps GOT0xdaf08 to global0x1450f8 and located three direct reads0x59f40,0x5b190,0x5edfc in core disassembly, last feeding zero comparison. Actual surrounding filtering semantics still unresolved. Corrected early informal only-JNI_OnLoad-export assumption: dynamic ELF includes startIOHook0x44ff8,size4720 and ByteHook/bh_* exports. See native64-registration.md. No runtime changes, no app fix claim; inventories unchanged and full objective active.
