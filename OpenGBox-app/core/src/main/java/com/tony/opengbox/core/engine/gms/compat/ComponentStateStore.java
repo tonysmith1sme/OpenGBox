@@ -4,16 +4,17 @@ import java.io.*;
 import java.util.Properties;
 
 /** Fresh disk reads and a shared file lock keep guest processes in agreement. */
-final class ComponentStateStore {
+public final class ComponentStateStore {
     private static final Object PROCESS_LOCK = new Object();
     private final File directory;
 
-    ComponentStateStore(File directory) { this.directory = directory; }
+    public ComponentStateStore(File directory) { this.directory = directory; }
 
-    int get(String key) { return access(key, null); }
-    void set(String key, int value) { access(key, value); }
+    int get(String key) { return access(key, null, null); }
+    void set(String key, int value) { access(key, value, null); }
+    public void removePackage(String packageName) { access("", null, packageName + "/"); }
 
-    private int access(String key, Integer value) {
+    private int access(String key, Integer value, String removePrefix) {
         synchronized (PROCESS_LOCK) {
             if (!directory.isDirectory() && !directory.mkdirs()) {
                 throw new IllegalStateException("Cannot create component state directory");
@@ -25,8 +26,10 @@ final class ComponentStateStore {
                 Properties states = new Properties();
                 try (InputStream in = atomic.openRead()) { states.loadFromXML(in); }
                 catch (FileNotFoundException absent) { /* First use. */ }
-                if (value != null) {
-                    if (value == 0) states.remove(key);
+                if (value != null || removePrefix != null) {
+                    if (removePrefix != null) {
+                        states.keySet().removeIf(candidate -> candidate.toString().startsWith(removePrefix));
+                    } else if (value == 0) states.remove(key);
                     else states.setProperty(key, value.toString());
                     FileOutputStream out = atomic.startWrite();
                     try {

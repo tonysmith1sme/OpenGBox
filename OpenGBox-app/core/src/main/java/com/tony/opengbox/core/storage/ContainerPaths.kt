@@ -25,6 +25,9 @@ class ContainerPaths(context: Context) {
 
     fun userDir(userId: Int): File = File(root, "users/$userId")
 
+    fun componentStateDir(userId: Int, instanceId: Int): File =
+        File(userDir(userId), "component-state/instance-$instanceId")
+
     fun appsDir(userId: Int): File = File(userDir(userId), "apps")
 
     fun appDir(userId: Int, packageName: String, instanceId: Int = 1): File =

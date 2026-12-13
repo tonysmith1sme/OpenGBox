@@ -55,6 +55,11 @@ class ComponentStateStoreTest {
             } finally { executor.shutdownNow() }
             for (n in 0 until 20) assertEquals(1,
                 ComponentStateStore(first).get("example.app/Component$n"))
+            ComponentStateStore(first).set("example.application/Main", 2)
+            ComponentStateStore(first).removePackage("example.app")
+            for (n in 0 until 20) assertEquals(0,
+                ComponentStateStore(first).get("example.app/Component$n"))
+            assertEquals(2, ComponentStateStore(first).get("example.application/Main"))
         } finally { root.deleteRecursively() }
     }
 }

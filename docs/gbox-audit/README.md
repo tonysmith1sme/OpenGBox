@@ -58,3 +58,9 @@ GBox server/virtualservice/pm/e.java 的 user_component_state_<user> SharedPrefe
 依照 compat/g.p 的显式状态优先规则，Activity/Receiver/Service/Provider 直接查询应用 enabled 覆盖。解析 archive 时保留禁用组件，再按 MATCH_DISABLED_COMPONENTS / MATCH_DISABLED_UNTIL_USED_COMPONENTS 判断是否返回；Service/Provider 同步替换虚拟 ApplicationInfo。未移植 Facebook 默认强制启用特例，其适用范围仍需验证。
 
 验证：core 单元测试及 debug/test APK 构建通过；模拟器 ComponentStateStoreTest 指定 kajfosz.antimatterdimensions，2 tests 通过，包含禁用后普通查询抛 NameNotFoundException、带 MATCH_DISABLED_COMPONENTS 返回 enabled=false、DEFAULT 恢复后可见。此测试只验证 Activity 的运行效果，其他组件和 Intent resolver、包级 enabled、卸载清理仍待扩展。
+
+## 卸载清理组件覆盖
+
+依据 server/virtualservice/pm/e.b.c 的 package + 分隔符前缀清理，ComponentStateStore 新增同锁事务内按包删除；AppInstaller.uninstall 在移除登记前清理对应 app.userId / instanceId 的状态。共享 ContainerPaths.componentStateDir，避免启动和卸载路径漂移。升级安装继续保留状态。
+
+验证：core:testDebugUnitTest、debug 与 androidTest APK 构建通过；覆盖安装后 ComponentStateStoreTest 2 tests 通过，新增验证删除 example.app 的所有组件且保留 example.application 的状态。没有为验证清理而卸载真实用户应用；完整卸载/重装设备链仍待验证。

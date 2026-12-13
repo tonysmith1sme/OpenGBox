@@ -222,7 +222,7 @@ object GuestAppRuntime {
 
         val packageManager = GuestPackageManager(
             host.packageManager, engine.gmsPackageState(), fakeUid,
-            java.io.File(engine.paths.userDir(app.userId), "component-state/instance-${app.instanceId}"),
+            engine.paths.componentStateDir(app.userId, app.instanceId),
         )
         // 位置 / 运营商伪造：先登记"这个进程现在跑哪个 guest"再建 Context，
         // 这样派生出来的 IMEI/IMSI 才是本包名的（多开才不撞车）。

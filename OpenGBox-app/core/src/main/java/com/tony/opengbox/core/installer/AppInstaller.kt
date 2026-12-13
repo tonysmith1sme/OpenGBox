@@ -208,6 +208,9 @@ class AppInstaller(
         userId: Int = ContainerPaths.DEFAULT_USER_ID,
     ): Boolean = withContext(Dispatchers.IO) {
         val app = registry.find(packageName, instanceId) ?: return@withContext false
+        com.tony.opengbox.core.engine.gms.compat.ComponentStateStore(
+            paths.componentStateDir(app.userId, app.instanceId),
+        ).removePackage(packageName)
         registry.remove(packageName, instanceId)
         paths.appDir(userId, packageName, instanceId).deleteRecursively()
         paths.dataDir(userId, packageName, instanceId).deleteRecursively()
