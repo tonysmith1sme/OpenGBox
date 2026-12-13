@@ -140,6 +140,8 @@ class SelfServiceConnector(
     private val main = Handler(Looper.getMainLooper())
 
     fun bindAndWait(component: ComponentName, timeoutMs: Long = 5_000): Result {
+        require(timeoutMs >= 0)
+        check(Looper.myLooper() !== Looper.getMainLooper()) { "Cannot wait for service connection on main thread" }
         val latch = CountDownLatch(1)
         var binder: IBinder? = null
 
@@ -149,6 +151,8 @@ class SelfServiceConnector(
                 latch.countDown()
             }
 
+            override fun onNullBinding(name: ComponentName?) { latch.countDown() }
+            override fun onBindingDied(name: ComponentName?) { latch.countDown() }
             override fun onServiceDisconnected(name: ComponentName?) = Unit
         }
 
@@ -169,12 +173,17 @@ class SelfServiceConnector(
             )
         }
 
-        val ok = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        val ok = try { latch.await(timeoutMs, TimeUnit.MILLISECONDS) }
+        catch (interrupted: InterruptedException) {
+            runCatching { context.unbindService(conn) }
+            Thread.currentThread().interrupt()
+            return Result(null, "等待服务连接被中断")
+        }
         return if (ok && binder != null) {
             Result(binder, "ok")
         } else {
             runCatching { context.unbindService(conn) }
-            Result(null, "等待 ${component.className} 超时")
+            Result(null, if (ok) "服务未提供 Binder：$component" else "等待 ${component.className} 超时")
         }
     }
 
