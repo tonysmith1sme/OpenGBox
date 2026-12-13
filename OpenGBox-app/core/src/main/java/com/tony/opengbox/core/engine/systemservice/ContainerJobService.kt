@@ -3,7 +3,6 @@ package com.tony.opengbox.core.engine.systemservice
 import android.app.job.*
 import android.content.*
 import android.os.*
-import com.tony.opengbox.core.engine.reflect.HiddenApi
 import com.tony.opengbox.core.engine.servicehook.CrossProcClient
 
 /** Real OS job entry, forwarding lifecycle to the guest IJobService. */
@@ -12,14 +11,15 @@ class ContainerJobService : JobService() {
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
     private val client by lazy { CrossProcClient(this) }
-    private val finishedTransaction: Int? by lazy {
+    private fun transaction(name: String): Int? =
         runCatching {
             com.tony.opengbox.core.engine.reflect.NativeFields.find(
                 Class.forName("android.app.job.IJobCallback\$Stub"),
-                "TRANSACTION_jobFinished", "I", true,
+                "TRANSACTION_$name", "I", true,
             ).getInt(null)
         }.getOrNull()
-    }
+    private val finishedTransaction by lazy { transaction("jobFinished") }
+    private val startAcknowledgedTransaction by lazy { transaction("acknowledgeStartMessage") }
     private fun cleanup(params: JobParameters) {
         if (active[params.jobId] !== params) return
         active.remove(params.jobId)
@@ -92,6 +92,11 @@ class ContainerJobService : JobService() {
                     input.enforceInterface(interfaceDescriptor)
                     input.readInt()
                     val remaining = input.dataPosition()
+                    val completedSynchronously = if (transaction == startAcknowledgedTransaction) {
+                        val ongoing = input.readInt() != 0
+                        input.setDataPosition(remaining)
+                        !ongoing
+                    } else false
                     val rewritten = Parcel.obtain()
                     return try {
                         rewritten.writeInterfaceToken(interfaceDescriptor)
@@ -99,7 +104,7 @@ class ContainerJobService : JobService() {
                         rewritten.appendFrom(input, remaining, input.dataSize() - remaining)
                         rewritten.setDataPosition(0)
                         val delivered = realCallback.transact(transaction, rewritten, output, flags)
-                        if (delivered && transaction == finishedTransaction) {
+                        if (delivered && (transaction == finishedTransaction || completedSynchronously)) {
                             // Binder callbacks may arrive on a pool thread. Tables
                             // and ServiceConnection ownership stay on main.
                             Handler(Looper.getMainLooper()).post { cleanup(params) }
@@ -113,8 +118,7 @@ class ContainerJobService : JobService() {
                 params.writeToParcel(copyParcel, 0); copyParcel.setDataPosition(0)
                 JobParameters.CREATOR.createFromParcel(copyParcel)
             } finally { copyParcel.recycle() }
-            // JobParameters stores an IJobCallback, not its raw Binder. Its parcel
-            // writer calls asBinder(), so preserve the declared interface shape.
+            // Framework versions store either IBinder or IJobCallback here.
             val callbackInterface = Class.forName("android.app.job.IJobCallback")
             val typedCallback = java.lang.reflect.Proxy.newProxyInstance(
                 callbackInterface.classLoader, arrayOf(callbackInterface),

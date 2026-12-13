@@ -168,3 +168,9 @@ job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管
 正常 jobFinished 事务号从运行时 Stub 常量解析，转发成功后将清理投递主线程，并由参数身份检查防止迟到完成清理新执行。若常量不可解析只保留转发，不按猜测事务号清理。尚需真实任务完成往返验证。
 
 验证：最终 core 单元测试、debug / androidTest 构建通过；模拟器 JobCallbackContractTest 1 test 通过，当前 ROM 事务号为 jobFinished=7、ackStart=3、ackStop=4、dequeue=5、complete=6，callback 字段为 IBinder。新版已覆盖安装。该测试仅验证接口契约，不代表真实 jobFinished 清理或出队完成通过。
+
+## 同步结束的 Job 清理
+
+IJobCallback.acknowledgeStartMessage(jobId, ongoing=false) 表示 onStartJob 同步完成，不保证后续 jobFinished。当前桥只监听 jobFinished 会留下该类连接。现运行时解析 acknowledgeStartMessage 事务号，读取 ongoing 后恢复 Parcel 位置，成功转发 false 后也投递主线程清理。保留原始字节转发，不吞回调。同步结束的真实设备往返测试仍待补充；此前 callback 类型注释已按设备证据纠正。
+
+验证：core:testDebugUnitTest 与 app:assembleDebug 通过。本阶段未新增设备同步 JobService 测试，不能宣称完成端到端任务清理验收。
