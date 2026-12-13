@@ -5633,7 +5633,7 @@
     "bytes": 3055,
     "decompileGaps": 0,
     "status": "reviewed-with-open-items",
-    "review": "Reviewed selector-envelope decode, original component/type/flags, ClipData and fill-in/base extras preservation; generic Intent route integration pending."
+    "review": "Fully read Intent selector envelope decoder: original component/package/selector/flags/type/data, outer ClipData fallback, activity caller/options conditional, base/fill extras metadata. No selector returns null; callers must establish envelope precondition. Job compat/n relies on it; OpenGBox currently sends unwrapped work, so direct transplant is invalid. Producer and full URI/grant pipeline still need review."
   },
   {
     "source": "p000/l2.java",
