@@ -71,17 +71,17 @@ class ContainerJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         val current = active[params.jobId]
         if (current != null) {
-            try { runCatching { binders[params.jobId]?.let { dispatch(it, requireNotNull(stopTransaction) { "Missing stopJob contract" }, params) } } }
+            try { runCatching { binders[params.jobId]?.let { dispatch(it, requireNotNull(stopTransaction) { "Missing stopJob contract" }, params, current) } } }
             finally { cleanup(current) }
         }
         return true
     }
 
     override fun onNetworkChanged(params: JobParameters) {
-        if (active[params.jobId] == null) return
+        val execution = active[params.jobId] ?: return
         val service = binders[params.jobId] ?: return
         val code = networkTransaction ?: return
-        runCatching { dispatch(service, code, params) }
+        runCatching { dispatch(service, code, params, execution) }
             .onFailure {
                 com.tony.opengbox.core.engine.logger.Logger.i("job network-change forwarding failed id=" + params.jobId)
             }
@@ -91,7 +91,7 @@ class ContainerJobService : JobService() {
         active.values.toList().forEach(::cleanup)
         super.onDestroy()
     }
-    private fun dispatch(service: IBinder, code: Int, params: JobParameters) {
+    private fun dispatch(service: IBinder, code: Int, params: JobParameters, execution: JobParameters = params) {
         val data = Parcel.obtain()
         try {
             val callbackField = runCatching {
@@ -137,9 +137,9 @@ class ContainerJobService : JobService() {
                         if (delivered && (transaction == finishedTransaction || completedSynchronously || queueDrained)) {
                             // Binder callbacks may arrive on a pool thread. Tables
                             // and ServiceConnection ownership stay on main.
-                            Handler(Looper.getMainLooper()).post { cleanup(params) }
+                            Handler(Looper.getMainLooper()).post { cleanup(execution) }
                         }
-                        if (!delivered) Handler(Looper.getMainLooper()).post { fail(params) }
+                        if (!delivered) Handler(Looper.getMainLooper()).post { fail(execution) }
                         delivered
                     } catch (failure: Exception) {
                         // Preserve the Binder failure for the caller, but release
