@@ -64,22 +64,29 @@ object CrossProcProtocol {
         val targetPackage: String,
         val className: String?,
         val intentUri: String?,
+        val intent: Intent? = null,
     )
 
     fun writeRequest(data: Parcel, descriptor: String, code: Int, request: Request) {
         data.writeInterfaceToken(descriptor)
+        writePayload(data, request)
+    }
+
+    fun writePayload(data: Parcel, request: Request) {
+        data.writeInt(2) // protocol version; all in-app endpoints upgrade together
         data.writeString(request.callerPackage)
         data.writeString(request.targetPackage)
         data.writeString(request.className)
-        data.writeString(request.intentUri)
+        data.writeTypedObject(request.intent ?: decodeIntent(request.intentUri), 0)
     }
 
     fun readRequest(data: Parcel): Request {
+        require(data.readInt() == 2) { "Unsupported cross-process request version" }
         val caller = data.readString().orEmpty()
         val target = data.readString().orEmpty()
         val className = data.readString()
-        val intentUri = data.readString()
-        return Request(caller, target, className, intentUri)
+        val intent = data.readTypedObject(Intent.CREATOR)
+        return Request(caller, target, className, null, intent)
     }
 
     /** 把 Intent 序列化成可跨进程传输的形式（失败返回 null，由调用方降级）。 */

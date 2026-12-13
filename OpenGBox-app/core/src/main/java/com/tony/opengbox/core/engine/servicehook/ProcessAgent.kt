@@ -34,7 +34,7 @@ class ProcessAgent(
         val request = CrossProcProtocol.readRequest(data)
         log("agent(${SlotProcesses.currentProcessName("?")}) code=$code target=${request.targetPackage}/${request.className}")
 
-        val intent = CrossProcProtocol.decodeIntent(request.intentUri) ?: Intent().apply {
+        val intent = request.intent ?: Intent().apply {
             request.className?.let { setClassName(request.targetPackage, it) }
         }
         if (intent.component == null && request.className != null) {

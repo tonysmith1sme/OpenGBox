@@ -42,7 +42,7 @@ class CrossProcessBroker(
         data.enforceInterface(CrossProcProtocol.BROKER_DESCRIPTOR)
         val request = CrossProcProtocol.readRequest(data)
         // 用与启动时同一张分配表，保证连的是"这个实例分配到的进程"
-        val requestedProcess = CrossProcProtocol.decodeIntent(request.intentUri)?.getStringExtra("opengbox.guestProcess")
+        val requestedProcess = request.intent?.getStringExtra("opengbox.guestProcess")
         val processIndex = if (requestedProcess != null) {
             com.tony.opengbox.core.ContainerEngine.get(context).processSlots
                 .assign("${request.targetPackage}@process:$requestedProcess").index
@@ -97,7 +97,7 @@ class CrossProcessBroker(
                     agent,
                     CrossProcProtocol.AGENT_DESCRIPTOR,
                     CrossProcProtocol.CODE_BIND,
-                ) { it.writeString(request.callerPackage); it.writeString(request.targetPackage); it.writeString(request.className); it.writeString(request.intentUri) }
+                ) { CrossProcProtocol.writePayload(it, request) }
                 BinderCall.writeBinderResult(reply ?: return true, binder)
                 log("broker: bind 结果 binder=${binder != null}")
                 return true
@@ -108,7 +108,7 @@ class CrossProcessBroker(
                     agent,
                     CrossProcProtocol.AGENT_DESCRIPTOR,
                     CrossProcProtocol.CODE_UNBIND,
-                ) { it.writeString(request.callerPackage); it.writeString(request.targetPackage); it.writeString(request.className); it.writeString(null) }
+                ) { CrossProcProtocol.writePayload(it, request) }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
                 return true
@@ -119,7 +119,7 @@ class CrossProcessBroker(
                     agent,
                     CrossProcProtocol.AGENT_DESCRIPTOR,
                     CrossProcProtocol.CODE_START,
-                ) { it.writeString(request.callerPackage); it.writeString(request.targetPackage); it.writeString(request.className); it.writeString(request.intentUri) }
+                ) { CrossProcProtocol.writePayload(it, request) }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
                 return true

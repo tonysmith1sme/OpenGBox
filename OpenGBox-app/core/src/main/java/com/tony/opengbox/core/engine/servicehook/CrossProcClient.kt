@@ -55,7 +55,7 @@ class CrossProcClient(
         val callerPackage: String,
         val targetPackage: String,
         val className: String?,
-        val intentUri: String?,
+        val intent: Intent?,
     )
 
     fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String, targetPackage: String): Boolean {
@@ -63,7 +63,7 @@ class CrossProcClient(
             callerPackage = callerPackage,
             targetPackage = targetPackage,
             className = intent.component?.className,
-            intentUri = CrossProcProtocol.encodeIntent(intent),
+            intent = Intent(intent),
         )
         val component = ComponentName(targetPackage, intent.component?.className ?: "")
         val binding = Binding(
@@ -87,10 +87,8 @@ class CrossProcClient(
                 CrossProcProtocol.BROKER_DESCRIPTOR,
                 CrossProcProtocol.CODE_BIND,
             ) { data ->
-                data.writeString(request.callerPackage)
-                data.writeString(request.targetPackage)
-                data.writeString(request.className)
-                data.writeString(request.intentUri)
+                CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
+                    request.callerPackage, request.targetPackage, request.className, null, request.intent))
             }
 
             if (binder != null) {
@@ -123,27 +121,23 @@ class CrossProcClient(
                 CrossProcProtocol.BROKER_DESCRIPTOR,
                 CrossProcProtocol.CODE_UNWATCH,
             ) { data ->
-                data.writeString(binding.request.callerPackage)
-                data.writeString(binding.request.targetPackage)
-                data.writeString(binding.request.className)
-                data.writeString(null)
+                CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
+                    binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent))
             }
             BinderCall.transactVoid(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
                 CrossProcProtocol.CODE_UNBIND,
             ) { data ->
-                data.writeString(binding.request.callerPackage)
-                data.writeString(binding.request.targetPackage)
-                data.writeString(binding.request.className)
-                data.writeString(null)
+                CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
+                    binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent))
             }
         }
         return true
     }
 
     fun start(intent: Intent, callerPackage: String, targetPackage: String): Boolean {
-        val uri = CrossProcProtocol.encodeIntent(intent)
+        val snapshot = Intent(intent)
         val className = intent.component?.className
         io.execute {
             val b = broker ?: connectBroker() ?: return@execute
@@ -153,10 +147,8 @@ class CrossProcClient(
                 CrossProcProtocol.BROKER_DESCRIPTOR,
                 CrossProcProtocol.CODE_START,
             ) { data ->
-                data.writeString(callerPackage)
-                data.writeString(targetPackage)
-                data.writeString(className)
-                data.writeString(uri)
+                CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
+                    callerPackage, targetPackage, className, null, snapshot))
             }
             log("crossproc: start $targetPackage/$className")
         }
@@ -183,10 +175,8 @@ class CrossProcClient(
         val reply = android.os.Parcel.obtain()
         try {
             data.writeInterfaceToken(CrossProcProtocol.BROKER_DESCRIPTOR)
-            data.writeString(binding.request.callerPackage)
-            data.writeString(binding.request.targetPackage)
-            data.writeString(binding.request.className)
-            data.writeString(null)
+            CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
+                binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent))
             data.writeStrongBinder(binding.notifier)
             val ok = brokerBinder.transact(CrossProcProtocol.CODE_WATCH, data, reply, 0)
             runCatching { reply.readException() }
