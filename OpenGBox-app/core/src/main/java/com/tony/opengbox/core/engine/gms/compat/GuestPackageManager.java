@@ -512,7 +512,12 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.PackageInstaller getPackageInstaller() {
-        return com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(base.getPackageInstaller());
+        com.tony.opengbox.core.engine.model.InstalledApp caller = state.getCallerPackage() == null
+            ? null : state.installed(state.getCallerPackage());
+        return caller == null
+            ? com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(base.getPackageInstaller())
+            : com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(
+                base.getPackageInstaller(), caller.getPackageName(), caller.getUserId());
     }
 
     @Override

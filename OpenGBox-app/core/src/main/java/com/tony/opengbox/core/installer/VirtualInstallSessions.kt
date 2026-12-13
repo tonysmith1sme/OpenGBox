@@ -10,7 +10,11 @@ import java.lang.reflect.Proxy
 import org.json.JSONObject
 
 /** Persistent private staging; no operation delegates to the system installer. */
-internal class VirtualInstallSessions(private val context: Context) {
+internal class VirtualInstallSessions(
+    private val context: Context,
+    private val installerPackage: String,
+    private val userId: Int,
+) {
     private class Writer(val server: ParcelFileDescriptor) {
         var closed = false
         var failed = false
@@ -20,7 +24,13 @@ internal class VirtualInstallSessions(private val context: Context) {
         private val writers = mutableMapOf<String, MutableList<Writer>>()
     }
     private fun key(id: Int) = File(root, id.toString()).absolutePath
+    private fun requireOwner(id: Int) {
+        val meta = metadata(id)
+        check(meta.optInt("userId", 0) == userId &&
+            meta.optString("installer", context.packageName) == installerPackage) { "Session belongs to another installer" }
+    }
     private fun requireOpen(id: Int) {
+        requireOwner(id)
         check(metadata(id).optString("state") == "open") { "Session is sealed" }
     }
     private fun save(id: Int, meta: JSONObject) {
@@ -35,6 +45,7 @@ internal class VirtualInstallSessions(private val context: Context) {
         }
     }
     private fun abandon(id: Int) = synchronized(gate) {
+        requireOwner(id)
         check(metadata(id).optString("state") != "sealed") { "Session is committing" }
         writers.remove(key(id)).orEmpty().forEach { runCatching { it.server.close() } }
         dir(id).deleteRecursively()
@@ -46,6 +57,7 @@ internal class VirtualInstallSessions(private val context: Context) {
     private fun info(id: Int): PackageInstaller.SessionInfo {
         val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
         val meta = metadata(id)
+        check(meta.optInt("userId", 0) == userId) { "Session belongs to another user" }
         HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package"))
         result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
             .setBoolean(result, meta.optString("state") != "open")
@@ -60,13 +72,18 @@ internal class VirtualInstallSessions(private val context: Context) {
                 val id = (root.listFiles()?.mapNotNull { it.name.toIntOrNull() }?.maxOrNull() ?: 0) + 1
                 val stage = File(root, "$id").apply { mkdirs() }
                 File(stage, "session.json").writeText(JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
-                    .put("state", "open").toString())
+                    .put("state", "open").put("userId", userId).put("installer", installerPackage).toString())
                 id
             }
             "openSession" -> session(values[0] as Int)
             "getSessionInfo" -> runCatching { info(values[0] as Int) }.getOrNull()
             "getMySessions", "getAllSessions" -> {
-                val list = root.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.map(::info)
+                val list = root.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.mapNotNull { id ->
+                    runCatching {
+                        if (method.name == "getMySessions") requireOwner(id)
+                        info(id)
+                    }.getOrNull()
+                }
                 Class.forName("android.content.pm.ParceledListSlice").getConstructor(List::class.java).newInstance(list)
             }
             "getStagedSessions" -> Class.forName("android.content.pm.ParceledListSlice")
@@ -79,7 +96,7 @@ internal class VirtualInstallSessions(private val context: Context) {
         }
     }
     private fun session(id: Int): Any {
-        dir(id)
+        requireOwner(id)
         val iface = Class.forName("android.content.pm.IPackageInstallerSession")
         val transport = object : Binder() {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -227,6 +244,7 @@ internal class VirtualInstallSessions(private val context: Context) {
                 val base = bases.single()
                 val actualPackage = ManifestLauncher.resolve(base).packageName
                 require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
+                require(userId == 0) { "Installation for secondary virtual users is not implemented" }
                 kotlinx.coroutines.runBlocking {
                     ContainerEngine.get(context).installer.installSession(base, files.filter { it != base })
                 }

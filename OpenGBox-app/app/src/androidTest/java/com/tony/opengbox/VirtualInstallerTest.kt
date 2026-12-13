@@ -99,6 +99,30 @@ class VirtualInstallerTest {
             assertFalse(java.io.File(context.filesDir, "container/install-sessions/$id").exists())
         }
     }
+    @Test fun sessionViewsRespectInstallerAndVirtualUser() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val host = context.packageManager.packageInstaller
+        val owner = IsolatedPackageInstaller.create(host, "fixture.owner", 0)
+        val peer = IsolatedPackageInstaller.create(host, "fixture.peer", 0)
+        val otherUser = IsolatedPackageInstaller.create(host, "fixture.owner", 1)
+        val id = owner.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        try {
+            assertTrue(owner.mySessions.any { it.sessionId == id })
+            assertTrue(peer.mySessions.none { it.sessionId == id })
+            assertNotNull(peer.getSessionInfo(id))
+            assertNull(otherUser.getSessionInfo(id))
+            assertTrue(otherUser.allSessions.none { it.sessionId == id })
+            for (unauthorized in listOf(peer, otherUser)) {
+                var denied = false
+                try { unauthorized.openSession(id).close() } catch (expected: Exception) { denied = true }
+                assertTrue("Non-owner must not open session", denied)
+                denied = false
+                try { unauthorized.abandonSession(id) } catch (expected: Exception) { denied = true }
+                assertTrue("Non-owner must not abandon session", denied)
+            }
+        } finally { owner.abandonSession(id) }
+    }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
