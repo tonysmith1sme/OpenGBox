@@ -62,11 +62,11 @@ internal class VirtualInstallSessions(private val context: Context) {
                     1, 2 -> { data.readFloat(); response.writeNoException() }
                     3 -> {
                         response.writeNoException()
-                        response.writeStringArray(dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray())
+                        response.writeStringArray(dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray())
                     }
                     4, 5 -> {
                         val name = requireNotNull(data.readString())
-                        require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..")
+                        SessionFileNames.requirePayload(name)
                         val file = File(dir(id), name)
                         val fd = if (code == 4) {
                             val offset = data.readLong()
@@ -90,7 +90,7 @@ internal class VirtualInstallSessions(private val context: Context) {
             android.util.Log.i("OpenGBoxInstaller", "session=$id method=${method.name}")
             fun target(): File {
                 val name = values[0] as String
-                require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..")
+                SessionFileNames.requirePayload(name)
                 return File(dir(id), name)
             }
             when (method.name) {
@@ -104,7 +104,7 @@ internal class VirtualInstallSessions(private val context: Context) {
                 "openWriteAppMetadata" -> openWriteBridge(File(dir(id), "app.metadata"), 0)
                 "removeAppMetadata" -> { File(dir(id), "app.metadata").delete(); null }
                 "setChecksums" -> null // APK signatures are validated by the container installer.
-                "getNames" -> dir(id).listFiles().orEmpty().filter { it.name != "session.json" }.map { it.name }.toTypedArray()
+                "getNames" -> dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray()
                 "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
                 "abandon" -> { dir(id).deleteRecursively(); null }
                 "close", "setClientProgress", "addClientProgress" -> null
