@@ -20,8 +20,23 @@ internal class VirtualInstallSessions(
         var failed = false
     }
     companion object {
+        private data class Callback(val value: Any, val root: String, val userId: Int, val death: IBinder.DeathRecipient)
+        private val callbacks = mutableMapOf<IBinder, Callback>()
+        private val callbackThread = HandlerThread("opengbox-installer-callbacks").apply { start() }
+        private val callbackHandler = Handler(callbackThread.looper)
         private val gate = Any()
         private val writers = mutableMapOf<String, MutableList<Writer>>()
+    }
+    private fun callback(id: Int, name: String, vararg arguments: Any) {
+        val targets = synchronized(gate) {
+            callbacks.values.filter { it.root == root.absolutePath && it.userId == userId }
+        }
+        callbackHandler.post {
+            val iface = Class.forName("android.content.pm.IPackageInstallerCallback")
+            val method = iface.methods.single { it.name == name }
+            for (target in targets) runCatching { method.invoke(target.value, id, *arguments) }
+                .onFailure { android.util.Log.w("OpenGBoxInstaller", "Callback $name delivery failed") }
+        }
     }
     private fun key(id: Int) = File(root, id.toString()).absolutePath
     private fun requireOwner(id: Int) {
@@ -48,7 +63,9 @@ internal class VirtualInstallSessions(
         requireOwner(id)
         check(metadata(id).optString("state") != "sealed") { "Session is committing" }
         writers.remove(key(id)).orEmpty().forEach { runCatching { it.server.close() } }
+        val wasOpen = metadata(id).optString("state") == "open"
         dir(id).deleteRecursively()
+        if (wasOpen) callback(id, "onSessionFinished", false)
     }
     private val root = File(context.filesDir, "container/install-sessions").apply { mkdirs() }
     private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
@@ -73,6 +90,7 @@ internal class VirtualInstallSessions(
                 val stage = File(root, "$id").apply { mkdirs() }
                 File(stage, "session.json").writeText(JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
                     .put("state", "open").put("userId", userId).put("installer", installerPackage).toString())
+                callback(id, "onSessionCreated")
                 id
             }
             "openSession" -> session(values[0] as Int)
@@ -89,7 +107,22 @@ internal class VirtualInstallSessions(
             "getStagedSessions" -> Class.forName("android.content.pm.ParceledListSlice")
                 .getConstructor(List::class.java).newInstance(emptyList<Any>())
             "abandonSession" -> { abandon(values[0] as Int); null }
-            "registerCallback", "unregisterCallback", "updateSessionAppIcon", "updateSessionAppLabel" -> null
+            "registerCallback" -> synchronized(gate) {
+                val value = values.first { it is IInterface } as IInterface
+                val binder = value.asBinder()
+                if (!callbacks.containsKey(binder)) {
+                    val death = IBinder.DeathRecipient { synchronized(gate) { callbacks.remove(binder) } }
+                    binder.linkToDeath(death, 0)
+                    callbacks[binder] = Callback(value, root.absolutePath, userId, death)
+                }
+                null
+            }
+            "unregisterCallback" -> synchronized(gate) {
+                val value = values.first { it is IInterface } as IInterface
+                callbacks.remove(value.asBinder())?.let { value.asBinder().unlinkToDeath(it.death, 0) }
+                null
+            }
+            "updateSessionAppIcon", "updateSessionAppLabel" -> null
             "toString" -> "VirtualInstallSessions"
             "asBinder" -> Binder()
             else -> throw UnsupportedOperationException("Virtual installer method: ${method.name}")
@@ -261,6 +294,7 @@ internal class VirtualInstallSessions(
                 save(id, meta)
                 writers.remove(key(id))
             }
+            callback(id, "onSessionFinished", success)
             runCatching { sender.sendIntent(context, 0, result, null, null) }
                 .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
         }, "opengbox-install-$id").start()

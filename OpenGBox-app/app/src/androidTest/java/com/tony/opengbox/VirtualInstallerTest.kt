@@ -123,6 +123,38 @@ class VirtualInstallerTest {
             }
         } finally { owner.abandonSession(id) }
     }
+    @Test fun callbacksFollowCreationAndAbandonWithinVirtualUser() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val host = context.packageManager.packageInstaller
+        val owner = IsolatedPackageInstaller.create(host, "fixture.callbacks", 0)
+        val other = IsolatedPackageInstaller.create(host, "fixture.callbacks", 1)
+        val events = java.util.concurrent.LinkedBlockingQueue<String>()
+        val foreign = java.util.concurrent.LinkedBlockingQueue<String>()
+        fun listener(queue: java.util.concurrent.LinkedBlockingQueue<String>) = object : PackageInstaller.SessionCallback() {
+            override fun onCreated(id: Int) { queue.add("created:$id") }
+            override fun onFinished(id: Int, success: Boolean) { queue.add("finished:$id:$success") }
+            override fun onBadgingChanged(id: Int) {}
+            override fun onActiveChanged(id: Int, active: Boolean) {}
+            override fun onProgressChanged(id: Int, progress: Float) {}
+        }
+        val local = listener(events)
+        val remote = listener(foreign)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        owner.registerSessionCallback(local, handler)
+        other.registerSessionCallback(remote, handler)
+        try {
+            val id = owner.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            try {
+                assertEquals("created:$id", events.poll(3, java.util.concurrent.TimeUnit.SECONDS))
+            } finally { owner.abandonSession(id) }
+            assertEquals("finished:$id:false", events.poll(3, java.util.concurrent.TimeUnit.SECONDS))
+            assertNull(foreign.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+        } finally {
+            owner.unregisterSessionCallback(local)
+            other.unregisterSessionCallback(remote)
+        }
+    }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
