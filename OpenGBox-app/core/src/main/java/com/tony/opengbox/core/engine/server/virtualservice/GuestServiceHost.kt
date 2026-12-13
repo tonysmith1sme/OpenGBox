@@ -838,7 +838,7 @@ class GuestServiceHost(
             mark("runtime")
             val clazz = instance.loader.loadClass(component.className)
             mark("loadClass")
-            val service = clazz.getDeclaredConstructor().newInstance() as Service
+            val service = instance.componentFactory.service(instance.loader, component.className, intent)
             mark("newInstance")
             val info = findServiceInfo(app, component.className) ?: ServiceInfo().apply {
                 packageName = app.packageName

@@ -43,6 +43,7 @@ class GuestAppInstance(
     val context: GuestContext,
     /** guest 的 Application（Activity 与 Service 共享同一份）。 */
     val application: android.app.Application,
+    val componentFactory: GuestComponentFactory,
 ) {
     /** 供 `ActivityInfo/ServiceInfo.applicationInfo` 填的公共字段。 */
     fun fillApplicationInfo(info: ApplicationInfo) {
@@ -260,6 +261,8 @@ object GuestAppRuntime {
             onLog = log,
         )
 
+        val componentFactory = GuestComponentFactory(loader,
+            host.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_META_DATA)?.applicationInfo)
         return GuestAppInstance(
             app = app,
             apk = apk,
@@ -271,12 +274,14 @@ object GuestAppRuntime {
             integrity = integrity,
             traceSink = traceSink,
             context = context,
-            application = createApplication(apk, host, loader, context, log) {
+            componentFactory = componentFactory,
+            application = createApplication(apk, host, loader, context, componentFactory, log) {
                 // Provider 必须在 Application.onCreate 之前初始化（与真实顺序一致）
                 GuestProviderHost(host, log).install(
                     app = app,
                     loader = loader,
                     context = context,
+                    componentFactory = componentFactory,
                     fillApplicationInfo = { info ->
                         info.sourceDir = apk.absolutePath
                         info.publicSourceDir = apk.absolutePath
@@ -298,6 +303,7 @@ object GuestAppRuntime {
         host: Context,
         loader: ClassLoader,
         ctx: Context,
+        componentFactory: GuestComponentFactory,
         log: (String) -> Unit,
         onBeforeOnCreate: (android.app.Application) -> Unit = {},
     ): android.app.Application {
@@ -314,9 +320,8 @@ object GuestAppRuntime {
         System.setProperty("java.io.tmpdir", ctx.cacheDir.absolutePath)
         GuestNetworkSecurity.install(ctx, log)
         val app = runCatching {
-            if (declared.isNullOrBlank()) return@runCatching null
-            val clazz = loader.loadClass(declared)
-            clazz.getDeclaredConstructor().newInstance() as android.app.Application
+
+            componentFactory.application(loader, declared?.takeIf { it.isNotBlank() } ?: android.app.Application::class.java.name)
         }.getOrNull()
 
         val target = app ?: android.app.Application().also {

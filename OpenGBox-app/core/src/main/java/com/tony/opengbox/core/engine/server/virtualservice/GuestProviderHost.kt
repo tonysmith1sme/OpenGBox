@@ -36,6 +36,7 @@ class GuestProviderHost(
         app: InstalledApp,
         loader: ClassLoader,
         context: Context,
+        componentFactory: GuestComponentFactory? = null,
         fillApplicationInfo: (android.content.pm.ApplicationInfo) -> Unit = {},
     ): Result {
         val providers = archiveProviders(app).filter { info ->
@@ -76,7 +77,8 @@ class GuestProviderHost(
                 if (!ContentProvider::class.java.isAssignableFrom(clazz)) {
                     error("不是 ContentProvider")
                 }
-                val provider = clazz.getDeclaredConstructor().newInstance() as ContentProvider
+                val provider = (componentFactory ?: GuestComponentFactory(loader, info.applicationInfo))
+                    .provider(loader, className)
                 provider.attachInfo(context, info)
                 // attachInfo invokes onCreate; never initialize the provider twice.
                 // 顺手填本进程的 mProviderMap（首次解析靠 AMS 代理应答，

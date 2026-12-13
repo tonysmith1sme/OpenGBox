@@ -390,7 +390,8 @@ class GuestActivityHost(private val host: Activity) {
             logLine("已加载 ${cn.className}")
 
             // 2) 实例化 + attach
-            val activity = clazz.getDeclaredConstructor().newInstance() as Activity
+            val intent = buildGuestIntent(cn, originalIntentUri)
+            val activity = instance.componentFactory.activity(instance.loader, cn.className, intent)
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
                 name = cn.className
@@ -398,7 +399,6 @@ class GuestActivityHost(private val host: Activity) {
             info.applicationInfo?.apply { instance.fillApplicationInfo(this) }
             info.packageName = app.packageName
 
-            val intent = buildGuestIntent(cn, originalIntentUri)
             guestApplication = instance.application.also {
                 logLine("guest Application: ${it.javaClass.name}")
             }
