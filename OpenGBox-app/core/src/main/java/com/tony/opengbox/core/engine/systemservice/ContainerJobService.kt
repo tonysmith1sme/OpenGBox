@@ -20,6 +20,7 @@ class ContainerJobService : JobService() {
         }.getOrNull()
     private val startTransaction by lazy { transaction("startJob", "android.app.job.IJobService") }
     private val stopTransaction by lazy { transaction("stopJob", "android.app.job.IJobService") }
+    private val dequeueTransaction by lazy { transaction("dequeueWork") }
     private val finishedTransaction by lazy { transaction("jobFinished") }
     private val startAcknowledgedTransaction by lazy { transaction("acknowledgeStartMessage") }
     private fun cleanup(params: JobParameters) {
@@ -119,7 +120,15 @@ class ContainerJobService : JobService() {
                         rewritten.appendFrom(input, remaining, input.dataSize() - remaining)
                         rewritten.setDataPosition(0)
                         val delivered = realCallback.transact(transaction, rewritten, output, flags)
-                        if (delivered && (transaction == finishedTransaction || completedSynchronously)) {
+                        val queueDrained = if (delivered && transaction == dequeueTransaction && output != null) {
+                            val position = output.dataPosition()
+                            try {
+                                output.setDataPosition(0)
+                                output.readException()
+                                output.readTypedObject(JobWorkItem.CREATOR) == null
+                            } finally { output.setDataPosition(position) }
+                        } else false
+                        if (delivered && (transaction == finishedTransaction || completedSynchronously || queueDrained)) {
                             // Binder callbacks may arrive on a pool thread. Tables
                             // and ServiceConnection ownership stay on main.
                             Handler(Looper.getMainLooper()).post { cleanup(params) }
