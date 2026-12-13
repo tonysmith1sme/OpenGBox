@@ -274,3 +274,9 @@ GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；�
 ## AXML split身份解析设备验证
 
 ManifestLauncher.Result新增packageName、versionCode、splitName；manifest整数属性支持TYPE_INT_DEC/HEX，并合并versionCodeMajor高32位。真实Play安装kajfosz.antimatterdimensions的配置split使用该解析器读取身份，设备selectedSplitArchivesExposeMatchingIdentity 1 test通过，无Assumption跳过；验证包名、版本匹配base且split名非空。core单元测试、debug/test APK构建通过，新版覆盖安装。安装前校验尚未恢复，下一步需抽出组校验并覆盖混包/重复split失败场景。签名及split依赖未涵盖。
+
+## manifest身份组校验接回提交
+
+ApkSetIdentity基于已验证AXML结果检查所有split包名、longVersionCode、非空splitName及名称唯一性，接入AppInstaller.commit且位于现有文件替换之前。单APK无split保持兼容。新增接受一致集合、拒绝混包/版本差异/无名/重复split的单元测试。签名证书、feature依赖、base本身不能是split等仍待校验，不宣称完整APK集验证。
+
+验证：core:testDebugUnitTest（含新组校验测试）与app:assembleDebug通过。此前AXML读取真实Play配置split已设备通过；本轮安装提交拒绝错误集合未做完整设备事务验证。

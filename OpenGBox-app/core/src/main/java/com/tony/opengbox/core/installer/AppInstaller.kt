@@ -137,6 +137,10 @@ class AppInstaller(
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
         }
 
+        ApkSetIdentity.validate(info.packageName, info.versionCode,
+            splits.map { ManifestLauncher.resolve(it) })?.let {
+            return InstallOutcome.Failure(it)
+        }
         val existing = registry.find(info.packageName, instanceId)
         val pkgDir = paths.appDir(userId, info.packageName, instanceId)
         val target = paths.apkFile(userId, info.packageName, instanceId)
