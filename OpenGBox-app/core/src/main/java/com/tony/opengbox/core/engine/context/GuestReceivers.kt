@@ -110,7 +110,7 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
                 }
         }
         if (targets.isEmpty()) return false
-        delivered++
+        var accepted = false
         targets.forEach { entry ->
             val task = Runnable {
                 // Like a forgotten framework dispatcher, a removed registration
@@ -123,10 +123,17 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
                     )
                 }
             }
-            if (entry.scheduler != null) entry.scheduler.post(task) else onMain(task)
+            if (entry.scheduler != null) {
+                if (entry.scheduler.post(task)) accepted = true
+                else log("广播调度失败：${entry.receiver.javaClass.simpleName} Handler 已退出")
+            } else {
+                onMain(task)
+                accepted = true
+            }
         }
+        if (accepted) synchronized(this) { delivered++ }
         log("广播投递：action=${action ?: "(无)"} 命中 ${targets.size} 个 receiver")
-        return true
+        return accepted
     }
 
     /** 诊断一行。 */

@@ -11,6 +11,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestReceiverContractTest {
+    @Test fun rejectsDeliveryToStoppedHandler() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        val thread = android.os.HandlerThread("stopped-receiver").apply { start() }
+        val handler = android.os.Handler(thread.looper)
+        thread.quitSafely()
+        thread.join(3000)
+        assertFalse(thread.isAlive)
+        registry.register(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { fail("Stopped handler invoked callback") }
+        }, IntentFilter("fixture.STOPPED"), context, handler)
+        assertFalse(registry.deliver(Intent("fixture.STOPPED")))
+    }
     @Test fun capturesIntentBeforeQueuedDelivery() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val registry = GuestReceivers()
