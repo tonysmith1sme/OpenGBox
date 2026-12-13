@@ -67,7 +67,7 @@
     "sha256": "067ada867dbdaf283da6493f1ed7b8a53f67a83dfd4de98b7d00443d499df72d",
     "bytes": 2388,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/d.java",
@@ -495,7 +495,7 @@
     "sha256": "9915c1e0d7a0121ce39e3b2ed0a39308e283c59d60c79e2a1e0d3fdc8408e2e1",
     "bytes": 5988,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "event/d.java",
@@ -516,7 +516,7 @@
     "sha256": "f2ec574f5b877df406c3e1c6968bc35a82d0a45e41cecc0288f6fa6f5dcb32cd",
     "bytes": 161,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "event/g.java",
