@@ -112,3 +112,11 @@ NativeMethods 使用与 NativeFields 相同的 attached-thread JNI 路径，GetS
 对照 GBox StubService 的 bind/start 在获取已有 Service 记录前调用 r0.b，OpenGBox ensureRunning 的复用提前返回分支现同样重建配置。新建服务仍走已有入口。core 单元测试与 debug 构建通过；新版覆盖安装。尚无专门的重复 bind/start 设备断言，不用新建服务日志代替复用验证。
 
 source-inventory 六项更新为 reviewed-with-open-items，并逐项记录未完成范围；1015 项仍 unreviewed。状态仅表明已读及核对，不代表对应功能全部融合或运行验证。
+
+## 多开包视图与服务身份差异
+
+检查发现 GmsPackageState 使用 associateBy(packageName)，同包多个实例取决于登记顺序，会把自身 ApplicationInfo / 组件 APK 查询指到另一副本。现按调用方包名选择 callerInstanceId，其他包优先默认实例1，缺少默认时稳定选最小实例号；GuestAppRuntime 注入调用方身份。新增测试覆盖列表正反顺序、自身副本、跨包默认及仅有副本。
+
+另确认 GuestServiceHost resolve 虽接收 callerInstanceId，但返回 ComponentName 后丢失实例；running key 只有包名/类名，创建时 registry.find(package) 默认实例。GBox StubService 同时校验虚拟进程名和虚拟用户。此服务多开隔离缺口尚未修复，后续必须统一路由、运行键、停止/解绑和进程分配；不能仅改创建时 find 而宣称完成。
+
+本阶段验证：core:testDebugUnitTest（含新增实例顺序测试）及 app:assembleDebug 通过。多开实际设备运行尚未验证，服务隔离修复仍待后续。

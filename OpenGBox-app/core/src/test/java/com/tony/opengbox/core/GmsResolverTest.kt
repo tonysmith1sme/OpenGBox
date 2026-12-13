@@ -11,6 +11,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GmsResolverTest {
+    @Test
+    fun `package view selects own instance and stable default for other packages`() {
+        val original = app("example.app")
+        val clone = original.copy(instanceId = 2, apkPath = "/clone/base.apk")
+        val gms = app(GmsPackageState.GMS_PACKAGE)
+        val gmsClone = gms.copy(instanceId = 2)
+        for (apps in listOf(listOf(original, clone, gms, gmsClone), listOf(gmsClone, gms, clone, original))) {
+            val state = GmsPackageState(apps, GmsProfile(), "example.app", 2)
+            assertEquals(clone, state.installed("example.app"))
+            assertEquals(gms, state.installed(GmsPackageState.GMS_PACKAGE))
+            assertEquals(original, GmsPackageState(apps, GmsProfile()).installed("example.app"))
+        }
+        assertEquals(clone, GmsPackageState(listOf(clone), GmsProfile()).installed("example.app"))
+    }
 
     private fun app(pkg: String, vc: Long = 123, versionName: String = "1.2.3") = InstalledApp(
         packageName = pkg,

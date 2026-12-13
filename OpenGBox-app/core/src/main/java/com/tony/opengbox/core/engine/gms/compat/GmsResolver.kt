@@ -11,8 +11,16 @@ import com.tony.opengbox.core.engine.model.InstalledApp
 data class GmsPackageState(
     val containerApps: List<InstalledApp>,
     val profile: GmsProfile,
+    val callerPackage: String? = null,
+    val callerInstanceId: Int = 1,
 ) {
-    private val byName: Map<String, InstalledApp> by lazy { containerApps.associateBy { it.packageName } }
+    private val byName: Map<String, InstalledApp> by lazy {
+        containerApps.groupBy { it.packageName }.mapValues { (pkg, instances) ->
+            val preferred = if (pkg == callerPackage) callerInstanceId else 1
+            instances.firstOrNull { it.instanceId == preferred }
+                ?: instances.minBy { it.instanceId }
+        }
+    }
 
     fun installed(pkg: String): InstalledApp? = byName[pkg]
 
