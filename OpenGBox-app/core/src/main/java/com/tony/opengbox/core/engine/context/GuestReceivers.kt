@@ -90,7 +90,9 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
      * @param onMain 真实广播在主线程回调；调用方通常传 `Handler(Looper.getMainLooper())::post`
      * @return 是否至少命中一个 receiver
      */
-    fun deliver(intent: Intent, onMain: (Runnable) -> Unit = { it.run() }): Boolean {
+    fun deliver(intent: Intent, onMain: (Runnable) -> Unit = {
+        android.os.Handler(android.os.Looper.getMainLooper()).post(it)
+    }): Boolean {
         // Explicit broadcasts address manifest components, never dynamically
         // registered receiver objects (even when their class/action matches).
         if (intent.component != null) return false

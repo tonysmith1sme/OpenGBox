@@ -11,6 +11,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestReceiverContractTest {
+    @Test fun defaultDeliveryUsesMainLooper() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val registry = GuestReceivers()
+        val received = java.util.concurrent.CountDownLatch(1)
+        var looper: android.os.Looper? = null
+        registry.register(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                looper = android.os.Looper.myLooper()
+                received.countDown()
+            }
+        }, IntentFilter("fixture.MAIN"), context)
+        assertTrue(registry.deliver(Intent("fixture.MAIN")))
+        assertTrue(received.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        assertSame(android.os.Looper.getMainLooper(), looper)
+    }
     @Test fun rejectsDeliveryToStoppedHandler() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val registry = GuestReceivers()
@@ -82,9 +97,9 @@ class GuestReceiverContractTest {
         registry.register(receiver, IntentFilter("fixture.FIRST"), context)
         registry.register(receiver, IntentFilter("fixture.SECOND"), context)
         registry.register(receiver, IntentFilter("fixture.FIRST"), context)
-        assertTrue(registry.deliver(Intent("fixture.FIRST")))
+        assertTrue(registry.deliver(Intent("fixture.FIRST")) { it.run() })
         assertEquals(1, calls)
-        assertTrue(registry.deliver(Intent("fixture.SECOND")))
+        assertTrue(registry.deliver(Intent("fixture.SECOND")) { it.run() })
         assertEquals(2, calls)
         assertTrue(registry.unregister(receiver))
         assertEquals(0, registry.count())
@@ -107,7 +122,7 @@ class GuestReceiverContractTest {
         registry.register(receiver, filter, context)
         val valid = Intent("fixture.ACTION").setDataAndType(Uri.parse("content://fixture/accepted"), "text/plain")
             .addCategory("fixture.CATEGORY").setPackage(context.packageName)
-        assertTrue(registry.deliver(valid))
+        assertTrue(registry.deliver(valid) { it.run() })
         assertEquals(1, calls)
         assertFalse(registry.deliver(Intent(valid).setType("image/png")))
         assertFalse(registry.deliver(Intent(valid).setDataAndType(Uri.parse("content://fixture/rejected"), "text/plain")))
