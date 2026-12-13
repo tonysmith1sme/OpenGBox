@@ -1160,3 +1160,9 @@ Core unit tests/debug/test builds passed, APKs installed, Parcel contract rerun.
 ### Custom Parcelable loader contract (2026-12-13)
 
 GuestIntentEnvelopeTest now includes a hand-written custom Parcelable carried inside the original Intent, real Parcel serialization/reconstruction, and a tracking ClassLoader supplied to production restore. Device OK(2 tests),0.009s confirms payload value restored and custom class resolution passed through supplied loader; existing nested Bundle/ClipData test also passes. Test APK build passed and installed. This is a test-defined class via delegating loader, not a separately dex-loaded guest APK or cross-process Activity transaction, so those integration requirements remain open. No runtime change or original workflow completion claim. Full objective active.
+
+### PendingIntent structured payload publication (2026-12-13)
+
+Revalidated creation/dispatch gap: AmHook still targets Activity slots for all sender types; manifest Receiver dispatch incorrectly delegates explicit intent to dynamic registry. Type-specific service/broadcast proxies, PendingResult/goAsync lifecycle and sender identity remain missing. Added typed Intent(original) under shared envelope key at PendingIntent creation, enabling existing Activity receiver path to preserve complex extras instead of URI only. URI retained for old background dispatcher. This is payload publication only, not completion of PendingIntent routing.
+
+Core tests/debug APK build passed(33s). Earlier Parcel tests validate envelope decoding but actual PendingIntent.send/update/no-create/custom guest payload tests still required. No download/login/XHS fix claim; full objective active.

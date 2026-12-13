@@ -247,6 +247,9 @@ class AmHook(
             intents[i] = Intent().apply {
                 component = com.tony.opengbox.core.engine.proxy.SlotProcesses
                     .componentForIndex(hostPackage, index)
+                // Keep structured payload for Activity senders. URI is only the
+                // compatibility form and cannot carry arbitrary guest Parcelables.
+                putExtra(com.tony.opengbox.core.engine.client.GuestIntentEnvelope.ORIGINAL, Intent(original))
                 extras.forEach { (key, value) ->
                     when (value) {
                         is Int -> putExtra(key, value)
