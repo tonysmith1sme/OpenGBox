@@ -17,6 +17,19 @@ class GuestServiceRegistryTest {
     private fun registry() = GuestServiceRegistry()
 
     @Test
+    fun `stopping started ownership preserves bound clients until final unbind`() {
+        val r = registry()
+        r.onStart("com.a", "Svc")
+        r.onBind("com.a", "Svc")
+        assertFalse(r.onStopStarted("com.a", "Svc"))
+        assertFalse(r.find("com.a", "Svc")!!.started)
+        assertEquals(GuestServiceRegistry.State.BOUND, r.find("com.a", "Svc")!!.state)
+        assertTrue(r.onUnbind("com.a", "Svc"))
+        assertEquals(GuestServiceRegistry.State.STOPPED, r.find("com.a", "Svc")!!.state)
+        assertFalse(r.onStopStarted("com.a", "Missing"))
+    }
+
+    @Test
     fun `started service returns to started state after final client leaves`() {
         val r = registry()
         r.onStart("com.a", "Svc")

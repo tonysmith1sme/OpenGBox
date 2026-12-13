@@ -56,6 +56,15 @@ class GuestServiceRegistry {
         return entry
     }
 
+    /** Clear start ownership without destroying clients still bound to the service. */
+    @Synchronized
+    fun onStopStarted(instanceKey: String, className: String): Boolean {
+        val entry = find(instanceKey, className) ?: return false
+        entry.started = false
+        entry.state = if (entry.connections > 0) State.BOUND else State.STOPPED
+        return entry.connections == 0
+    }
+
     /** 解绑：连接 -1；返回"是否可以销毁"（无连接且未 start）。 */
     @Synchronized
     fun onUnbind(instanceKey: String, className: String): Boolean {

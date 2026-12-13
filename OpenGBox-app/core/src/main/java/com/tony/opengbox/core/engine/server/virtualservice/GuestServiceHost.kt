@@ -315,6 +315,7 @@ class GuestServiceHost(
         val resolved = resolve(intent, null) ?: return false
         val r = running[key(resolved)] ?: return false
         r.started = false
+        registry.onStopStarted(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0) stopInstance(r)
         return true
     }
@@ -372,6 +373,7 @@ class GuestServiceHost(
         if (startId != -1 && startId != r.lastStartId) return false
         log("service stopSelf: ${cn.flattenToShortString()} startId=$startId")
         r.started = false
+        registry.onStopStarted(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0) stopInstance(r)
         return true
     }

@@ -779,3 +779,7 @@ Fully read/hash-verified client/hook/service/wifi/d.java and reflect/android/net
 ### Local unbind diagnostic accounting (2026-12-13)
 
 GuestServiceHost local unbind decremented Running.connections but omitted GuestServiceRegistry.onUnbind (remote path already included it), leaving stale diagnostic counts until destruction. Added matching registry decrement. Registry now returns to STARTED when last client leaves a started service instead of retaining BOUND; remaining clients yield BOUND. Added two-client started-service state transition unit coverage. Core unit tests/debug assembly passed offline. This changes accounting only, not service onUnbind/onRebind grouping, idle grace, exact remote token membership or original Play/XHS behavior; those remain open.
+
+### Stop started ownership with bound clients (2026-12-13)
+
+Local stop/stopSelf cleared Running.started but left registry.started true when bound clients kept the service alive. Added registry.onStopStarted and invoked it after accepted stop in both paths (stale startId guard remains before mutation). Registry retains BOUND clients and reports stoppable at final unbind; added state-transition test including missing entry. This repairs registry consistency, not actual new lifetime routing; Running previously already controlled destroy. Offline core tests/debug assembly passed. Full Intent-filter binding lifecycle and real App failures remain outstanding.
