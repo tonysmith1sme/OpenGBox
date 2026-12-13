@@ -11,6 +11,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GmsResolverTest {
+    @Test fun `running caller replaces stale own record without dropping other instances`() {
+        val running = app("com.android.vending").copy(instanceId = 2, apkPath = "/running/base.apk")
+        val stale = running.copy(apkPath = "/stale/base.apk")
+        val original = running.copy(instanceId = 1)
+        val other = app("example.other")
+        for (snapshot in listOf(emptyList(), listOf(stale, original, other))) {
+            val view = GmsPackageState(snapshot, GmsProfile()).forCaller(running)
+            assertEquals(running, view.installed(running.packageName))
+            assertEquals(1, view.containerApps.count { it.instanceKey == running.instanceKey })
+            if (snapshot.isNotEmpty()) {
+                assertTrue(view.containerApps.contains(original))
+                assertEquals(other, view.installed(other.packageName))
+            }
+        }
+    }
     @Test fun `missing split cannot silently become a base only installation`() {
         val root = java.nio.file.Files.createTempDirectory("guest-apk-set").toFile()
         try {

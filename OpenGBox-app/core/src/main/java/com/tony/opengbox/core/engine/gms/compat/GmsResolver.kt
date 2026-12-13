@@ -22,6 +22,15 @@ data class GmsPackageState(
         }
     }
 
+    /** The running APK remains resolvable even when the registry snapshot is stale. */
+    fun forCaller(app: InstalledApp): GmsPackageState = copy(
+        containerApps = containerApps.filterNot {
+            it.packageName == app.packageName && it.instanceId == app.instanceId && it.userId == app.userId
+        } + app,
+        callerPackage = app.packageName,
+        callerInstanceId = app.instanceId,
+    )
+
     fun installed(pkg: String): InstalledApp? = byName[pkg]
 
     /** One package identity per caller view, shared by single and batch queries. */

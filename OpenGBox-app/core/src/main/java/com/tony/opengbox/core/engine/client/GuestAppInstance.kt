@@ -222,9 +222,7 @@ object GuestAppRuntime {
         com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex.attach(host)
 
         val packageManager = GuestPackageManager(
-            host.packageManager, engine.gmsPackageState().copy(
-                callerPackage = app.packageName, callerInstanceId = app.instanceId,
-            ), fakeUid,
+            host.packageManager, engine.gmsPackageState().forCaller(app), fakeUid,
             engine.paths.componentStateDir(app.userId, app.instanceId),
         )
         // 位置 / 运营商伪造：先登记"这个进程现在跑哪个 guest"再建 Context，

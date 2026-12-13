@@ -1048,3 +1048,9 @@ Extractor now verifies class com/vlite/sdk/jni/Native and all26 JNI descriptors 
 ### Registration decoder initializer located (2026-12-13)
 
 Bounded full disassembly of second INIT_ARRAY target0x1b080 by ELF size3668 shows scalar/SIMD XOR decoding with keys matching previously recovered class/name/signature data, ending0x1bed0 RET. No call or conditional branch instruction in this initializer. First init target0x17d10 is RET. Other48 initializers and full symbolic write coverage unreviewed, so empty native entry runtime immutability is not established. Native function semantics/runtime integration and original workflows remain open; inventory unchanged.
+
+### Running caller package snapshot invariant (2026-12-13)
+
+Following observed Play NameNotFoundException from GuestContext.getApplicationInfo, inspected production GuestAppRuntime package-manager construction: it previously trusted a registry-only snapshot. Added GmsPackageState.forCaller(InstalledApp), replacing matching user/instance record with the actual running installation and inserting it when absent; runtime uses this before GuestPackageManager construction. Other instances and other packages remain in the view. This guarantees the running record for this construction path; it does not establish the exact registry race causing the historical crash or repair standalone bootstrap Contexts without a virtual PM. Cross-user lookup keys still need broader audit.
+
+Core unit test covers empty snapshot, stale own record, own clone selection and preservation of another instance/package. Full core unit tests and debug APK build passed. No reproduction of the Play account callback crash yet and no claim Play download/login or XHS fixed. Full objective active.
