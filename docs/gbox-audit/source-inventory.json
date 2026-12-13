@@ -354,28 +354,28 @@
     "sha256": "d9218507130d919855757b53520c5c20587b58bab41b95e004b164cacc90bc59",
     "bytes": 14568,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/receiver/Application.java",
     "sha256": "8b43aca1eacd859fe95ea16f90a19f30b1c1a230ff4c8b384257e061f8127dd1",
     "bytes": 2349,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/receiver/b.java",
     "sha256": "c0dba1548399f94715b57c0d589269198110e46de666d0d73db53919ed8ce3c7",
     "bytes": 1801,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/receiver/DownloadReceiverCompat.java",
     "sha256": "59e5540303472547e3d7cab95d2be48cd7d8751c18bfe7291fe6e047ad840c3d",
     "bytes": 751,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/virtualservice/a.java",
