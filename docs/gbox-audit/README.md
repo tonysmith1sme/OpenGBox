@@ -358,3 +358,7 @@ commit此前删除旧base/split后复制，并吞split复制异常继续登记�
 ## 自身文件覆盖安装设备回归
 
 新增VirtualInstallerTest.reinstallsSelectedGuestFromItsOwnFilesWithoutLosingData（显式reinstallPackage参数），直接以已登记base/split作为输入，验证预复制避免自删源、所有文件存在、名称登记数量、virtualUid/slot保持和dataDir哨兵保留。模拟器kajfosz.antimatterdimensions 1 test通过（0.575s），test APK构建通过，新版覆盖安装。仅写入并删除专用测试哨兵，未清除App数据。该验证不覆盖磁盘故障、发布中断回滚或Play完整下载UI。
+
+## 虚拟session按manifest选择base
+
+VirtualInstallSessions.commit曾按base.apk或<package>.apk文件名猜base，且生成未使用payload.apks浪费磁盘/时间。现按AXML选择唯一无splitName且包名有效的base，校验非空session声明包名与实际一致；多个base或无base明确失败。删除无用ZIP生成。core单元测试与debug构建通过；任意上传名的真实公开Session commit回调设备测试未完成。seal/重复commit/写流存活/回调发送异常仍是明确缺口。

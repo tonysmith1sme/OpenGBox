@@ -7,8 +7,6 @@ import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.reflect.HiddenApi
 import java.io.File
 import java.lang.reflect.Proxy
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import org.json.JSONObject
 
 /** Persistent private staging; no operation delegates to the system installer. */
@@ -170,14 +168,15 @@ internal class VirtualInstallSessions(private val context: Context) {
                     file.isFile && runCatching { java.util.zip.ZipFile(file).use { it.getEntry("AndroidManifest.xml") != null } }.getOrDefault(false)
                 }
                 require(files.isNotEmpty()) { "Session has no APK files" }
-                val input = if (files.size == 1) files.single() else File(stage, "payload.apks").also { archive ->
-                    ZipOutputStream(archive.outputStream()).use { zip -> files.forEach { file ->
-                        zip.putNextEntry(ZipEntry(if (file.name.endsWith(".apk")) file.name else "${file.name}.apk")); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
-                    } }
-                }
                 val packageName = metadata(id).optString("package")
-                val base = files.firstOrNull { it.name == "$packageName.apk" || it.name == "base.apk" }
-                    ?: error("Session base APK missing")
+                val bases = files.filter { file ->
+                    val manifest = ManifestLauncher.resolve(file)
+                    !manifest.packageName.isNullOrBlank() && manifest.splitName.isNullOrEmpty()
+                }
+                require(bases.size == 1) { "Session must contain exactly one base APK" }
+                val base = bases.single()
+                val actualPackage = ManifestLauncher.resolve(base).packageName
+                require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
                 kotlinx.coroutines.runBlocking {
                     ContainerEngine.get(context).installer.installSession(base, files.filter { it != base })
                 }
