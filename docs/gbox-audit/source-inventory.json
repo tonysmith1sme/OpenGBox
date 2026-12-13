@@ -6933,7 +6933,8 @@
     "sha256": "4a22b0302b27bcf0793ff54e9c46ab57390023db3bfa68279e4b28f98491a97e",
     "bytes": 15386,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read controller proxy; many control/callback methods replace package with context/i.f while prepare/volume passthrough. playFromMediaId/Search call prepare methods (smali confirms). Token fallback can resolve proxy itself after callback replaces mBinder, risking recursion for null/empty getters. Do not port these defects; version-gated media compatibility requires semantic tests."
   },
   {
     "source": "systemservice/broadcast/a.java",
