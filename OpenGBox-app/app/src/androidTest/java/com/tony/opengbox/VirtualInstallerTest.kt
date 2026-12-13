@@ -82,7 +82,10 @@ class VirtualInstallerTest {
             val deadline = android.os.SystemClock.elapsedRealtime() + 5000
             while (org.json.JSONObject(metadata.readText()).optString("state") == "sealed" &&
                 android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20)
-            assertEquals("failed", org.json.JSONObject(metadata.readText()).getString("state"))
+            val terminal = org.json.JSONObject(metadata.readText())
+            assertEquals("failed", terminal.getString("state"))
+            assertEquals(PackageInstaller.STATUS_FAILURE_INVALID, terminal.getInt("status"))
+            assertEquals(-2, terminal.getInt("legacyStatus"))
         } finally {
             pending.cancel()
             virtual.abandonSession(id)

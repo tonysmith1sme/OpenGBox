@@ -344,14 +344,23 @@ internal class VirtualInstallSessions(
                 kotlinx.coroutines.runBlocking {
                     ContainerEngine.get(context).installer.installSession(base, files.filter { it != base })
                 }
-            }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session") }
+            }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session", if (it is IllegalArgumentException) -2 else -110) }
             val success = outcome is InstallOutcome.Success
+            val legacyStatus = if (success) 1 else (outcome as InstallOutcome.Failure).legacyStatus
+            val publicStatus = when (legacyStatus) {
+                1 -> PackageInstaller.STATUS_SUCCESS
+                -2 -> PackageInstaller.STATUS_FAILURE_INVALID
+                -12 -> PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
+                else -> PackageInstaller.STATUS_FAILURE
+            }
             val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
-                .putExtra(PackageInstaller.EXTRA_STATUS, if (success) PackageInstaller.STATUS_SUCCESS else PackageInstaller.STATUS_FAILURE)
+                .putExtra(PackageInstaller.EXTRA_STATUS, publicStatus)
+                .putExtra("android.content.pm.extra.LEGACY_STATUS", legacyStatus)
                 .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
             if (outcome is InstallOutcome.Success) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, outcome.app.packageName)
             val meta = metadata(id).put("state", if (success) "installed" else "failed")
                 .put("progress", if (success) 1f else 0.8f)
+                .put("legacyStatus", legacyStatus)
                 .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
                 .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
             synchronized(gate) {

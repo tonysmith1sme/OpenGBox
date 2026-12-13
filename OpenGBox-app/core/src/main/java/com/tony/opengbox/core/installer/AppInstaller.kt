@@ -12,7 +12,7 @@ import java.io.File
 
 sealed interface InstallOutcome {
     data class Success(val app: InstalledApp, val reinstalled: Boolean) : InstallOutcome
-    data class Failure(val reason: String) : InstallOutcome
+    data class Failure(val reason: String, val legacyStatus: Int = -110) : InstallOutcome
 }
 
 /**
@@ -120,7 +120,7 @@ class AppInstaller(
     /** Session payloads already identify base and selected configuration splits. */
     suspend fun installSession(base: File, splits: List<File>): InstallOutcome = withContext(Dispatchers.IO) {
         when (val result = inspector.inspect(base)) {
-            is InspectResult.Error -> InstallOutcome.Failure(result.reason)
+            is InspectResult.Error -> InstallOutcome.Failure(result.reason, -2)
             is InspectResult.Ok -> commit(result.info, base, splits = splits, userId = ContainerPaths.DEFAULT_USER_ID)
         }
     }
@@ -134,11 +134,11 @@ class AppInstaller(
         sourceLabel: String? = null,
     ): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
-            return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
+            return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统", -12)
         }
 
         ApkSetIdentity.validateBase(info.packageName, info.versionCode, ManifestLauncher.resolve(apk))?.let {
-            return InstallOutcome.Failure(it)
+            return InstallOutcome.Failure(it, -2)
         }
         val splitManifests = splits.map { ManifestLauncher.resolve(it) }
         ApkSetIdentity.validate(info.packageName, info.versionCode, splitManifests)?.let {
