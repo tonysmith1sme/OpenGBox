@@ -415,9 +415,14 @@ class GuestServiceHost(
             return null
         }
         val r = ensureRunning(resolved, intent) ?: return null
+        val binder = r.binder ?: run {
+            if (r.connections == 0 && !r.started) stopInstance(r)
+            return null
+        }
         r.connections++
+        registry.onBind(r.instance.app.instanceKey, r.component.className)
         log("crossproc: 已提供给 ${intent.`package` ?: callerPackage} → ${r.component.flattenToShortString()}")
-        r.binder
+        binder
         }
     }
 
