@@ -28,13 +28,28 @@ class PowerServiceContractTest {
             assertTrue(failure.targetException.toString(), failure.targetException is IllegalArgumentException)
         }
         val manager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val original = HiddenApi.getInstanceObject(manager, "mService")
+        assertNotNull("PowerManager service must be accessible", original)
+        assertTrue("Cannot inject adapted power interface", HiddenApi.setInstanceObject(manager, "mService", service))
         val lock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenGBox:power-contract")
+        fun systemHasLock(): Boolean = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("dumpsys power").use { fd ->
+                java.io.FileInputStream(fd.fileDescriptor).bufferedReader().use {
+                    it.readText().substringAfter("Wake Locks: size=", "").substringBefore("Suspend Blockers:").contains("OpenGBox:power-contract")
+                }
+            }
         try {
             lock.acquire(5000)
             assertTrue(lock.isHeld)
+            assertTrue("System must actually hold the adapted lock", systemHasLock())
         } finally {
-            if (lock.isHeld) lock.release()
+            try {
+                if (lock.isHeld) lock.release()
+            } finally {
+                assertTrue(HiddenApi.setInstanceObject(manager, "mService", original))
+            }
         }
         assertFalse(lock.isHeld)
+        assertFalse("System must release the adapted lock", systemHasLock())
     }
 }
