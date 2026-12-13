@@ -184,7 +184,15 @@ class GuestActivityHost(private val host: Activity) {
             )
         }.getOrNull() ?: return false
         method.isAccessible = true
-        method.invoke(activity, intent)
+        intent.setExtrasClassLoader(activity.classLoader)
+        @Suppress("DEPRECATION")
+        val original = intent.getParcelableExtra<Intent>("opengbox.extra.original_intent")
+            ?: intent.getStringExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_ORIGINAL_URI)
+                ?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
+            ?: intent
+        original.setExtrasClassLoader(activity.classLoader)
+        // Android does not replace Activity.getIntent automatically on onNewIntent.
+        method.invoke(activity, original)
         logLine("onNewIntent(${intent.component?.className})")
         return true
     }

@@ -1126,3 +1126,9 @@ Read computer-use skill and attempted supported @oai/sky window listing through 
 AmHook.buildProxyIntent already writes Intent(original) in opengbox.extra.original_intent, but ProxyActivity→GuestActivityHost only passed URI, losing nested Bundle/Parcelable/ClipData on this path. Host start now accepts optional envelope, obtains guest runtime/loader first, sets envelope extras classloader, reads typed original, clones and applies resolved component, then sets original extras classloader before component factory/attach. URI remains compatibility fallback when typed original absent. Instrumentation hosted path already used typed original. This aligns with previously reviewed GBox typed wrapping boundary; PendingIntent type-specific proxies and other URI-only routes remain incomplete.
 
 Core unit tests/debug APK build passed(1m20s). No custom guest Parcelable cross-process fixture or actual agreement transition yet; no claim XHS gray screen resolved. Full objective active.
+
+### Reused proxy Activity unwraps onNewIntent envelope (2026-12-13)
+
+ProxyActivity.onNewIntent previously forwarded wrapper Intent directly into GuestActivityHost.dispatchNewIntent, so guest saw host component/routing extras rather than its original launch data. dispatch now sets guest extras loader, prefers typed original, then legacy URI, then direct intent, and sets decoded extras loader before callback. It intentionally does not auto-set guest Activity.intent, matching Android onNewIntent contract. Original component is retained; no target retargeting for unsolicited envelopes. Source wrapper remains host Activity's intent for container routing.
+
+Core tests/debug APK build passed(37s). No reused Activity cross-process Parcelable/lifecycle fixture yet, no actual XHS agreement transition verification, no broad route parity claim. PendingIntent and hosted instrumentation new-intent paths still need separate audit. Full objective active.
