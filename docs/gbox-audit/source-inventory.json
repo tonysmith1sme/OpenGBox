@@ -4281,7 +4281,8 @@
     "sha256": "dfc6f4312336229e8b00c1664f53225ffc4aa53b12699f8cfccdf73bdd31613d",
     "bytes": 397,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read base Binder wrapper: stores base Binder, getBase and default isCallerScoped=false only. Actual identity mutation is in subclasses."
   },
   {
     "source": "gms/proxy/b.java",
@@ -4351,7 +4352,8 @@
     "sha256": "f7043664ae2fba7a2dfcef6719d749cae1b799287515f2fa5766d844c11c2bfd",
     "bytes": 16240,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read caller-scoped SplitInstall proxy. Transaction2 parses package/list bundles/options/callback, requires bound caller package match, resolves virtual UID, adds config.language modules deduplicated by module_name, forwards under virtual Binder identity with finally restore/recycle. Decoded module_name/language/regex/config strings. Not Google login auth; no blind authentication transplant. Exact UID resolver/identity helper and modern SplitInstall contract still need validation."
   },
   {
     "source": "compat/a.java",
