@@ -10,7 +10,7 @@ source-inventory.json 记录 .analysis/jadx/sources/com/vlite/sdk 下 1021 个 J
 
 | 来源 | 行为 | 当前处置 |
 |---|---|---|
-| context/k.java a(String) | 同步 Process.setArgV0 与 DdmHandleAppName.setAppName | 在现有进程名同步中补齐 DDM；构建待验证 |
+| context/k.java a(String) | 同步 Process.setArgV0 与 DdmHandleAppName.setAppName | 在现有进程名同步中补齐 DDM；core 单元测试及 app 构建通过，设备 DDM 行为待验证 |
 | compat/LiteCompatibility.java | 按 guest targetSdk 禁用特定兼容变更，保留原系统代理 | 待完整映射 change ID 和调用时机 |
 | compat/g.java p(ComponentInfo,...) | 组件显式状态优先，Facebook 默认 enabled 特例 | 待核对包状态持久化、调用方及适用版本 |
 | context/e.java | 宿主系统依赖包 / 当前 WebView / Google 包分类 | 待核对包可见性与跨包 Context 创建链 |
@@ -31,3 +31,4 @@ source-inventory.json 记录 .analysis/jadx/sources/com/vlite/sdk 下 1021 个 J
 ### targetSdk 代理的适用性核验
 
 LiteCompatibility.c 只有 SDK>=30 且宿主 targetSdk>=30 且 guest targetSdk<宿主时才装代理。OpenGBox 当前 targetSdk=28，不满足此入口条件，因此不能为“对齐”而无条件全局禁用这些变更。已记录此差异，未来提升宿主 targetSdk 时再启用对应策略。change ID 清单来自 LiteCompatibility 静态初始化块，仍需核对 ROM 字段取值。
+
