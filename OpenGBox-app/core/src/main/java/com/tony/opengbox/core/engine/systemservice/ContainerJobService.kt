@@ -12,26 +12,55 @@ class ContainerJobService : JobService() {
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
     private val client by lazy { CrossProcClient(this) }
+    private fun cleanup(params: JobParameters) {
+        if (active[params.jobId] !== params) return
+        active.remove(params.jobId)
+        binders.remove(params.jobId)
+        connections.remove(params.jobId)?.let { runCatching { client.unbind(it) } }
+    }
+
+    private fun fail(params: JobParameters) {
+        if (active[params.jobId] !== params) return
+        try { jobFinished(params, true) } finally { cleanup(params) }
+    }
+
     override fun onStartJob(params: JobParameters): Boolean {
         val pkg = params.extras.getString("opengbox.job.package") ?: return false
         val cls = params.extras.getString("opengbox.job.class") ?: return false
         active[params.jobId] = params
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                if (service == null) { jobFinished(params, true); return }
+                if (active[params.jobId] !== params) return
+                if (service == null) { fail(params); return }
                 binders[params.jobId] = service
-                dispatch(service, 1, params)
+                runCatching { dispatch(service, 1, params) }.onFailure { fail(params) }
             }
-            override fun onServiceDisconnected(name: ComponentName?) { jobFinished(params, true) }
+            override fun onServiceDisconnected(name: ComponentName?) { fail(params) }
+            override fun onBindingDied(name: ComponentName?) { fail(params) }
+            override fun onNullBinding(name: ComponentName?) { fail(params) }
         }
         connections[params.jobId] = conn
-        client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, packageName, pkg)
+        val bound = runCatching {
+            client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, packageName, pkg)
+        }.getOrDefault(false)
+        if (!bound) {
+            cleanup(params)
+            return false
+        }
         return true
     }
     override fun onStopJob(params: JobParameters): Boolean {
-        binders.remove(params.jobId)?.let { dispatch(it, 2, params) }
-        connections.remove(params.jobId)?.let { client.unbind(it) }
+        val current = active[params.jobId]
+        if (current != null) {
+            try { runCatching { binders[params.jobId]?.let { dispatch(it, 2, params) } } }
+            finally { cleanup(current) }
+        }
         return true
+    }
+
+    override fun onDestroy() {
+        active.values.toList().forEach(::cleanup)
+        super.onDestroy()
     }
     private fun dispatch(service: IBinder, code: Int, params: JobParameters) {
         val data = Parcel.obtain()

@@ -146,3 +146,9 @@ GuestComponentQueryTest 新增真实已安装包的批量/单包一致性断言�
 job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管理器移除；callbackEmpty/n0 的失败路径也清理。当前 ContainerJobService 的 active 表没有移除，jobFinished 回调只透传，空 Binder/断连调用 jobFinished 但未解绑，dispatch 失败也缺少终止清理。这是新的明确生命周期缺口。实现前需从当前设备 IJobCallback Stub 读取事务号，避免用未经验证的硬编码号处理结束回调。
 
 本轮是调用点和失败路径审查，没有新增运行行为。增加 p000/l1、compat/b 的逐方法审查记录；job/e 与 job/f 仅审查相关方法，整文件仍保留 unreviewed。
+
+## Job 失败与停止清理首阶段
+
+依据 job/e 的 m0 幂等清理，ContainerJobService 为 null Binder、断连、binding died、null binding、dispatch 异常和停止新增统一清理，移除 active/binder/connection 并解绑。异步连接回调用 JobParameters 实例检查，忽略旧执行的迟到回调；onStopJob 使用当前记录清理（系统可能传新的 JobParameters 对象）。bind 立即失败返回 false 并清理；服务销毁释放残留连接。正常完成回调、重新调度策略及完整 JobWorkItem 链仍待补齐。
+
+验证：最终版本 core:testDebugUnitTest 与 app:assembleDebug 通过。没有新增故障注入设备测试，尚未覆盖断连/重复停止/回调完成的端到端行为；本阶段不宣称任务会话完整。停止派发异常被隔离，finally 仍执行释放。
