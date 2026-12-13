@@ -12,6 +12,14 @@ class ContainerJobService : JobService() {
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
     private val client by lazy { CrossProcClient(this) }
+    private val finishedTransaction: Int? by lazy {
+        runCatching {
+            com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                Class.forName("android.app.job.IJobCallback\$Stub"),
+                "TRANSACTION_jobFinished", "I", true,
+            ).getInt(null)
+        }.getOrNull()
+    }
     private fun cleanup(params: JobParameters) {
         if (active[params.jobId] !== params) return
         active.remove(params.jobId)
@@ -90,7 +98,13 @@ class ContainerJobService : JobService() {
                         rewritten.writeInt(params.jobId)
                         rewritten.appendFrom(input, remaining, input.dataSize() - remaining)
                         rewritten.setDataPosition(0)
-                        realCallback.transact(transaction, rewritten, output, flags)
+                        val delivered = realCallback.transact(transaction, rewritten, output, flags)
+                        if (delivered && transaction == finishedTransaction) {
+                            // Binder callbacks may arrive on a pool thread. Tables
+                            // and ServiceConnection ownership stay on main.
+                            Handler(Looper.getMainLooper()).post { cleanup(params) }
+                        }
+                        delivered
                     } finally { rewritten.recycle() }
                 }
             }
@@ -113,7 +127,8 @@ class ContainerJobService : JobService() {
                     else -> error("Callback is transported through Binder")
                 }
             }
-            callbackField.set(forwarded, typedCallback)
+            callbackField.set(forwarded,
+                if (IBinder::class.java.isAssignableFrom(callbackField.type)) callback else typedCallback)
             // Keep the host id in callback arguments; guest sees its original id.
             val idField = com.tony.opengbox.core.engine.reflect.NativeFields.find(JobParameters::class.java, "jobId", "I")
             idField.setInt(forwarded, params.extras.getInt("opengbox.job.id", params.jobId))

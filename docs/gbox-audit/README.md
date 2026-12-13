@@ -160,3 +160,11 @@ job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管
 此修复尚不包含正常完成回调清理、出队 Intent 修复或完整任务状态机；需真实 JobService 运行验证。
 
 验证：core:testDebugUnitTest 与 app:assembleDebug 通过。回调接口的真实 JobService Parcelable/Binder 往返尚未做专项设备验证，不能将构建通过视为任务回调链通过。
+
+## Job 回调契约设备纠正
+
+新增 JobCallbackContractTest 读取当前 ROM 的五个 IJobCallback 事务常量并核对唯一性。第一次设备测试发现 JobParameters.callback 实际类型是 android.os.IBinder，推翻上一节“总是 IJobCallback”的判断。现写回按 Field.type 分支，IBinder 字段写裸 Binder，接口字段写 typed proxy；读取兼容两者。上一节对字段类型的泛化结论以此为准。
+
+正常 jobFinished 事务号从运行时 Stub 常量解析，转发成功后将清理投递主线程，并由参数身份检查防止迟到完成清理新执行。若常量不可解析只保留转发，不按猜测事务号清理。尚需真实任务完成往返验证。
+
+验证：最终 core 单元测试、debug / androidTest 构建通过；模拟器 JobCallbackContractTest 1 test 通过，当前 ROM 事务号为 jobFinished=7、ackStart=3、ackStop=4、dequeue=5、complete=6，callback 字段为 IBinder。新版已覆盖安装。该测试仅验证接口契约，不代表真实 jobFinished 清理或出队完成通过。
