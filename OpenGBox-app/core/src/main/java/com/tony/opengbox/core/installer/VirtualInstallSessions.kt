@@ -11,20 +11,51 @@ import org.json.JSONObject
 
 /** Persistent private staging; no operation delegates to the system installer. */
 internal class VirtualInstallSessions(private val context: Context) {
+    private class Writer(val server: ParcelFileDescriptor) {
+        var closed = false
+        var failed = false
+    }
+    companion object {
+        private val gate = Any()
+        private val writers = mutableMapOf<String, MutableList<Writer>>()
+    }
+    private fun key(id: Int) = File(root, id.toString()).absolutePath
+    private fun requireOpen(id: Int) {
+        check(metadata(id).optString("state") == "open") { "Session is sealed" }
+    }
+    private fun save(id: Int, meta: JSONObject) {
+        val atomic = android.util.AtomicFile(File(dir(id), "session.json"))
+        val output = atomic.startWrite()
+        try {
+            output.write(meta.toString().toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(output)
+        } catch (failure: Exception) {
+            atomic.failWrite(output)
+            throw failure
+        }
+    }
+    private fun abandon(id: Int) = synchronized(gate) {
+        check(metadata(id).optString("state") != "sealed") { "Session is committing" }
+        writers.remove(key(id)).orEmpty().forEach { runCatching { it.server.close() } }
+        dir(id).deleteRecursively()
+    }
     private val root = File(context.filesDir, "container/install-sessions").apply { mkdirs() }
     private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
     private fun metadata(id: Int) = android.util.AtomicFile(File(dir(id), "session.json"))
         .openRead().bufferedReader().use { JSONObject(it.readText()) }
     private fun info(id: Int): PackageInstaller.SessionInfo {
         val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
-        HiddenApi.setInstanceObject(result, "appPackageName", metadata(id).optString("package"))
+        val meta = metadata(id)
+        HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package"))
+        result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
+            .setBoolean(result, meta.optString("state") != "open")
         result.javaClass.getDeclaredField("sessionId").apply { isAccessible = true }.setInt(result, id)
         return result
     }
     fun proxy(iface: Class<*>): Any = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
         val values = args.orEmpty()
         when (method.name) {
-            "createSession" -> synchronized(VirtualInstallSessions::class.java) {
+            "createSession" -> synchronized(gate) {
                 val params = values.filterIsInstance<PackageInstaller.SessionParams>().first()
                 val id = (root.listFiles()?.mapNotNull { it.name.toIntOrNull() }?.maxOrNull() ?: 0) + 1
                 val stage = File(root, "$id").apply { mkdirs() }
@@ -40,7 +71,7 @@ internal class VirtualInstallSessions(private val context: Context) {
             }
             "getStagedSessions" -> Class.forName("android.content.pm.ParceledListSlice")
                 .getConstructor(List::class.java).newInstance(emptyList<Any>())
-            "abandonSession" -> { dir(values[0] as Int).deleteRecursively(); null }
+            "abandonSession" -> { abandon(values[0] as Int); null }
             "registerCallback", "unregisterCallback", "updateSessionAppIcon", "updateSessionAppLabel" -> null
             "toString" -> "VirtualInstallSessions"
             "asBinder" -> Binder()
@@ -72,13 +103,13 @@ internal class VirtualInstallSessions(private val context: Context) {
                             val offset = data.readLong()
                             data.readLong()
                             require(offset >= 0)
-                            openWriteBridge(file, offset)
+                            openWriteBridge(id, file, offset)
                         } else ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                         response.writeNoException()
                         response.writeTypedObject(fd, Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
                     }
                     8 -> response.writeNoException() // close
-                    10 -> { dir(id).deleteRecursively(); response.writeNoException() }
+                    10 -> { abandon(id); response.writeNoException() }
                     17 -> { response.writeNoException(); response.writeTypedObject<Parcelable>(null, 0) }
                     else -> return super.onTransact(code, data, reply, flags)
                 }
@@ -98,15 +129,15 @@ internal class VirtualInstallSessions(private val context: Context) {
                     val file = target()
                     val offset = values[1] as Long
                     require(offset >= 0)
-                    openWriteBridge(file, offset)
+                    openWriteBridge(id, file, offset)
                 }
                 "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
-                "openWriteAppMetadata" -> openWriteBridge(File(dir(id), "app.metadata"), 0)
-                "removeAppMetadata" -> { File(dir(id), "app.metadata").delete(); null }
-                "setChecksums" -> null // APK signatures are validated by the container installer.
+                "openWriteAppMetadata" -> openWriteBridge(id, File(dir(id), "app.metadata"), 0)
+                "removeAppMetadata" -> synchronized(gate) { requireOpen(id); File(dir(id), "app.metadata").delete(); null }
+                "setChecksums" -> null // Checksums are not implemented; do not claim signature verification.
                 "getNames" -> dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray()
                 "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
-                "abandon" -> { dir(id).deleteRecursively(); null }
+                "abandon" -> { abandon(id); null }
                 "close", "setClientProgress", "addClientProgress" -> null
                 "isMultiPackage", "isStaged" -> false
                 "getParentSessionId" -> -1
@@ -118,8 +149,11 @@ internal class VirtualInstallSessions(private val context: Context) {
         }
     }
     /** Public Session streams speak FileBridge's big-endian command protocol. */
-    private fun openWriteBridge(file: File, offset: Long): ParcelFileDescriptor {
+    private fun openWriteBridge(id: Int, file: File, offset: Long): ParcelFileDescriptor = synchronized(gate) {
+        requireOpen(id)
         val pair = ParcelFileDescriptor.createSocketPair()
+        val writer = Writer(pair[0])
+        writers.getOrPut(key(id)) { mutableListOf() }.add(writer)
         Thread({
             val server = pair[0]
             try {
@@ -144,6 +178,10 @@ internal class VirtualInstallSessions(private val context: Context) {
                             }
                             2, 3 -> {
                                 target.fd.sync()
+                                if (command == 3) {
+                                    target.close()
+                                    synchronized(gate) { writer.closed = true }
+                                }
                                 // Framework FileBridge reads the eight-byte ACK
                                 // in one read; don't expose a four-byte prefix.
                                 val ack = java.nio.ByteBuffer.allocate(8)
@@ -157,14 +195,22 @@ internal class VirtualInstallSessions(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
+                synchronized(gate) { if (!writer.closed) writer.failed = true }
                 android.util.Log.w("OpenGBoxInstaller", "Session write bridge failed: ${e.javaClass.simpleName}")
             } finally {
-                server.close()
+                runCatching { server.close() }
             }
         }, "opengbox-session-write").start()
-        return pair[1]
+        pair[1]
     }
     private fun commit(id: Int, sender: IntentSender) {
+        synchronized(gate) {
+            requireOpen(id)
+            val active = writers[key(id)].orEmpty()
+            check(active.none { it.failed }) { "Session write failed" }
+            check(active.all { it.closed }) { "Files still open" }
+            save(id, metadata(id).put("state", "sealed"))
+        }
         Thread({
             val outcome = runCatching {
                 val stage = dir(id)
@@ -193,14 +239,9 @@ internal class VirtualInstallSessions(private val context: Context) {
             val meta = metadata(id).put("state", if (success) "installed" else "failed")
                 .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
                 .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
-            val atomic = android.util.AtomicFile(File(dir(id), "session.json"))
-            val output = atomic.startWrite()
-            try {
-                output.write(meta.toString().toByteArray(Charsets.UTF_8))
-                atomic.finishWrite(output)
-            } catch (failure: Exception) {
-                atomic.failWrite(output)
-                throw failure
+            synchronized(gate) {
+                save(id, meta)
+                writers.remove(key(id))
             }
             runCatching { sender.sendIntent(context, 0, result, null, null) }
                 .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
