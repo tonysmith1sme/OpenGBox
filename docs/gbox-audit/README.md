@@ -126,3 +126,7 @@ source-inventory 六项更新为 reviewed-with-open-items，并逐项记录未�
 单包实例选择后仍发现安装列表直接遍历 containerApps，合并时后一个副本覆盖前一个；无 package 限制的服务查询也遍历所有副本。新增 visibleApps 统一唯一包视图，安装列表复用 getPackageInfo/getApplicationInfo，保留各单包查询已有清单元数据与签名处理。服务 archive 查询使用同一视图。测试增加唯一包数量及当前副本断言。此改动不解决 GuestServiceHost 的实例路由缺口。
 
 验证：core:testDebugUnitTest 与 app:assembleDebug 通过。当前只验证视图选择的单元行为和构建；批量 API 真机结果与服务多开端到端仍未验证。
+
+## 批量查询设备验证
+
+GuestComponentQueryTest 新增真实已安装包的批量/单包一致性断言：唯一包结果、ApplicationInfo.sourceDir、Activity 清单、原始签名及 split 路径。模拟器 kajfosz.antimatterdimensions 上 2 tests 通过（3.34s），新版覆盖安装。首次旧组件测试失败于默认禁用图标别名，因测试遍历 archive 全清单但未请求 MATCH_DISABLED_COMPONENTS；已为该全清单验证补标志，普通查询隐藏禁用组件仍由 ComponentStateStoreTest 单独覆盖。本测试未创建副本，不能证明多开服务或多实例设备隔离。

@@ -13,6 +13,28 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GuestComponentQueryTest {
+    @Test fun batchPackageQueriesAgreeWithSingleQueries() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = InstrumentationRegistry.getArguments().getString("guestPackage") ?: return
+        val engine = ContainerEngine.get(context)
+        val app = requireNotNull(engine.registry.find(pkg))
+        val state = GmsPackageState(engine.registry.list(), engine.gmsProfile(), pkg, app.instanceId)
+        val pm: PackageManager = GuestPackageManager(context.packageManager, state, -1, false)
+        val flags = PackageManager.GET_SIGNATURES or PackageManager.GET_ACTIVITIES
+        val single = pm.getPackageInfo(pkg, flags)
+        val batch = pm.getInstalledPackages(flags).filter { it.packageName == pkg }
+        assertEquals(1, batch.size)
+        assertEquals(single.applicationInfo?.sourceDir, batch.single().applicationInfo?.sourceDir)
+        assertEquals(single.activities?.map { it.name }, batch.single().activities?.map { it.name })
+        assertEquals(single.signatures?.map { it.toCharsString() },
+            batch.single().signatures?.map { it.toCharsString() })
+        val applications = pm.getInstalledApplications(0).filter { it.packageName == pkg }
+        assertEquals(1, applications.size)
+        assertEquals(app.apkPath, applications.single().sourceDir)
+        assertEquals(pm.getApplicationInfo(pkg, 0).splitSourceDirs?.toList(),
+            applications.single().splitSourceDirs?.toList())
+    }
+
     @Test fun installedGuestComponentsAndSplitsResolveWithoutSystemInstallation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val engine = ContainerEngine.get(context)
@@ -22,12 +44,12 @@ class GuestComponentQueryTest {
         val archive = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath,
             PackageManager.GET_ACTIVITIES or PackageManager.GET_RECEIVERS or PackageManager.GET_META_DATA))
         archive.activities.orEmpty().forEach {
-            val resolved = pm.getActivityInfo(ComponentName(pkg, it.name), PackageManager.GET_META_DATA)
+            val resolved = pm.getActivityInfo(ComponentName(pkg, it.name), PackageManager.GET_META_DATA or PackageManager.MATCH_DISABLED_COMPONENTS)
             assertEquals(it.name, resolved.name)
             assertEquals(app.apkPath, resolved.applicationInfo.sourceDir)
         }
         archive.receivers.orEmpty().forEach {
-            assertEquals(it.name, pm.getReceiverInfo(ComponentName(pkg, it.name), 0).name)
+            assertEquals(it.name, pm.getReceiverInfo(ComponentName(pkg, it.name), PackageManager.MATCH_DISABLED_COMPONENTS).name)
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val flags = PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong())
@@ -56,4 +78,5 @@ class GuestComponentQueryTest {
         } catch (_: PackageManager.NameNotFoundException) { }
     }
 }
+
 
