@@ -27,6 +27,10 @@ class CrossProcIntentContractTest {
         }
         assertTrue(com.tony.opengbox.core.engine.servicehook.DeathNotifierCalls.notifyDied(success, "fixture", null))
         assertTrue(notified)
+        val failedCallback = com.tony.opengbox.core.engine.servicehook.DeathNotifierBinder { _, _ ->
+            throw IllegalStateException("fixture callback failed")
+        }
+        assertFalse(com.tony.opengbox.core.engine.servicehook.DeathNotifierCalls.notifyDied(failedCallback, "fixture", null))
     }
     @Test fun closedBrokerRejectsTransactions() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

@@ -843,3 +843,7 @@ Fully read/hash-verified client/c.java, event/f.java, event/a.java. Event dispat
 ### Death notifier exception acknowledgement (2026-12-13)
 
 DeathNotifierCalls previously swallowed reply.readException and returned transact=true even when the receiver rejected the call. Exception now reaches existing failure catch, returning false. Added local Binder exception-reply fixture plus success callback payload assertion. Core tests/debug/test builds passed, covered APK installs and IPC instrumentation7 tests1.057s passed. This validates sender acknowledgement, not callback application success (DeathNotifierBinder still catches callback errors), retries or actual process death; those remain open. Original app workflows/full audit incomplete.
+
+### Death callback acknowledgement ordering (2026-12-13)
+
+DeathNotifierBinder now writes success only after onDied returns; callback Exception writes failure reply instead of being silently swallowed after success. Added throwing callback fixture to existing acknowledgement test; successful callback payload assertion remains. Core tests/debug/test assembly and covered installs passed; IPC device7 tests1.127s passed. This acknowledges synchronous callback execution only; later posted ServiceConnection work and actual process death/retry semantics remain unproven. Original failures/full GBox/native integration outstanding.

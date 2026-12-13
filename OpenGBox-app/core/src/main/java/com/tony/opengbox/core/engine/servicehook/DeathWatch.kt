@@ -76,8 +76,12 @@ class DeathNotifierBinder(
         data.enforceInterface(CrossProcProtocol.NOTIFIER_DESCRIPTOR)
         val pkg = data.readString().orEmpty()
         val className = data.readString()
-        reply?.writeNoException()
-        runCatching { onDied(pkg, className) }
+        try {
+            onDied(pkg, className)
+            reply?.writeNoException()
+        } catch (failure: Exception) {
+            reply?.writeException(failure)
+        }
         return true
     }
 }
