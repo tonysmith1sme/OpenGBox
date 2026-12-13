@@ -60,6 +60,7 @@ object ServiceBinderSpoofer {
         interfaceName: String,
         label: String,
         log: (String) -> Unit,
+        propagateFailures: Boolean = false,
         fabricate: (
             method: String,
             args: Array<Any?>?,
@@ -101,6 +102,19 @@ object ServiceBinderSpoofer {
                 "toString" -> return@InvocationHandler "$label(spoof)"
                 "hashCode" -> return@InvocationHandler System.identityHashCode(proxy)
                 "equals" -> return@InvocationHandler proxy === args?.getOrNull(0)
+            }
+            if (propagateFailures) {
+                val forwardStrict = {
+                    checkNotNull(realInterface) { "System service unavailable: $serviceName" }
+                    try {
+                        method.isAccessible = true
+                        method.invoke(realInterface, *(args ?: emptyArray()))
+                    } catch (failure: java.lang.reflect.InvocationTargetException) {
+                        throw failure.targetException
+                    }
+                }
+                val hit = fabricate(method.name, args, method.returnType, forwardStrict)
+                return@InvocationHandler if (hit != null) hit.value else forwardStrict()
             }
             val hit = runCatching {
                 fabricate(method.name, args, method.returnType) { forward(realInterface, method, args) }

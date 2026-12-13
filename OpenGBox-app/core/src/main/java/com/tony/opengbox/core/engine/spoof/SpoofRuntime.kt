@@ -167,6 +167,8 @@ object SpoofRuntime {
         bluetooth = bluetoothSpoofer
         shortcut = shortcutSpoofer
 
+        runCatching { PowerServiceAdapter.install(context.packageName, log) }
+            .onFailure { notes += "电源归因适配安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { locationSpoofer.manager() }
             .onFailure { notes += "位置伪造安装异常：${it.javaClass.simpleName}: ${it.message}" }
         runCatching { telephonySpoofer.manager() }
