@@ -24,10 +24,23 @@ class ProcessAgent(
 ) : DescriptorBinder(CrossProcProtocol.AGENT_DESCRIPTOR) {
 
     private class BindingState {
+        var death: IBinder.DeathRecipient? = null
         var canceled = false
         var component: Pair<String, String?>? = null
     }
     private val remoteBindings = java.util.concurrent.ConcurrentHashMap<IBinder, BindingState>()
+
+    private fun cancelBinding(token: IBinder, state: BindingState) {
+        val component = synchronized(state) {
+            state.canceled = true
+            state.component.also { state.component = null }
+        }
+        component?.let { (pkg, cls) ->
+            remoteBindings.remove(token, state)
+            state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
+            guestServices.unbindComponent(pkg, cls)
+        }
+    }
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         if (code == CrossProcProtocol.CODE_PING) {
@@ -56,16 +69,25 @@ class ProcessAgent(
                 val state = BindingState()
                 check(remoteBindings.putIfAbsent(token, state) == null) { "Binding token already registered" }
                 val binder = try {
+                    val death = IBinder.DeathRecipient {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { cancelBinding(token, state) }
+                    }
+                    state.death = death
+                    token.linkToDeath(death, 0)
                     val result = guestServices.bindAndGet(intent, request.callerPackage)
                     val canceled = synchronized(state) {
                         if (result != null && !state.canceled) state.component = request.targetPackage to request.className
                         state.canceled
                     }
-                    if (result == null || canceled) remoteBindings.remove(token, state)
+                    if (result == null || canceled) {
+                        remoteBindings.remove(token, state)
+                        state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
+                    }
                     if (result != null && canceled) guestServices.unbindComponent(request.targetPackage, request.className)
                     if (canceled) null else result
                 } catch (failure: Throwable) {
                     remoteBindings.remove(token, state)
+                    state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
                     throw failure
                 }
                 BinderCall.writeBinderResult(reply ?: return true, binder)
@@ -74,16 +96,7 @@ class ProcessAgent(
 
             CrossProcProtocol.CODE_UNBIND -> {
                 val token = requireNotNull(request.bindingToken) { "Missing binding token" }
-                remoteBindings[token]?.let { state ->
-                    val component = synchronized(state) {
-                        state.canceled = true
-                        state.component.also { state.component = null }
-                    }
-                    component?.let { (pkg, cls) ->
-                        remoteBindings.remove(token, state)
-                        guestServices.unbindComponent(pkg, cls)
-                    }
-                }
+                remoteBindings[token]?.let { cancelBinding(token, it) }
                 reply?.writeNoException()
                 return true
             }
