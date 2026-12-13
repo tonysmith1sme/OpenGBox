@@ -260,7 +260,9 @@ class GuestServiceHost(
     /**
      * 空闲后延迟销毁。
      *
-     * Android 的真实语义是"最后一个客户端解绑即销毁"，但 GBox/容器里这条太伤：
+     * 这是当前 OpenGBox 的 Play 端点保活策略，不是已确认的 GBox 行为。
+     * GBox 已审查的服务记录会在未 started 且总连接数为零时销毁。
+     * 当前尚未用完整绑定分组/onRebind 模型验证能否移除此延迟：
      * 端点服务（`BackgroundProcessEndpointService`）承载 gRPC 服务注册表，
      * 客户端解绑后马上又绑回来（Play Store 的 `alfk` 就是这么干的），
      * 中间只要销毁一次，服务表就空了 —— 下载/安装链路整条断掉。
