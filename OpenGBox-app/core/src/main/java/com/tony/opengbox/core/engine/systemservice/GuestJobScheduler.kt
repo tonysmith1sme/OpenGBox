@@ -16,6 +16,9 @@ internal class GuestJobScheduler(
     private fun key(id: Int) = "$guestPackage/${namespace.orEmpty()}/$id"
     private fun hostId(id: Int): Int = mapping.allocate(key(id))
     private fun rewrite(job: JobInfo): JobInfo {
+        if (job.service.packageName != guestPackage) {
+            throw SecurityException("Job service must belong to the scheduling guest")
+        }
         val extras = PersistableBundle(job.extras).apply {
             putString("opengbox.job.package", guestPackage)
             putString("opengbox.job.class", job.service.className)

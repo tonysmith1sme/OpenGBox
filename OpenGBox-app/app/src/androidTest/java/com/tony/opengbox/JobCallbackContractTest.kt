@@ -105,6 +105,11 @@ class JobCallbackContractTest {
         ctor.isAccessible = true
         val scheduler = ctor.newInstance(context, "fixture.jobs", delegate, null) as android.app.job.JobScheduler
         val prefs = context.getSharedPreferences("container_jobs", android.content.Context.MODE_PRIVATE)
+        val foreignJob = android.app.job.JobInfo.Builder(991,
+            android.content.ComponentName("fixture.other", "fixture.other.Worker"))
+            .setMinimumLatency(3600000).build()
+        try { scheduler.schedule(foreignJob); fail("Foreign component must not be rewritten as local") }
+        catch (expected: SecurityException) {}
         val before = prefs.all
         assertNull(scheduler.getPendingJob(2147000001))
         scheduler.cancel(2147000001)
