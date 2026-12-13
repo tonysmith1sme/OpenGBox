@@ -262,3 +262,7 @@ GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；�
 ## 启动 APK 集完整性
 
 运行时、ApplicationInfo填充和跨App Provider loader原先用filter(isFile)静默丢失已登记split，会把不完整安装当作base-only启动。新增GuestApkFiles.requireComplete统一校验所有登记路径并保留顺序，缺失时明确文件名/包名。新增缺split拒绝、补齐后完整列表测试；core单元测试与debug构建通过。此为项目实际缺口修复，尚未涵盖APK签名/版本一致性或安装事务恢复；未删除任何实际split。
+
+## 安装提交前 split 身份检查
+
+依照compat/g.q整组版本校验的依据，AppInstaller.commit在任何现有文件删除/替换前解析全部split，拒绝无法解析、包名不一致或longVersionCode不一致的条目。覆盖容器导入和虚拟session共用commit入口。core单元测试与debug构建通过；尚无错误split设备注入测试，PackageManager对纯split解析的ROM行为需继续验证。签名一致性、splitName重复及依赖关系未覆盖，安装组事务仍未完成。
