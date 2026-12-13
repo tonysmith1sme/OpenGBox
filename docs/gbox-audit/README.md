@@ -820,3 +820,7 @@ Grouped cache lookup/old recipient removal, connection publication, and accepted
 ### Reject unwatchable Agent publication (2026-12-13)
 
 Broker now requires linkToDeath plus successful ping before publishing a new Agent; failure returns null rather than caching/returning an unobserved Binder. Registration/replacement bookkeeping stays under agents monitor; callback on Binder thread observes published pair after monitor release. Replaced stale recipient is unlinked before new registration. Core tests/debug assembly passed. No real death-during-publication fixture; connector bound-handle release, WATCH generations and same Binder synchronous fake callback behavior remain uncovered. Not proof download/auth/App workflows fixed.
+
+### Agent connection handle release (2026-12-13)
+
+SelfServiceConnector successful Result now implements idempotent AutoCloseable unbind. Broker owns result alongside Agent and closes it on replacement/death, failed death registration, or duplicate concurrent connection not selected for cache. Success-handle fake Context test asserts no early unbind and exactly one close across repeated calls. Core tests/debug/test builds passed; covered APK installs and CrossProcIntentContractTest passed5 tests1.059s. Other connector callers still retain old implicit lifetime; Broker teardown and real remote death coverage remain open. Result remains data class, so copied handles could duplicate release ownership (no current copy caller identified); needs review. No original App fix inferred.

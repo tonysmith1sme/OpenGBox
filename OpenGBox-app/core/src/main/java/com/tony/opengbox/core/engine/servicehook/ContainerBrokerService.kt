@@ -30,6 +30,7 @@ class CrossProcessBroker(
     private val connector = SelfServiceConnector(context)
     private val agents = Collections.synchronizedMap(HashMap<Int, IBinder>())
     private val recipients = Collections.synchronizedMap(HashMap<Int, IBinder.DeathRecipient>())
+    private val agentConnections = HashMap<Int, SelfServiceConnector.Result>()
     private val watchers = DeathWatchRegistry()
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -136,6 +137,7 @@ class CrossProcessBroker(
         synchronized(agents) {
             agents[processIndex]?.let { if (it.pingBinder()) return it }
             val previous = agents.remove(processIndex)
+            agentConnections.remove(processIndex)?.close()
             recipients.remove(processIndex)?.let { recipient ->
                 previous?.let { runCatching { it.unlinkToDeath(recipient, 0) } }
             }
@@ -149,8 +151,18 @@ class CrossProcessBroker(
             return null
         }
         synchronized(agents) {
-            agents[processIndex]?.let { if (it.pingBinder()) return it }
-            if (!watchAgent(processIndex, binder)) return null
+            agents[processIndex]?.let {
+                if (it.pingBinder()) {
+                    result.close()
+                    return it
+                }
+            }
+            if (!watchAgent(processIndex, binder)) {
+                result.close()
+                return null
+            }
+            agentConnections.remove(processIndex)?.close()
+            agentConnections[processIndex] = result
             agents[processIndex] = binder
         }
         log("broker: 已连接 :g$processIndex（$component）")
@@ -204,6 +216,7 @@ class CrossProcessBroker(
             // A delayed death from an old connection must not evict its replacement.
             if (agents[processIndex] !== deadBinder) return
             agents.remove(processIndex)
+            agentConnections.remove(processIndex)?.close()
             recipients.remove(processIndex)
             watchers.takeDead(processIndex)
         }

@@ -138,7 +138,16 @@ class SelfServiceConnector(
     private val context: Context,
 ) {
 
-    data class Result(val binder: IBinder?, val note: String)
+    data class Result(
+        val binder: IBinder?,
+        val note: String,
+        private val release: () -> Unit = {},
+    ) : AutoCloseable {
+        private val closed = java.util.concurrent.atomic.AtomicBoolean()
+        override fun close() {
+            if (closed.compareAndSet(false, true)) release()
+        }
+    }
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -186,7 +195,7 @@ class SelfServiceConnector(
             return Result(null, "等待服务连接被中断")
         }
         return if (ok && binder != null) {
-            Result(binder, "ok")
+            Result(binder, "ok") { runCatching { context.unbindService(conn) }; Unit }
         } else {
             runCatching { context.unbindService(conn) }
             Result(null, if (ok) "服务未提供 Binder：$component" else "等待 ${component.className} 超时")

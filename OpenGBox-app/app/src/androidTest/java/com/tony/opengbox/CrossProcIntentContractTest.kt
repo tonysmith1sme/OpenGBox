@@ -10,6 +10,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrossProcIntentContractTest {
+    @Test fun successfulConnectorHandleClosesOnce() {
+        val base = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val component = android.content.ComponentName("fixture", "fixture.Service")
+        val unbound = java.util.concurrent.atomic.AtomicInteger()
+        val binder = android.os.Binder()
+        val context = object : android.content.ContextWrapper(base) {
+            override fun bindService(intent: Intent, conn: android.content.ServiceConnection, flags: Int): Boolean {
+                conn.onServiceConnected(component, binder)
+                return true
+            }
+            override fun unbindService(conn: android.content.ServiceConnection) { unbound.incrementAndGet() }
+        }
+        val result = com.tony.opengbox.core.engine.servicehook.SelfServiceConnector(context).bindAndWait(component)
+        assertSame(binder, result.binder)
+        assertEquals(0, unbound.get())
+        result.close()
+        result.close()
+        assertEquals(1, unbound.get())
+    }
     @Test fun connectorCleansTerminalAndInterruptedWaits() {
         val base = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val component = android.content.ComponentName("fixture", "fixture.Service")
