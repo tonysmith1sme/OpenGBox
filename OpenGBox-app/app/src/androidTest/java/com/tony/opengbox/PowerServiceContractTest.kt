@@ -39,9 +39,16 @@ class PowerServiceContractTest {
                 }
             }
         try {
+            val foreignSource = android.os.WorkSource::class.java
+                .getDeclaredConstructor(Int::class.javaPrimitiveType).newInstance(12345)
+            lock.setWorkSource(foreignSource)
             lock.acquire(5000)
             assertTrue(lock.isHeld)
             assertTrue("System must actually hold the adapted lock", systemHasLock())
+            val updatedSource = android.os.WorkSource::class.java
+                .getDeclaredConstructor(Int::class.javaPrimitiveType).newInstance(12346)
+            lock.setWorkSource(updatedSource)
+            assertTrue("Attribution update must preserve the real lock", systemHasLock())
         } finally {
             try {
                 if (lock.isHeld) lock.release()
