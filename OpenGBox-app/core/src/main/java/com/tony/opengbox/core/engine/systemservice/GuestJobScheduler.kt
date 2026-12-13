@@ -28,22 +28,18 @@ internal class GuestJobScheduler(
             putInt("opengbox.job.id", job.id)
             putString("opengbox.job.namespace", namespace.orEmpty())
         }
-        val builder = JobInfo.Builder(hostId(job.id), ComponentName(hostPackage, ContainerJobService::class.java.name))
-            .setExtras(extras).setRequiresCharging(job.isRequireCharging)
-            .setRequiresDeviceIdle(job.isRequireDeviceIdle)
-            .setRequiresBatteryNotLow(job.isRequireBatteryNotLow)
-            .setRequiresStorageNotLow(job.isRequireStorageNotLow)
-        if (!job.isRequireDeviceIdle) builder.setBackoffCriteria(job.initialBackoffMillis, job.backoffPolicy)
-        if (job.isPeriodic) builder.setPeriodic(job.intervalMillis, job.flexMillis)
-        else {
-            if (job.minLatencyMillis > 0) builder.setMinimumLatency(job.minLatencyMillis)
-            if (job.maxExecutionDelayMillis > 0) builder.setOverrideDeadline(job.maxExecutionDelayMillis)
-        }
-        if (Build.VERSION.SDK_INT >= 28) job.requiredNetwork?.let { builder.setRequiredNetwork(it) }
-        else builder.setRequiredNetworkType(job.networkType)
-        if (Build.VERSION.SDK_INT >= 31 && job.isExpedited) builder.setExpedited(true)
-        com.tony.opengbox.core.engine.logger.Logger.i("job submit guest=$guestPackage id=${job.id} host=${hostId(job.id)}")
-        return builder.build()
+        val parcel = Parcel.obtain()
+        val copy = try {
+            job.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            JobInfo.CREATOR.createFromParcel(parcel)
+        } finally { parcel.recycle() }
+        val fields = com.tony.opengbox.core.engine.reflect.NativeFields
+        fields.find(JobInfo::class.java, "jobId", "I").setInt(copy, hostId(job.id))
+        fields.find(JobInfo::class.java, "service", "Landroid/content/ComponentName;")
+            .set(copy, ComponentName(hostPackage, ContainerJobService::class.java.name))
+        fields.find(JobInfo::class.java, "extras", "Landroid/os/PersistableBundle;").set(copy, extras)
+        return copy
     }
     override fun schedule(job: JobInfo): Int = delegate.schedule(rewrite(job))
     override fun enqueue(job: JobInfo, work: JobWorkItem): Int = delegate.enqueue(rewrite(job), work)
