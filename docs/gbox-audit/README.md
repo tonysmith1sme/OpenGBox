@@ -955,3 +955,7 @@ GuestProviderHost now sorts selected-process providers by descending initOrder b
 ### Provider alias recursive initialization (2026-12-13)
 
 Registry previously created separate Entry per semicolon authority and guarded initialization by queried alias. A provider querying its own alternate alias during onCreate could enter factory a second time before instances were published. Registration now shares one Entry across aliases and ThreadLocal guard keys Entry identity, rejecting same-thread alias recursion. Core tests/debug build passed; no alias recursion device fixture yet. Concurrent creation/map access, replacement invalidation, instance/user keys and partially attached framework maps remain unresolved. No original App fix claimed; full objective active.
+
+### Provider alias failure/retry device contract (2026-12-13)
+
+Added registry device fixture with unique authority aliases: first factory recursively obtains alternate alias and verifies circular-dependency rejection, then throws construction failure. Repeated warmup invokes factory once per attempt and neither alias publishes an instance, proving same-thread guard cleanup/retry after exception. Test APK build/current debug install and device1 test0.006s passed. Fixture intentionally never creates actual ContentProvider; attachInfo onCreate count, successful alias publication, cross-thread creation and replacement remain untested. Unique test registry entries remain process-scoped until instrumentation process ends. Original App faults/full objective active.
