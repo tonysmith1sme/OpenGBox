@@ -37,6 +37,13 @@ class ContainerJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val pkg = params.extras.getString("opengbox.job.package") ?: return false
         val cls = params.extras.getString("opengbox.job.class") ?: return false
+        active[params.jobId]?.let { previous ->
+            try {
+                binders[params.jobId]?.let { binder ->
+                    runCatching { dispatch(binder, requireNotNull(stopTransaction), previous) }
+                }
+            } finally { cleanup(previous) }
+        }
         active[params.jobId] = params
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
