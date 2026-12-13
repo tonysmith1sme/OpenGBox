@@ -13,6 +13,8 @@ internal object GuestNetworkSecurity {
             val resource = com.tony.opengbox.core.engine.reflect.NativeFields.find(ApplicationInfo::class.java, "networkSecurityConfigRes", "I")
                 .apply { isAccessible = true }.getInt(context.applicationInfo)
             if (resource == 0) return
+            // Resolve through the guest AssetManager before replacing global state.
+            context.resources.getXml(resource).close()
             val config = Class.forName("android.security.net.config.ApplicationConfig")
             val singleton = com.tony.opengbox.core.engine.reflect.NativeFields.find(config, "sInstance", "Landroid/security/net/config/ApplicationConfig;", true)
             val provider = Class.forName("android.security.net.config.NetworkSecurityConfigProvider")
@@ -30,7 +32,8 @@ internal object GuestNetworkSecurity {
                     singleton.set(null, previous)
                     throw (failure.cause ?: failure)
                 }
-                log("Guest NetworkSecurityConfig ready for ${context.packageName}; provider install reported ${(failure.cause ?: failure).javaClass.simpleName}")
+                val cause = failure.cause ?: failure
+                log("Guest NetworkSecurityConfig ready for ${context.packageName}; provider install reported ${cause.javaClass.simpleName}: ${cause.message?.take(160)}")
             }
         }.onFailure {
             log("Guest NetworkSecurityConfig: ${it.javaClass.simpleName}: ${it.message?.take(160)}")

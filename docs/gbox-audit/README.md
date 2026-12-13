@@ -94,3 +94,9 @@ NativeFields 验证：三 ABI 构建、core 单元测试通过；新 APK 覆盖�
 NativeMethods 使用与 NativeFields 相同的 attached-thread JNI 路径，GetStaticMethodID + ToReflectedMethod 解析 install(Context)，然后在原调用线程 invoke，保留初始化线程语义。另核对 GBox proxy/StubService 约 644/837：在服务获取/绑定前调用 r0.b；am/f 约484 在 SDK>=30、虚拟 GMS 进程且 J(ServiceInfo) 命中时清理配置。服务入口仍待融合，不能用 Application 入口覆盖其验证范围。
 
 验证：三 ABI、core 单元测试及 debug 构建通过；覆盖安装 microG 最新进程从 NoSuchMethodException 推进到 InvocationTargetException，证明隐藏方法已成功解析并被调用。补充区分方法抛错但 singleton 已更新（GBox H0 同样检查该状态）与 singleton 仍为空的失败；前者记录 ready，后者恢复旧配置并报告实际 cause。该最后诊断分支尚未在设备复验，不能据此判定 XML 已生效。
+
+最新设备验证：重建并覆盖安装后，microG 日志出现 Guest NetworkSecurityConfig ready，install 抛 RuntimeException 但 singleton 非空。此证据只证明 singleton 建立，不证明 XML 惰性解析或 TLS 请求成功。新增替换前通过 guest Resources.getXml 检查资源有效性，并输出 RuntimeException 的实际 message，待下一轮安装验证。
+
+进一步核对 am/f.J：仅命中宿主包且类名前缀为 ComponentProxyStubs 的代理 Service，不能解释为所有 GMS Service 创建都清空配置。OpenGBox 应针对代理生命周期分析，避免照抄成每个 Service 无条件清空。
+
+设备复验通过 XML 预读，最新 microG 主/服务进程均报告 ready；实际 RuntimeException 为 Failed to install provider as highest priority provider. Provider was installed at position -1，即重复注册已存在的安全 Provider，并非字段或 XML 读取失败。此验证证明 XML 资源可访问且 ApplicationConfig 已设置，尚不证明真实 Google TLS 登录成功。后续应按 GBox r0.e 使用 handleNewApplication 做服务重建，避免重复注册 Provider；原始 H0 的 install 行为已保留且准确记录。
