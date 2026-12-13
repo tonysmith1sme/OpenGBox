@@ -1,6 +1,7 @@
 [
   {
     "index": 0,
+    "name": "start_fp",
     "entry": "0xdb108",
     "nameAddress": "0xdb3a0",
     "signatureAddress": "0xdb3b0",
@@ -8,6 +9,7 @@
   },
   {
     "index": 1,
+    "name": "start_fp_with_arr",
     "entry": "0xdb120",
     "nameAddress": "0xdb3e0",
     "signatureAddress": "0xdb400",
@@ -15,6 +17,7 @@
   },
   {
     "index": 2,
+    "name": "query_re_redirect_path",
     "entry": "0xdb138",
     "nameAddress": "0xdb440",
     "signatureAddress": "0xdb460",
@@ -22,6 +25,7 @@
   },
   {
     "index": 3,
+    "name": "query_redirect_path",
     "entry": "0xdb150",
     "nameAddress": "0xdb490",
     "signatureAddress": "0xdb460",
@@ -29,6 +33,7 @@
   },
   {
     "index": 4,
+    "name": "do_redirect",
     "entry": "0xdb168",
     "nameAddress": "0xdb4a8",
     "signatureAddress": "0xdb4c0",
@@ -36,6 +41,7 @@
   },
   {
     "index": 5,
+    "name": "dont_redirect",
     "entry": "0xdb180",
     "nameAddress": "0xdb4e8",
     "signatureAddress": "0xdb500",
@@ -43,6 +49,7 @@
   },
   {
     "index": 6,
+    "name": "dont_allow_access",
     "entry": "0xdb198",
     "nameAddress": "0xdb520",
     "signatureAddress": "0xdb500",
@@ -50,6 +57,7 @@
   },
   {
     "index": 7,
+    "name": "start_iobox",
     "entry": "0xdb1b0",
     "nameAddress": "0xdb538",
     "signatureAddress": "0xdb4c0",
@@ -57,6 +65,7 @@
   },
   {
     "index": 8,
+    "name": "start_iobox_with_error",
     "entry": "0xdb1c8",
     "nameAddress": "0xdb550",
     "signatureAddress": "0xdb570",
@@ -64,6 +73,7 @@
   },
   {
     "index": 9,
+    "name": "addNativeProp",
     "entry": "0xdb1e0",
     "nameAddress": "0xdb598",
     "signatureAddress": "0xdb4c0",
@@ -71,6 +81,7 @@
   },
   {
     "index": 10,
+    "name": "addBlockPropKey",
     "entry": "0xdb1f8",
     "nameAddress": "0xdb5b0",
     "signatureAddress": "0xdb500",
@@ -78,6 +89,7 @@
   },
   {
     "index": 11,
+    "name": "addAllowedPropKey",
     "entry": "0xdb210",
     "nameAddress": "0xdb5c0",
     "signatureAddress": "0xdb500",
@@ -85,6 +97,7 @@
   },
   {
     "index": 12,
+    "name": "ishk",
     "entry": "0xdb228",
     "nameAddress": "0xdb5d4",
     "signatureAddress": "0xdb5dc",
@@ -92,6 +105,7 @@
   },
   {
     "index": 13,
+    "name": "s_state",
     "entry": "0xdb240",
     "nameAddress": "0xdb5e0",
     "signatureAddress": "0xdb5e8",
@@ -99,6 +113,7 @@
   },
   {
     "index": 14,
+    "name": "mapPidSelfFile",
     "entry": "0xdb258",
     "nameAddress": "0xdb5f0",
     "signatureAddress": "0xdb600",
@@ -106,6 +121,7 @@
   },
   {
     "index": 15,
+    "name": "getPidSelfUid",
     "entry": "0xdb270",
     "nameAddress": "0xdb618",
     "signatureAddress": "0xdb628",
@@ -113,6 +129,7 @@
   },
   {
     "index": 16,
+    "name": "setPidSelfUid",
     "entry": "0xdb288",
     "nameAddress": "0xdb630",
     "signatureAddress": "0xdb640",
@@ -120,6 +137,7 @@
   },
   {
     "index": 17,
+    "name": "getBhookApi",
     "entry": "0xdb2a0",
     "nameAddress": "0xdb648",
     "signatureAddress": "0xdb654",
@@ -127,6 +145,7 @@
   },
   {
     "index": 18,
+    "name": "setHookProcMaps",
     "entry": "0xdb2b8",
     "nameAddress": "0xdb660",
     "signatureAddress": "0xdb670",
@@ -134,6 +153,7 @@
   },
   {
     "index": 19,
+    "name": "registerAudioRecordCallback",
     "entry": "0xdb2d0",
     "nameAddress": "0xdb680",
     "signatureAddress": "0xdb500",
@@ -141,6 +161,7 @@
   },
   {
     "index": 20,
+    "name": "addBlockedInetAddress",
     "entry": "0xdb2e8",
     "nameAddress": "0xdb6a0",
     "signatureAddress": "0xdb6c0",
@@ -148,6 +169,7 @@
   },
   {
     "index": 21,
+    "name": "addBlockedInet6Address",
     "entry": "0xdb300",
     "nameAddress": "0xdb6f0",
     "signatureAddress": "0xdb6c0",
@@ -155,6 +177,7 @@
   },
   {
     "index": 22,
+    "name": "setAEnable",
     "entry": "0xdb318",
     "nameAddress": "0xdb708",
     "signatureAddress": "0xdb670",
@@ -162,6 +185,7 @@
   },
   {
     "index": 23,
+    "name": "addFilterPath",
     "entry": "0xdb330",
     "nameAddress": "0xdb718",
     "signatureAddress": "0xdb730",
@@ -169,6 +193,7 @@
   },
   {
     "index": 24,
+    "name": "addNeedRevertPath",
     "entry": "0xdb348",
     "nameAddress": "0xdb750",
     "signatureAddress": "0xdb730",
@@ -176,6 +201,7 @@
   },
   {
     "index": 25,
+    "name": "setFidaHookEnabled",
     "entry": "0xdb360",
     "nameAddress": "0xdb770",
     "signatureAddress": "0xdb670",

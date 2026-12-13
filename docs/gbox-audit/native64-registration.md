@@ -9,3 +9,11 @@ At0x18458..0x18470 the JavaVM table slot at byte0x30 is invoked with version0x10
 `native64-registration.json` records 26 JNINativeMethod triples recovered from R_AARCH64_RELATIVE relocations. Reproduce with `tools/audit/Get-GBoxNativeRegistration.ps1`; it rejects a changed library hash or missing relocation. Names/signatures are currently addresses only: visible string extraction did not resolve relevant JNI names. Function addresses are entry candidates, not complete boundaries or verified Java-method mappings. Initializers (INIT_ARRAY400 bytes), name decoding, registration success path and function implementations still require review.
 
 Do not infer kernel UID spoofing, Houdini compatibility, native bridge handling or app-specific patches from this boundary. No runtime code was changed by this analysis; binary inventory remains unreviewed because full functions have not been audited.
+
+## Name decoding and first entry checks
+
+All26 table names now match Java native declarations byte-for-byte under a per-string single-byte XOR key, including the encoded terminator. The reproducible extractor verifies exactly one declaration match at each name pointer; it does not execute ELF initializers. Encoded content can contain zero bytes, so scanning to the first raw zero is invalid. Signatures remain unresolved addresses pending exact-length decoding/initializer validation.
+
+Entry0(start_fp) at0x18578 and entry1(start_fp_with_arr) at0x18590 rearrange JNI arguments and tail branch to0x1e61c; the first supplies null x5 while the second forwards x6 into x5. This establishes a common implementation boundary, not its hook semantics. Entry6(dont_allow_access) is a single RET instruction at0x19010 in the on-disk image. It therefore has no body side effects unless code is modified at load/runtime; initializer/self-modification analysis remains outstanding. Entries7(start_iobox) and8(start_iobox_with_error) share0x19014. Do not infer differing implementations from their Java return types.
+
+Java declares30 native methods;26 appear in this registration table. The four absent here are mark, registerAudioTrackCallback, removeBlockedInetAddress and removeBlockedInet6Address. This table alone does not prove they are unavailable: search for further registration or runtime patching remains necessary. Do not transplant assumed behavior for these names.

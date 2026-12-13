@@ -1036,3 +1036,7 @@ Core unit tests and debug APK build passed. No failing guest Application lifecyc
 ### ARM64 dynamic JNI registration recovered (2026-12-13)
 
 Hash-verified libvlitecore64.so and bounded JNI_OnLoad using ELF size1524 (0x17f84..0x18578). Identified GetEnv/FindClass/RegisterNatives table calls and26-entry method table0xdb108; recovered all relocated name/signature/function pointer triples into native64-registration.json with reproducible hash-gated PowerShell tool. See native64-registration.md for exact evidence and limitations. Names/signatures still encoded/unresolved, initializers and actual functions not audited. No runtime changes or broad functionality claim; binary/source inventory statuses unchanged. This opens direct native function analysis rather than repeating Java declarations. Full objective remains active.
+
+### Native registration names mapped (2026-12-13)
+
+Decoded all26 method names by per-string XOR matching against Java declarations, with encoded terminator validation and unique-match requirement in extractor. Found start_fp/start_fp_with_arr share tail target0x1e61c with optional null/forwarded array; dont_allow_access entry is on-disk RET at0x19010; start_iobox/error share0x19014. Four Java native declarations absent from this table, not proof globally unregistered. See native64-registration.md. Full init/self-modification/function semantics remain unreviewed; no native runtime transplant made from guesses. Inventory unchanged, original failures/full objective remain open.

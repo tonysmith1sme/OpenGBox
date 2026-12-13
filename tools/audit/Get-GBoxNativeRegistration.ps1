@@ -16,6 +16,23 @@ $rows = @{}
     }
 }
 if ($LASTEXITCODE -ne 0) { throw 'readelf failed' }
+$bytes = [IO.File]::ReadAllBytes($library)
+$java = Join-Path $Root '.analysis/jadx/sources/com/vlite/sdk/jni/Native.java'
+$names = @(Select-String -Path $java -Pattern 'native\s+\S+\s+(\w+)\(' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+function Resolve-MethodName([long]$address) {
+    # .data VA exceeds its file offset by0x1000 in this hash-verified ELF.
+    $offset = [int]($address - 0x1000)
+    $hits = @(foreach ($name in $names) {
+        $key = $bytes[$offset] -bxor [int][char]$name[0]
+        $ok = $true
+        for ($i=0; $i -lt $name.Length; $i++) {
+            if (($bytes[$offset+$i] -bxor $key) -ne [int][char]$name[$i]) { $ok=$false; break }
+        }
+        if ($ok -and $bytes[$offset+$name.Length] -eq $key) { $name }
+    })
+    if ($hits.Count -ne 1) { throw "Ambiguous/unresolved method at $address" }
+    return $hits[0]
+}
 # JNI_OnLoad 0x18190..0x181ac passes table 0xdb108, count26 to JNIEnv slot215.
 # These are relocated pointers, NOT decoded names/signatures or proven function semantics.
 0..25 | ForEach-Object {
@@ -25,6 +42,7 @@ if ($LASTEXITCODE -ne 0) { throw 'readelf failed' }
     }
     [pscustomobject]@{
         index = $_
+        name = Resolve-MethodName $rows[[long]$entry]
         entry = '0x{0:x}' -f $entry
         nameAddress = '0x{0:x}' -f $rows[[long]$entry]
         signatureAddress = '0x{0:x}' -f $rows[[long]($entry+8)]
