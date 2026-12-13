@@ -258,3 +258,7 @@ uiautomator两次返回null root，不能据此判定灰屏或页面内容。cra
 OpenGBox GuestContext.DeviceProtectedContext与native规则目前均将CE/DE合并，是历史为绕开Play direct-boot前缀异常的行为，不是GBox等价实现。Java层DE仅覆盖data/files/cache，database/sharedPreferences等仍沿用base。这是明确语义缺口，需要独立DE目录、完整Context接口、native路径规则和已有数据迁移一起处理；不能只切一个getFilesDir破坏现有Play数据。
 
 GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；后续应按真实用户/明确别名生成，不任意扩大映射。新增两项逐文件审查，清单27项reviewed-with-open-items、994项unreviewed。无运行逻辑改动。
+
+## 启动 APK 集完整性
+
+运行时、ApplicationInfo填充和跨App Provider loader原先用filter(isFile)静默丢失已登记split，会把不完整安装当作base-only启动。新增GuestApkFiles.requireComplete统一校验所有登记路径并保留顺序，缺失时明确文件名/包名。新增缺split拒绝、补齐后完整列表测试；core单元测试与debug构建通过。此为项目实际缺口修复，尚未涵盖APK签名/版本一致性或安装事务恢复；未删除任何实际split。

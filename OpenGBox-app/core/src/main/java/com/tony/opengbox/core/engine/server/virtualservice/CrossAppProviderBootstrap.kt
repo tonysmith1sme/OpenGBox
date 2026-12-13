@@ -188,7 +188,7 @@ object CrossAppProviderBootstrap {
     private fun loaderFor(app: InstalledApp, apk: File, storage: GuestStorage): ClassLoader {
         val cached = loaders[app.packageName]
         if (cached != null && cached.first == apk.absolutePath) return cached.second
-        val apks = listOf(apk) + app.splits.map(::File).filter { it.isFile }
+        val apks = com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(app)
         val loader = GuestLoader.create(
             apks = apks,
             optDir = File(storage.base, "odex"),

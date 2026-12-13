@@ -50,7 +50,7 @@ class GuestAppInstance(
         info.publicSourceDir = apk.absolutePath
         nativeLibs.libDir?.let { info.nativeLibraryDir = it.absolutePath }
         // 让 guest 自己看 PackageManager 时也知道 split 的存在
-        val splitFiles = app.splits.map(::File).filter { it.isFile }
+        val splitFiles = GuestApkFiles.requireComplete(app).drop(1)
         if (splitFiles.isNotEmpty()) {
             info.splitSourceDirs = splitFiles.map { it.absolutePath }.toTypedArray()
             info.splitPublicSourceDirs = info.splitSourceDirs
@@ -104,7 +104,7 @@ object GuestAppRuntime {
 
         // 2) native 库解包 + 类加载器（DexClassLoader 带 librarySearchPath）
         // split APK 与 base 一起参与 native 库解包、类加载与资源合并
-        val apks = listOf(apk) + app.splits.map(::File).filter { it.isFile }
+        val apks = GuestApkFiles.requireComplete(app)
         if (apks.size > 1) log("配置 split：${apks.size - 1} 个")
         val nativeLibs = GuestNativeLibs(File(storage.base, "native")).extract(apks)
         when {

@@ -11,6 +11,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GmsResolverTest {
+    @Test fun `missing split cannot silently become a base only installation`() {
+        val root = java.nio.file.Files.createTempDirectory("guest-apk-set").toFile()
+        try {
+            val base = java.io.File(root, "base.apk").apply { writeText("base") }
+            val split = java.io.File(root, "config.apk")
+            val installed = app("example.app").copy(apkPath = base.path, splits = listOf(split.path))
+            try {
+                com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(installed)
+                org.junit.Assert.fail("Missing split must fail")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message!!.contains("config.apk"))
+            }
+            split.writeText("split")
+            assertEquals(listOf(base, split),
+                com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(installed))
+        } finally { root.deleteRecursively() }
+    }
     @Test
     fun `package view selects own instance and stable default for other packages`() {
         val original = app("example.app")
