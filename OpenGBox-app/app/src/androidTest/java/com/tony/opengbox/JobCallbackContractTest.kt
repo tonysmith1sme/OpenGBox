@@ -5,6 +5,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobCallbackContractTest {
+    @Test fun dequeueReplyInspectionPreservesPayloadAndPosition() {
+        val type = Class.forName("com.tony.opengbox.core.engine.systemservice.JobWorkReply")
+        val instance = type.getField("INSTANCE").get(null)
+        val inspect = type.getDeclaredMethod("isDrained", android.os.Parcel::class.java)
+        for (empty in listOf(true, false)) {
+            val reply = android.os.Parcel.obtain()
+            try {
+                reply.writeNoException()
+                val item = if (empty) null else android.app.job.JobWorkItem(
+                    android.content.Intent("fixture.WORK").putExtra("payload", "preserved"))
+                reply.writeTypedObject(item, 0)
+                val position = reply.dataPosition()
+                assertEquals(empty, inspect.invoke(instance, reply))
+                assertEquals(position, reply.dataPosition())
+                reply.setDataPosition(0)
+                reply.readException()
+                val restored = reply.readTypedObject(android.app.job.JobWorkItem.CREATOR)
+                if (empty) assertNull(restored) else {
+                    assertEquals("fixture.WORK", restored!!.intent.action)
+                    assertEquals("preserved", restored.intent.getStringExtra("payload"))
+                }
+            } finally { reply.recycle() }
+        }
+        val failure = android.os.Parcel.obtain()
+        try {
+            failure.writeException(SecurityException("fixture denied"))
+            val position = failure.dataPosition()
+            try { inspect.invoke(instance, failure); fail("Exception reply must propagate") }
+            catch (expected: java.lang.reflect.InvocationTargetException) {
+                assertTrue(expected.cause is SecurityException)
+            }
+            assertEquals(position, failure.dataPosition())
+        } finally { failure.recycle() }
+    }
+
     @Test fun jobIdStoreSerializesIndependentConnectionsAndSurvivesReopen() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val type = Class.forName("com.tony.opengbox.core.engine.systemservice.JobIdStore")

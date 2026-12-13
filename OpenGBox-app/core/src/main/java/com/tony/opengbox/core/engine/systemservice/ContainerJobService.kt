@@ -121,12 +121,7 @@ class ContainerJobService : JobService() {
                         rewritten.setDataPosition(0)
                         val delivered = realCallback.transact(transaction, rewritten, output, flags)
                         val queueDrained = if (delivered && transaction == dequeueTransaction && output != null) {
-                            val position = output.dataPosition()
-                            try {
-                                output.setDataPosition(0)
-                                output.readException()
-                                output.readTypedObject(JobWorkItem.CREATOR) == null
-                            } finally { output.setDataPosition(position) }
+                            JobWorkReply.isDrained(output)
                         } else false
                         if (delivered && (transaction == finishedTransaction || completedSynchronously || queueDrained)) {
                             // Binder callbacks may arrive on a pool thread. Tables
