@@ -136,3 +136,13 @@ GuestComponentQueryTest 新增真实已安装包的批量/单包一致性断言�
 逐方法阅读 compat/a,f,h,j,k,l,m,n,o 九个文件，审查状态与缺口写入 source-inventory。关键待融合：l 的 AttributionSource 复制并保留 next 链后改 uid/package；m 的 API29 Binder WorkSource 临时作用域与 finally 恢复；n 的 JobWorkItem Intent 路由同时保留 workId/grants/deliveryCount。当前 GuestJobScheduler.enqueue 只改 JobInfo，work 原样转发，证据为明确功能缺口。k 的 StrictMode 禁用在 client/k 条件分支内调用，必须先解出条件再接入。j 为普通 Objects 兼容，不应制造无意义副本。其他方法调用者与设备验证尚待推进。
 
 本轮仅新增审查证据，没有把九个文件标为融合完成。源码清单现15项 reviewed-with-open-items，1006项 unreviewed；原生库、helper APK 仍需独立审查。
+
+## JobWorkItem 调用点校正与回调清理证据
+
+校正上一节：server/virtualservice/job/f.enqueue 改写 JobInfo 后原样传 JobWorkItem；compat/n.a 实际由 job/e.dequeueWork 在系统出队之后调用。因此 GuestJobScheduler.enqueue 原样传 work 本身不构成与 GBox 的差异，不能直接增加入队包装。此前缺口判断范围过宽，以本节为准。
+
+逐方法阅读 p000/l1：从 selector 提取原始 Intent，恢复 component/package/selector/flags/type/data，合并 ClipData、fill-in 与 base extras。compat/n 再构造 work 并复制 workId/grants/deliveryCount。OpenGBox 没有同样 selector 包装，不能直接套用 _vlite_ 字段；需先确定本项目自己的 envelope 生产者。
+
+job/e 的 jobFinished 先转发宿主 jobId，再调用幂等 m0 解绑并从管理器移除；callbackEmpty/n0 的失败路径也清理。当前 ContainerJobService 的 active 表没有移除，jobFinished 回调只透传，空 Binder/断连调用 jobFinished 但未解绑，dispatch 失败也缺少终止清理。这是新的明确生命周期缺口。实现前需从当前设备 IJobCallback Stub 读取事务号，避免用未经验证的硬编码号处理结束回调。
+
+本轮是调用点和失败路径审查，没有新增运行行为。增加 p000/l1、compat/b 的逐方法审查记录；job/e 与 job/f 仅审查相关方法，整文件仍保留 unreviewed。

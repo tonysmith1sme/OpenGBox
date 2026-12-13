@@ -4355,7 +4355,8 @@
     "sha256": "2321cdc6987093ea97af960248486ce43b31be808287064a99ace35613916f8f",
     "bytes": 357,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed ActivityManager versus ActivityTaskManager interface selection via compat/c.l; consumer/version condition mapping pending."
   },
   {
     "source": "compat/c.java",
@@ -4453,7 +4454,7 @@
     "bytes": 1259,
     "decompileGaps": 0,
     "status": "reviewed-with-open-items",
-    "review": "Reviewed JobWorkItem Intent rewrite retaining workId/grants/deliveryCount; integration pending. GuestJobScheduler currently passes work unchanged."
+    "review": "Reviewed dequeue-side JobWorkItem Intent unwrap retaining workId/grants/deliveryCount; enqueue unchanged in GBox server job/f. OpenGBox dequeue reply adaptation pending."
   },
   {
     "source": "compat/o.java",
@@ -5618,7 +5619,8 @@
     "sha256": "4ca9323a9080acb7e17783a102bce7bb4becdf8a180b7c8fca76fbd400c27d27",
     "bytes": 3055,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed selector-envelope decode, original component/type/flags, ClipData and fill-in/base extras preservation; generic Intent route integration pending."
   },
   {
     "source": "p000/l2.java",
