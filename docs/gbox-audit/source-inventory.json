@@ -1929,21 +1929,24 @@
     "sha256": "eebf407886200f8427873ab00c8cadd2f1c1407099104be3a2dfb463fb1681d6",
     "bytes": 878,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read scheduler reflection declarations: IJobScheduler/getAllPendingJobs and Stub.asInterface only. Return-shape handling is separate compat/h/t7; no behavioral optimization in declaration."
   },
   {
     "source": "reflect/android/app/job/b.java",
     "sha256": "c6812fd38f3887686fef75f64a12d6ea983919c213647b3f31e1b088421e55f9",
     "bytes": 743,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read JobInfo extras/jobId/service declarations plus nested setFlags/setPriority methods. No calls to those setters found in reviewed job module/context scheduler; declarations alone are not active optimizations."
   },
   {
     "source": "reflect/android/app/job/c.java",
     "sha256": "519bbcc9a86890b6502f9a925d738eeae6c10ddcd88f11825aa5a415afbc3192",
     "bytes": 653,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read JobParameters IBinder callback/extras/jobId plus setStopReason(int,int,String). IBinder type matches device evidence; no setStopReason call found in reviewed job module."
   },
   {
     "source": "reflect/android/app/job/d.java",
@@ -2049,7 +2052,8 @@
     "sha256": "72b2fc59708092cf0652cc855a6b3b9f64a36638aaa20963fd1032ce6a82ed27",
     "bytes": 954,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read NetworkCapabilities reflection methods/bitfields including setSingleUid used by job/a for Android28-30. Declaration does not prove all other methods used in job path."
   },
   {
     "source": "reflect/android/net/h.java",
@@ -2063,7 +2067,8 @@
     "sha256": "e9e203396e1bb54d890bf427b0c6eafdff7cabcdeec7fb4ac8d302ed3033d30a",
     "bytes": 635,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read NetworkRequest copy constructor, legacyType/requestId and networkCapabilities field declarations. Job/a uses networkCapabilities for SDK-gated host UID correction; OpenGBox equivalent remains pending."
   },
   {
     "source": "reflect/android/net/wifi/a.java",
@@ -4406,7 +4411,7 @@
     "bytes": 1151,
     "decompileGaps": 0,
     "status": "reviewed-with-open-items",
-    "review": "Reviewed legacy ParceledListSlice constructor/append adaptation; compare service result wrappers before integration."
+    "review": "Fully read deprecated ParceledListSlice adapter: return-type test; list constructor preferred, otherwise empty constructor+append+lastSlice. OpenGBox currently uses list constructor; legacy fallback untested."
   },
   {
     "source": "compat/i.java",
