@@ -31,9 +31,11 @@ class CrossProcessBroker(
     private val agents = Collections.synchronizedMap(HashMap<Int, IBinder>())
     private val recipients = Collections.synchronizedMap(HashMap<Int, IBinder.DeathRecipient>())
     private val agentConnections = HashMap<Int, SelfServiceConnector.Result>()
+    @Volatile private var closed = false
     private val watchers = DeathWatchRegistry()
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        check(!closed) { "Broker is closed" }
         if (code == CrossProcProtocol.CODE_PING) {
             reply?.writeNoException()
             reply?.writeInt(1)
@@ -65,6 +67,8 @@ class CrossProcessBroker(
                 reply?.writeInt(0)
                 return true
             }
+            synchronized(agents) {
+            check(!closed) { "Broker is closed" }
             watchers.add(
                 DeathWatchRegistry.Watch(
                     processIndex = processIndex,
@@ -73,6 +77,7 @@ class CrossProcessBroker(
                     notifier = notifier,
                 ),
             )
+            }
             log("broker: 已登记死亡观察 → ${request.targetPackage}/${request.className}")
             reply?.writeNoException()
             reply?.writeInt(1)
@@ -135,6 +140,7 @@ class CrossProcessBroker(
     /** 拿到某个进程的 Agent（没有就把该进程叫起来），并挂上死亡观察。 */
     private fun agentFor(processIndex: Int): IBinder? {
         synchronized(agents) {
+            if (closed) return null
             agents[processIndex]?.let { if (it.pingBinder()) return it }
             val previous = agents.remove(processIndex)
             agentConnections.remove(processIndex)?.close()
@@ -151,6 +157,10 @@ class CrossProcessBroker(
             return null
         }
         synchronized(agents) {
+            if (closed) {
+                result.close()
+                return null
+            }
             agents[processIndex]?.let {
                 if (it.pingBinder()) {
                     result.close()
@@ -228,11 +238,29 @@ class CrossProcessBroker(
     }
 
     fun watcherCount(): Int = watchers.size()
+
+    fun close() {
+        val connections = synchronized(agents) {
+            if (closed) return
+            closed = true
+            agents.forEach { (index, binder) ->
+                recipients[index]?.let { runCatching { binder.unlinkToDeath(it, 0) } }
+                watchers.takeDead(index)
+            }
+            agents.clear()
+            recipients.clear()
+            watchers.snapshot().map { it.processIndex }.distinct().forEach { watchers.takeDead(it) }
+            agentConnections.values.toList().also { agentConnections.clear() }
+        }
+        connections.forEach { it.close() }
+    }
 }
 
 /** 主进程里的 Broker Service（无 `android:process`，即主进程）。 */
 class ContainerBrokerService : Service() {
+    private var broker: CrossProcessBroker? = null
     override fun onBind(intent: Intent?): IBinder {
+        broker?.let { return it }
         val ctx = applicationContext
         Logger.i("broker service bound (main process)")
         return CrossProcessBroker(
@@ -241,6 +269,12 @@ class ContainerBrokerService : Service() {
                 runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx).registry.find(pkg)?.slot }.getOrNull()
             },
             log = { Logger.i("broker: $it") },
-        )
+        ).also { broker = it }
+    }
+
+    override fun onDestroy() {
+        broker?.close()
+        broker = null
+        super.onDestroy()
     }
 }

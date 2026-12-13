@@ -828,3 +828,7 @@ SelfServiceConnector successful Result now implements idempotent AutoCloseable u
 ### Noncopyable connection ownership (2026-12-13)
 
 Changed SelfServiceConnector.Result from data class to ordinary class: generated copy previously created a fresh closed flag over the same release callback, allowing duplicate unbind ownership. No result-copy/destructuring caller found in inspected servicehook and contract tests. Core unit tests/debug and instrumentation APK compilation passed. Existing idempotent-close device test unchanged; no extra device run for type-only change. Broker teardown/real death and full GBox/App compatibility work remain open.
+
+### Broker Service teardown ownership (2026-12-13)
+
+ContainerBrokerService retains one CrossProcessBroker per Service instance and closes it onDestroy. Broker close marks closed, unlinks recipients, clears cache/watch records and closes owned connection handles outside cache lock. agentFor rejects closed state before and after connector wait, releasing a late result; WATCH checks closed while registering under same cache lock. Core unit tests/debug build passed. No real service destroy/rebind fixture; in-flight requests past entry guard and client disconnect notification during deliberate broker teardown need further verification. Whole GBox integration and original App failures remain open.
