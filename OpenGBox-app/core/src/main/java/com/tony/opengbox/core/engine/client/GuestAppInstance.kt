@@ -303,7 +303,7 @@ object GuestAppRuntime {
 
         // Play selects its process-specific Dagger graph during construction and
         // attachBaseContext, before Application.onCreate.
-        requestedProcessName?.let { ProcessNameSpoof.apply(it) }
+        (requestedProcessName ?: ctx.packageName).let { ProcessNameSpoof.apply(it) }
         val app = runCatching {
             if (declared.isNullOrBlank()) return@runCatching null
             val clazz = loader.loadClass(declared)
