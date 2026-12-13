@@ -240,3 +240,9 @@ YouTube语言分支已解出 o2.f 为 com.google.android.apps.youtube.app.settin
 uiautomator两次返回null root，不能据此判定灰屏或页面内容。crash缓冲区11:29:19的com.xingin.xhs SIGSEGV属于pid10383而非9465，栈#00-04均libhoudini.so、fault dead241f；uiautomator pid10421另有退出时SIGSEGV。需进一步查派生进程角色及转译兼容，不将同名进程崩溃误报为主Activity崩溃。
 
 本次复验没有获得可用UI节点，未证明登录页可交互或用户反馈灰屏已修复。下一步使用截图/线程状态检查主进程，再追踪派生进程Houdini故障。未清除任何App数据。
+
+## 小红书截图与重启验证补充
+
+截图 .verify/opengbox-xhs-current.png 确认11:30完整手机登录页，主进程9465存活；不是此前uiautomator null root所暗示的灰屏。强停宿主（保留数据）后重开，新主进程11078经过IndexActivityV2、LoginDelaySplashActivity与HalfWelcomeActivity。截图restart为启动页，restart2为短暂黑屏，restart3于11:32恢复完整登录页；主进程继续存活。证明当前版本可保留数据重启到登录入口，不能证明无启动延迟、登录后流程或所有协议场景已修复。未勾协议、未输入账号。Houdini派生进程异常仍独立待查。
+
+截图为本地诊断产物未纳入源码提交，记录位置供复核；无运行代码变更。
