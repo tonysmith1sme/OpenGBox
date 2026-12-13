@@ -3288,7 +3288,8 @@
     "sha256": "9a6c32c878d31a33ea11ffaa27b024d6aed30847a2f72bdf2b2f9f1d1004c08b",
     "bytes": 1528,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read Activity proxy launch envelope, not service record: original Intent, ActivityInfo, userId, Binder token stored in Bundle. Constructor reads same fields with broad exception logging. Application identity is explicit in envelope; no service reference accounting here."
   },
   {
     "source": "server/virtualservice/am/SharedElementCallback.java",
