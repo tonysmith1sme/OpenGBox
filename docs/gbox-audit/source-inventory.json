@@ -4934,7 +4934,8 @@
     "sha256": "2c740523b770540be0fd5c0a339949147efe41453173f186b5ae65a13c18937f",
     "bytes": 745,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed Provider wrapper: preserves entries, replaces AndroidKeyStore SPI, optionally wraps EC/RSA generators with original aliases. Certificate/authentication behavior not integrated."
   },
   {
     "source": "p000/a5.java",
@@ -4997,7 +4998,8 @@
     "sha256": "858e33b4e6772a211ac395bde6b084768460f46a23aa272a89e136964d71a122",
     "bytes": 5595,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed full provider setup, EC attestation capability probe and cleanup, bitmask modes, provider restoration. This is AndroidKeyStore certificate handling, not ordinary package signature spoofing; implementation consumers and obfuscated restore flow pending."
   },
   {
     "source": "p000/b5.java",

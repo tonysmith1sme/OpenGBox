@@ -342,3 +342,11 @@ InstalledApp新增可选splitNames，AppRegistry写入/读取并兼容旧JSON缺
 ad/a内存在静态默认包集合及序列化/加载方法，本轮只核对构造和getter，未完整审查来源/覆盖流程，整文件保留unreviewed；无证据证明这些值全部动态下发。小红书明文仍未在该默认构造中命中，不排除加密项或其他配置。下一步需解混淆常量与b4模式实现，避免复制未知含义规则。
 
 新增u0逐文件审查，清单29项reviewed-with-open-items、992项unreviewed。无运行代码更改。
+
+## b4模式语义纠正：AndroidKeyStore链
+
+完整阅读b4与a4，纠正此前“签名模式”过宽描述：b4保存PackageInfo/进程名与位掩码，探测EC attestation能力，读取原KeyStoreSpi并构造AndroidKeyStore同名Provider包装器。a4复制原Provider条目，替换KeyStore.AndroidKeyStore SPI；能力不足时包装EC/RSA生成器并保存原算法别名。b4探测结束删除临时alias。o7相关方法进入证书/证书链处理，整文件及y0/z3尚未完整审查。
+
+b4.b在插入包装Provider后又调用j恢复原Provider，JADX逻辑与成功标志存在疑点，必须回看smali/运行状态，不推断安装一直生效。当前OpenGBox的PackageManager签名应答不是该链的等价实现。此处只记录接口与消费者，不移植认证证书结果改写。原生容器兼容、Provider生命周期和合法KeyStore访问问题仍可独立分析。
+
+新增2项逐文件审查，清单31项reviewed-with-open-items、990项unreviewed。本轮无运行代码改动。
