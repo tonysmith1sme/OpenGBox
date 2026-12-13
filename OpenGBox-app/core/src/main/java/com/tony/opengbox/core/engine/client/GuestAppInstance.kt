@@ -309,6 +309,9 @@ object GuestAppRuntime {
         // Play selects its process-specific Dagger graph during construction and
         // attachBaseContext, before Application.onCreate.
         (requestedProcessName ?: ctx.packageName).let { ProcessNameSpoof.apply(it) }
+        // GBox client/k.U0 sets this before guest code creates temporary files.
+        // Use the actual instance cache until virtual-path IO is fully available.
+        System.setProperty("java.io.tmpdir", ctx.cacheDir.absolutePath)
         GuestNetworkSecurity.install(ctx, log)
         val app = runCatching {
             if (declared.isNullOrBlank()) return@runCatching null

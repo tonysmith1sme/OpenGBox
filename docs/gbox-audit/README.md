@@ -198,3 +198,11 @@ GuestNativeLibs 更新先写同目录临时文件，fsync 并核对大小/CRC �
 ## 原生库提取错误传播
 
 移除逐 APK 扫描/提取的静默 runCatching，失败携带 APK 文件名及 cause 抛 IOException，阻止返回部分成功结果。先完成所有 APK 目录扫描才开始写库；新增损坏配置 split 测试证明扫描失败时原有库未变化。core:testDebugUnitTest 与 app:assembleDebug 通过。提取阶段后续文件失败仍可能已有单文件替换，整组原子事务尚未实现；本阶段不宣称组级回滚完成。
+
+## 初始化 tmpdir 与接口名称纠正
+
+核对 reflect/android/app/c0 与 m：compat/b 实为 IApplicationThread$Stub / ApplicationThreadNative 适配，不是 ActivityManager/ActivityTaskManager；源码清单已纠正。client/k.U0 明确设置 java.io.tmpdir 到 guest cache；OpenGBox 在 Application 构造前设置当前 Context.cacheDir，避免 Java 临时文件仍走宿主缓存。这里使用真实实例缓存路径，未仿造 GBox 的虚拟路径裁剪。
+
+另发现 GuestStorage(root) 使用 container/data/<pkg>#N，而 ContainerPaths.dataDir/uninstall 使用 container/users/<user>/data/<pkg>#N；现有用户数据位于前者，不能直接切目录。用户隔离、迁移及卸载真实数据清理需要统一方案，列为明确待修复项。AlarmManager.mTargetSdkVersion 和 Message.updateCheckRecycle 已确认反射目标，调用适用性与验证仍待完成。
+
+验证：core:testDebugUnitTest 与 app:assembleDebug 通过；尚未设备验证 guest File.createTempFile 默认目录。

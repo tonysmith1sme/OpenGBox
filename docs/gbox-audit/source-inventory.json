@@ -4356,7 +4356,7 @@
     "bytes": 357,
     "decompileGaps": 0,
     "status": "reviewed-with-open-items",
-    "review": "Reviewed ActivityManager versus ActivityTaskManager interface selection via compat/c.l; consumer/version condition mapping pending."
+    "review": "Resolved interface TYPE: SDK>26/26 preview uses IApplicationThread$Stub; older ApplicationThreadNative. Not ActivityManager/ActivityTaskManager split. Consumers pending."
   },
   {
     "source": "compat/c.java",
