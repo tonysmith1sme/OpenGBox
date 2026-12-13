@@ -46,7 +46,7 @@ class CrossProcClient(
         val notifier: IBinder,
         var recipient: IBinder.DeathRecipient? = null,
         var binder: IBinder? = null,
-        var notified: Boolean = false,
+        val notified: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(),
     )
 
     private val bindings = Collections.synchronizedMap(HashMap<ServiceConnection, Binding>())
@@ -66,10 +66,11 @@ class CrossProcClient(
             intent = Intent(intent),
         )
         val component = ComponentName(targetPackage, intent.component?.className ?: "")
-        val binding = Binding(
+        lateinit var binding: Binding
+        binding = Binding(
             request = request,
             component = component,
-            notifier = DeathNotifierBinder { _, _ -> notifyDisconnected(conn) },
+            notifier = DeathNotifierBinder { _, _ -> notifyDisconnectedOf(binding) },
         )
         conn?.let { bindings[it] = binding }
 
@@ -116,6 +117,9 @@ class CrossProcClient(
             binding.recipient?.let { recipient -> runCatching { binder.unlinkToDeath(recipient, 0) } }
         }
         io.execute {
+            binding.binder?.let { binder ->
+                binding.recipient?.let { recipient -> runCatching { binder.unlinkToDeath(recipient, 0) } }
+            }
             val b = broker ?: return@execute
             BinderCall.transactVoid(
                 b,
@@ -191,17 +195,11 @@ class CrossProcClient(
         }
     }
 
-    private fun notifyDisconnected(conn: ServiceConnection?) {
-        val binding = conn?.let { bindings[it] } ?: return
-        notifyDisconnectedOf(binding)
-    }
-
     /** 去重后回调调用方（本地 linkToDeath 与远端 notifier 可能都触发）。 */
     private fun notifyDisconnectedOf(binding: Binding) {
-        if (binding.notified) return
-        binding.notified = true
+        if (!binding.notified.compareAndSet(false, true)) return
         main.post {
-            val conn = bindings.entries.firstOrNull { it.value === binding }?.key
+            val conn = synchronized(bindings) { bindings.entries.firstOrNull { it.value === binding }?.key }
             runCatching { conn?.onServiceDisconnected(binding.component) }
             log("crossproc: onServiceDisconnected ${binding.component.flattenToShortString()}")
         }
