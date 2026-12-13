@@ -1044,3 +1044,7 @@ Decoded all26 method names by per-string XOR matching against Java declarations,
 ### JNI descriptors and short native entries (2026-12-13)
 
 Extractor now verifies class com/vlite/sdk/jni/Native and all26 JNI descriptors byte-for-byte against Java declaration-derived types, including encoded terminators. Added exact signatures to registration JSON. Short body evidence: ishk RET; s_state forwards integer to0x24730; setHookProcMaps writes masked boolean through global pointer; setAEnable initialized branch stores normalized byte. Actual consumers, initialization and larger hook functions remain outstanding. No runtime behavior copied without implementation evidence; no app-failure claim; inventories/full objective unchanged.
+
+### Registration decoder initializer located (2026-12-13)
+
+Bounded full disassembly of second INIT_ARRAY target0x1b080 by ELF size3668 shows scalar/SIMD XOR decoding with keys matching previously recovered class/name/signature data, ending0x1bed0 RET. No call or conditional branch instruction in this initializer. First init target0x17d10 is RET. Other48 initializers and full symbolic write coverage unreviewed, so empty native entry runtime immutability is not established. Native function semantics/runtime integration and original workflows remain open; inventory unchanged.
