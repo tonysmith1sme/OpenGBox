@@ -1072,3 +1072,9 @@ Core unit tests/debug build passed; no production archive bootstrap fixture yet,
 CrossAppProviderBootstrap.ensure previously used attempted.add(authority) as a permanent retry gate, including unknown owners and failed installations. It now retains attempted history for diagnostics while using a separate inFlight set for reentrant call protection, removed in finally on success, early return or exception. Later package installation/transient initialization recovery can therefore retry without process restart. Existing global synchronized guest-factory lock and authority-only identity remain unresolved; no concurrency redesign claimed.
 
 Core tests/debug APK build passed. No production failed-then-installed provider fixture run; no real login/download/XHS resolution claim. Full objective active.
+
+### Bootstrap availability reflects successful factory creation (2026-12-13)
+
+CrossAppProviderBootstrap.ensure formerly returned true for registered authorities even when warmup failed; ensureProvider then only peeked a null instance. It now returns cached instance success, retries registered factories through warmUp and propagates failure as false, and after archive installation checks actual instance presence. It avoids re-registering a failed existing entry, retaining its factory for retry.
+
+Core tests/debug/test APK builds passed. Both APKs installed; GuestProviderRegistryContractTest OK(3 tests),0.013s. New test exercises production bootstrap ensure/ensureProvider against an injected registered factory: first creation throws and ensure=false/no instance, second creates, later calls reuse it, exactly2 attempts. Existing alias/attach/recursive factory tests also pass. Fixture does not exercise archive loading, real transport query, remote process or microG login. Full objective remains active.

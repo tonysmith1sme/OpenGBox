@@ -114,7 +114,10 @@ object CrossAppProviderBootstrap {
         hostContext: Context,
         log: (String) -> Unit = {},
     ): Boolean {
-        if (authority in GuestProviderRegistry.authorities()) return true
+        if (GuestProviderRegistry.instanceFor(authority) != null) return true
+        if (GuestProviderRegistry.infoOf(authority) != null) {
+            return GuestProviderRegistry.warmUp(authority).isSuccess
+        }
         attempted.add(authority)
         if (!inFlight.add(authority)) return false
         try {
@@ -137,7 +140,7 @@ object CrossAppProviderBootstrap {
                 .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
                 .getOrDefault(0)
             log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
-            return authority in GuestProviderRegistry.authorities()
+            return GuestProviderRegistry.instanceFor(authority) != null
         } finally {
             inFlight.remove(authority)
         }

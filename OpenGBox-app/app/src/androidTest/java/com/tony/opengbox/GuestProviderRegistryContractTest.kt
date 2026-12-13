@@ -6,6 +6,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestProviderRegistryContractTest {
+    @Test fun bootstrapRetriesRegisteredFactoryAndReportsActualAvailability() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val authority = "fixture.retry.${java.util.UUID.randomUUID()}"
+        var attempts = 0
+        val provider = CountingProvider()
+        GuestProviderRegistry.register(ProviderInfo().apply { this.authority = authority }) {
+            attempts++
+            check(attempts > 1) { "Transient creation failure" }
+            provider
+        }
+        val bootstrap = com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap
+        assertFalse(bootstrap.ensure(authority, context))
+        assertNull(GuestProviderRegistry.instanceFor(authority))
+        assertSame(provider, bootstrap.ensureProvider(authority, context))
+        assertEquals(2, attempts)
+        assertTrue(bootstrap.ensure(authority, context))
+        assertEquals(2, attempts)
+    }
     private class CountingProvider : android.content.ContentProvider() {
         var creates = 0
         override fun onCreate(): Boolean { creates++; return true }
