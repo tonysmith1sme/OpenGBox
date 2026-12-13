@@ -4480,7 +4480,8 @@
     "sha256": "22b1410d8223a0bc1f7f11aadda49034e0ea0ce1bbec4702002c2e6c7cd3317c",
     "bytes": 22240,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all Java wrappers/native declarations; dynamic JNI registration confirmed by dynsym JNI_OnLoad only. Native implementation/registration table unresolved. See README JNI gap inventory."
   },
   {
     "source": "jni/NativeCallback.java",

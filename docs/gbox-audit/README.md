@@ -322,3 +322,13 @@ createInstance曾filter(isFile)跳过缺失split，创建不完整副本。现�
 ## split名称登记持久化
 
 InstalledApp新增可选splitNames，AppRegistry写入/读取并兼容旧JSON缺字段；commit保存同次校验解析的名称列表，与splitPaths顺序一致。GuestApkFiles统一名称获取：数量、非空及唯一性有效时使用登记值，旧/无效记录回退AXML；运行时与Gms合成信息共用。createInstance的copy保留名称顺序。新增真实文件registry重载测试检查路径/名称顺序。core单元测试与debug构建通过；设备重载及完整依赖元数据持久化仍待验证/实现。未自动重写旧登记表。
+
+## Native JNI桥完整Java审查与SO导出核对
+
+完整阅读jni/Native.java。重定向先按源路径长度降序排序，再do_redirect并start_iobox_with_error；目录/文件规则分别补/去尾斜杠。正反向查询失败返回原路径；dont_redirect与dont_allow_access区分；启动fp传host包、参数、ART版本判断、SDK及配置字符串数组。Java一次标志在失败后仍置位，此行为不能无条件复制。库加载支持extractNativeLibs=false时自行解出core/loader，当前target>=29明确记录二进制执行限制。
+
+原生声明范围还包括属性allow/block、IPv4/IPv6地址增删、filter/revert路径、音频录放回调、PID到UID映射、proc文件映射和状态开关。OpenGBox已有路径/属性/CIDR/proc部分，但反向查询、访问拒绝、音频及PID映射等未形成等价链。
+
+使用NDK llvm-readelf --dyn-syms检查arm64 libvlitecore64.so，仅命中JNI_OnLoad（地址0x17f84，1524字节），未导出Java_*，说明需追动态注册表，不能把Java声明当作SO实现已反编译。client/k约1007路径revert与setAEnable受u0配置命中控制，需继续审u0，不能仅按包名猜测行为。
+
+新增jni/Native.java审查记录；native机器码尚未完成，binary清单保持unreviewed。源码清单28项reviewed-with-open-items、993项unreviewed。本轮无运行逻辑修改。
