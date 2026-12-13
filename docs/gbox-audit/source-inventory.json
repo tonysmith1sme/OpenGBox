@@ -5820,7 +5820,8 @@
     "sha256": "45e8db19909739784fe24f8925ff4e0323cc8e8a5ed0c658d8e4a44583054bd8",
     "bytes": 1537,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods: Facebook katana target>=35 and utils/c0.l gate; appBounds <- maxBounds when distinct. am/f config hook consumers located; device/version gate verification pending."
   },
   {
     "source": "p000/o2.java",
@@ -6283,7 +6284,8 @@
     "sha256": "7ad4fd71be171f7a07105bd7decd43a98484656fb16f74b85cebebc16b625f15",
     "bytes": 13170,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reviewed all methods: Facebook Lite resume scanner, short obfuscated classes, singleton ConcurrentHashMap shape, SparseArray payload, 3->1 on get; retries0/200/1000, untested App version, integration pending."
   },
   {
     "source": "p000/v3.java",

@@ -212,3 +212,13 @@ GuestNativeLibs 更新先写同目录临时文件，fsync 并核对大小/CRC �
 GuestStorage 与 ContainerPaths.dataDir 共用 resolveDataDir，用户0已有 container/data/<instance> 时继续使用，其他情况使用 users/<user>/data/<instance>。启动与跨App provider 注入 app.userId；OBB导入和卸载因此命中同一实际目录。未搬移或删除现有账号数据。测试更新新安装路径，并验证已有副本数据保留、用户10不读取用户0旧数据；最终 core 单元测试与 debug构建通过。
 
 限制：同时存在新旧目录时优先旧运行数据，另一目录的历史OBB未自动合并；旧目录迁移、进程协调与卸载双目录残留清理仍需完整方案。未进行真实账号数据设备验证。本方案是兼容现有数据的过渡路径，不宣称完成GBox用户存储全链融合。
+
+## Facebook 专项与 proc maps 包名规则
+
+完整阅读 p000/v2：仅 com.facebook.lite 且尚未命中时，在 InstrumentationLiteApp.callActivityOnResume 之后扫描。BaseDexClassLoader 遍历 dexElements；自定义 loader 递归深度<=4并用 identity set 防环。仅扫描类名长度<=12且不以 android/java/javax/dalvik/com/org/kotlin/io 前缀开头的类；要求静态同类型单例和实例Map字段，Map必须ConcurrentHashMap。非空表值需SparseArray字段；空表则要求(int)->具SparseArray字段对象的方法。包装Map.get在值含SparseArray且某非静态int为3时写1。延迟200、1000重试，命中后进程标志停止。该启发式依赖Facebook Lite版本，未有匹配APK设备验证，未移植。
+
+完整阅读 p000/o1：仅Facebook katana，guest target>=35，且utils/c0.l门控成立，读取windowConfiguration，将不同的appBounds设为maxBounds。am/f约846及1321是配置入口，需继续核对具体消息类型/时机，不能笼统接到所有资源配置。
+
+client/k.W0最终为指定包启用Native.setHookProcMaps：com.bpi.ng.app、com.db.pwcc.dbmobile、com.rcbc.mobilebanking、com.indivara.bpi、com.hanpass.remittance、com.funtomic.matchmasters、de.postbank.bestsign。包名单已识别，混淆分支及native过滤细节仍需独立验证，不将此方法视为所有针对这些App的完整优化。
+
+本轮新增2项逐文件审查；无运行代码改动。清单23项reviewed-with-open-items、998项unreviewed。专项融合、原生实现和真实App回归仍未完成。
