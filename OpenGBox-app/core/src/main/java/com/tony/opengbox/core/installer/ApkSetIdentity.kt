@@ -23,6 +23,21 @@ internal object ApkSetIdentity {
                     return "split 依赖缺失：$dependency"
             }
         }
+        val dependencies = splits.associate { split ->
+            split.splitName!! to listOfNotNull(split.usesSplitName, split.configForSplit)
+                .filter { it.isNotEmpty() }
+        }
+        // Iterative traversal avoids stack overflow on malformed large APK sets.
+        val remaining = dependencies.mapValues { it.value.toMutableSet() }.toMutableMap()
+        val ready = java.util.ArrayDeque(remaining.filterValues { it.isEmpty() }.keys)
+        while (ready.isNotEmpty()) {
+            val resolved = ready.removeFirst()
+            remaining.remove(resolved)
+            for ((name, parents) in remaining) {
+                if (parents.remove(resolved) && parents.isEmpty()) ready.addLast(name)
+            }
+        }
+        if (remaining.isNotEmpty()) return "split 依赖存在循环"
         return null
     }
 }

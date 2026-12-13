@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApkSetIdentityTest {
+    @Test fun rejectsDependencyCyclesButAcceptsSharedParents() {
+        val a = split("a").copy(usesSplitName = "b")
+        val b = split("b").copy(usesSplitName = "a")
+        assertNotNull(ApkSetIdentity.validate("example.app", 42, listOf(a, b)))
+        assertNotNull(ApkSetIdentity.validate("example.app", 42,
+            listOf(split("self").copy(usesSplitName = "self"))))
+        assertNull(ApkSetIdentity.validate("example.app", 42,
+            listOf(a, split("c").copy(usesSplitName = "b"), split("b"))))
+    }
     @Test fun requiresSelectedFeatureDependenciesRegardlessOfOrder() {
         val feature = split("feature")
         val config = split("feature.config.en").copy(configForSplit = "feature")
