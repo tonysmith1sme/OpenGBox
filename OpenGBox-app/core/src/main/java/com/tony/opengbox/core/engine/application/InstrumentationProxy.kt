@@ -76,13 +76,7 @@ class InstrumentationProxy(
                 "instrumentation.newActivity: ${className?.substringAfterLast('.')} → $target（${app.packageName}）",
             )
             val envelope = requireNotNull(intent)
-            envelope.setExtrasClassLoader(instance.loader)
-            @Suppress("DEPRECATION")
-            val original = envelope.getParcelableExtra<Intent>("opengbox.extra.original_intent")
-                ?: envelope.getStringExtra(ProxyActivity.EXTRA_ORIGINAL_URI)
-                    ?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
-                ?: envelope
-            original.setExtrasClassLoader(instance.loader)
+            val original = GuestIntentEnvelope.restore(envelope, instance.loader)
             instance.componentFactory.activity(instance.loader, target, original)
         }.getOrElse { t ->
             android.util.Log.i(
@@ -259,13 +253,7 @@ class InstrumentationProxy(
             base.callActivityOnNewIntent(activity, intent)
             return
         }
-        intent.setExtrasClassLoader(activity.classLoader)
-        @Suppress("DEPRECATION")
-        val original = intent.getParcelableExtra<Intent>("opengbox.extra.original_intent")
-            ?: intent.getStringExtra(ProxyActivity.EXTRA_ORIGINAL_URI)
-                ?.let { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) }
-            ?: intent
-        original.setExtrasClassLoader(activity.classLoader)
+        val original = GuestIntentEnvelope.restore(intent, activity.classLoader)
         base.callActivityOnNewIntent(activity, original)
     }
 

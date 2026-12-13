@@ -1144,3 +1144,9 @@ Core unit tests/debug APK build passed on final guarded code. No real singleTop/
 InstrumentationProxy.newActivity replacement formerly called base.newActivity with guest loader but host-owned Instrumentation/LoadedApk factory selection. It now resolves typed original Intent (URI compatibility fallback), sets guest loader and invokes GuestAppInstance shared componentFactory.activity. Wrapper remains available to later framework identity binding. Existing failure fallback to host stub remains and needs separate lifecycle/error review. GBox application/InstrumentationProxy.newActivity itself delegates; this change addresses OpenGBox manual replacement's missing guest factory boundary rather than claiming a direct copied implementation.
 
 Core tests/debug/test APK builds passed. Installed both APKs and reran factory contracts; those cover shared factory methods, not actual hosted newActivity/attach pipeline or custom Instrumentation delegation. Real hosted lifecycle fixture still required. Full objective/original app failures remain open.
+
+### Shared envelope decoder and Parcel contract (2026-12-13)
+
+Added GuestIntentEnvelope.restore used by hosted newActivity plus hosted/proxy reuse callbacks. It sets envelope loader before typed original read, retains URI/direct compatibility fallback, clones original and sets guest extras loader. Initial proxy host start and bindGuestIdentity retain their existing decode paths; not all route duplication removed. Invalid typed/URI payload errors still propagate to caller handling.
+
+Core tests/debug/test builds passed(47s), both APKs installed. GuestIntentEnvelopeTest OK(1),0.006s serializes envelope to real Android Parcel and reconstructs it, confirms guest action, nested Bundle string and ClipData content survive and wrapper extra does not leak. No custom guest-defined Parcelable or actual cross-process Activity launch tested, so no broad lifecycle/XHS fix claim. Full objective active.
