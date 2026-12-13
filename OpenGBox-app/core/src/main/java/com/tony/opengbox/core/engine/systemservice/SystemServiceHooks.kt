@@ -48,6 +48,7 @@ object SystemServiceHooks {
     val ENTRIES: List<Entry> = listOf(
         Entry("power", Status.MISSING, "-", "GBox z1：唤醒锁 WorkSource/调用包归因适配；目前仅声明宿主 WAKE_LOCK"),
         Entry("alarm", Status.MISSING, "-", "GBox m8：set 调用包/WorkSource 适配；尚无虚拟闹钟身份与回调路由"),
+        Entry("wifiscanner", Status.MISSING, "-", "GBox 使用独立 IWifiScanner 本地实现；扫描完成/失败回调尚未适配"),
         Entry("activity", Status.IMPLEMENTED, "engine.systemservice.AmHook", "AM/ATMS 代理 + 槽位路由"),
         Entry("package", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（转发+计数）；语义应答由 GuestPackageManager 负责"),
         Entry("user", Status.OBSERVE_ONLY, "engine.systemservice.SystemServiceTapInstaller", "观察层（多开/多用户查询计数）"),

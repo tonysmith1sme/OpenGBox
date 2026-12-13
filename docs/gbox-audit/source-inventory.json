@@ -193,7 +193,7 @@
     "sha256": "db2adc0af38e60423aa198a716ee8875306c211c03bcc0750cb41ef763e8b0d3",
     "bytes": 4913,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "client/hook/service/recovery/a.java",
@@ -2097,7 +2097,7 @@
     "sha256": "f59cdcb9546f37aaec7df61ffacc91b4345aee83656a427b9019d5f8b1e01c6d",
     "bytes": 421,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items"
   },
   {
     "source": "reflect/android/net/wifi/e.java",
