@@ -6909,21 +6909,24 @@
     "sha256": "3db22f597da4e1b7b25d9bf2e765226674b508305d70f75994ad70edc05c5c44",
     "bytes": 1298,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read descriptor-to-Binder-adapter registry lookup using Context classloader, returns adapter Binder or null and catches errors. Registration writers still to be traced; generic extension point not itself proof of installed service optimizations."
   },
   {
     "source": "servicehook/utils/b.java",
     "sha256": "0853bb28bfe2ce579156b4198b2f799d407362a88fb5801176f6b21df59fd213",
     "bytes": 8386,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read service dispatcher wrapper: unwrapping Context <=10, API34 dispatcher access, Binder keyed removeProxy, unwrap server/h component/service, optional descriptor binder adapter, SDK36/35preview MediaBrowser special connect; null Binder silently ignored. Media lifecycle behavior not integrated; do not copy null suppression over explicit onNullBinding."
   },
   {
     "source": "servicehook/media/MediaBrowserServiceCallback.java",
     "sha256": "3d5e77fe3dfbab5c4ed15182c3f120d087010b0123128dc3f2c616a847acb3fd",
     "bytes": 4504,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read weak MediaBrowser callback: reflect onServiceConnected/state/root/extras/token; wraps session controller, posts onConnected after500ms; forwards connection failure/children. SDK gated entry in utils/b. SessionControllerProxy and callback ordering need review before integration."
   },
   {
     "source": "servicehook/media/SessionControllerProxy.java",
