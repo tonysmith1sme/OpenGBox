@@ -12,15 +12,9 @@ internal class GuestJobScheduler(
     private val namespace: String? = null,
 ) : JobScheduler() {
     private val hostPackage = host.applicationInfo.packageName
-    private val mapping = host.getSharedPreferences("container_jobs", Context.MODE_PRIVATE)
+    private val mapping = JobIdStore(host)
     private fun key(id: Int) = "$guestPackage/${namespace.orEmpty()}/$id"
-    private fun hostId(id: Int): Int = synchronized(GuestJobScheduler::class.java) {
-        val key = key(id)
-        if (mapping.contains(key)) return@synchronized mapping.getInt(key, 0)
-        val next = (mapping.all.values.filterIsInstance<Int>().maxOrNull() ?: 100000) + 1
-        check(mapping.edit().putInt(key, next).commit())
-        next
-    }
+    private fun hostId(id: Int): Int = mapping.allocate(key(id))
     private fun rewrite(job: JobInfo): JobInfo {
         val extras = PersistableBundle(job.extras).apply {
             putString("opengbox.job.package", guestPackage)
@@ -44,11 +38,11 @@ internal class GuestJobScheduler(
     override fun schedule(job: JobInfo): Int = delegate.schedule(rewrite(job))
     override fun enqueue(job: JobInfo, work: JobWorkItem): Int = delegate.enqueue(rewrite(job), work)
     override fun cancel(id: Int) {
-        if (mapping.contains(key(id))) delegate.cancel(mapping.getInt(key(id), 0))
+        mapping.find(key(id))?.let(delegate::cancel)
     }
     override fun cancelAll() {
         val prefix = "$guestPackage/${namespace.orEmpty()}/"
-        mapping.all.filterKeys { it.startsWith(prefix) }.values.filterIsInstance<Int>().forEach(delegate::cancel)
+        mapping.ids(prefix).forEach(delegate::cancel)
     }
     private fun restore(job: JobInfo): JobInfo? {
         if (job.extras.getString("opengbox.job.package") != guestPackage ||
@@ -70,7 +64,7 @@ internal class GuestJobScheduler(
     }
     override fun getAllPendingJobs(): List<JobInfo> = delegate.allPendingJobs.mapNotNull(::restore)
     override fun getPendingJob(id: Int): JobInfo? =
-        if (mapping.contains(key(id))) delegate.getPendingJob(mapping.getInt(key(id), 0))?.let(::restore) else null
+        mapping.find(key(id))?.let { delegate.getPendingJob(it) }?.let(::restore)
     override fun forNamespace(namespace: String): JobScheduler = GuestJobScheduler(host, guestPackage,
         if (Build.VERSION.SDK_INT >= 34) delegate.forNamespace("opengbox.$guestPackage.$namespace") else delegate, namespace)
     override fun getNamespace(): String? = namespace
