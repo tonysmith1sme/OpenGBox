@@ -742,3 +742,7 @@ Extended PowerServiceContractTest to inject the adapted IPowerManager into a rea
 ### Foreign WorkSource device path (2026-12-13)
 
 PowerServiceContractTest now sets nonempty WorkSource UID12345 before acquire, then changes it to UID12346 while held through public WakeLock.setWorkSource. Injected adapted interface completes both operations; current dumpsys lock section confirms held after each and absent after release. Device test passed 1 test, 0.117s. Test does not independently assert server WorkSource contents or establish negative-control failure with the unadapted service. Attempt to mutate guest mPackageName was rejected by hidden-field access before acquisition; removed that unsupported assertion. Thus package rewrite and automatic cached-manager routing remain unverified; this is no claim original App faults are fixed.
+
+### Power manager cache routing (2026-12-13)
+
+Replaced manual mService injection in PowerServiceContractTest with production ServiceCacheEvictor.evictAll(context), then reacquired PowerManager and asserted its mService is the adapted interface. Full foreign WorkSource acquisition/update/current-system-lock/release test passed on device, 1 test 0.103s. Demonstrates cache eviction routes this tested Context to adapter; does not retarget previously retained manager objects or other ContextImpl caches, nor prove SpoofRuntime ordering in every guest process. Guest package rewrite/OEM/WithUid remain open.

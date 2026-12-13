@@ -30,8 +30,12 @@ class PowerServiceContractTest {
         val manager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val original = HiddenApi.getInstanceObject(manager, "mService")
         assertNotNull("PowerManager service must be accessible", original)
-        assertTrue("Cannot inject adapted power interface", HiddenApi.setInstanceObject(manager, "mService", service))
-        val lock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenGBox:power-contract")
+        assertTrue(com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.lastNote,
+            com.tony.opengbox.core.engine.reflect.ServiceCacheEvictor.evictAll(context))
+        val refreshed = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        assertSame("Cache refresh must resolve adapted interface", service,
+            HiddenApi.getInstanceObject(refreshed, "mService"))
+        val lock = refreshed.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenGBox:power-contract")
         fun systemHasLock(): Boolean = InstrumentationRegistry.getInstrumentation().uiAutomation
             .executeShellCommand("dumpsys power").use { fd ->
                 java.io.FileInputStream(fd.fileDescriptor).bufferedReader().use {
@@ -50,11 +54,7 @@ class PowerServiceContractTest {
             lock.setWorkSource(updatedSource)
             assertTrue("Attribution update must preserve the real lock", systemHasLock())
         } finally {
-            try {
-                if (lock.isHeld) lock.release()
-            } finally {
-                assertTrue(HiddenApi.setInstanceObject(manager, "mService", original))
-            }
+            if (lock.isHeld) lock.release()
         }
         assertFalse(lock.isHeld)
         assertFalse("System must release the adapted lock", systemHasLock())
