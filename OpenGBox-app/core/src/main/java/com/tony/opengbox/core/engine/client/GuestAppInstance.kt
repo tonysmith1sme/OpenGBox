@@ -317,11 +317,11 @@ object GuestAppRuntime {
         // guest 的 `getApplicationContext()` 必须拿到它自己的 Application，
         // 否则 Play Store 的 DispatchingAndroidInjector 会拿宿主 Application 去比对 interface。
         (ctx as? com.tony.opengbox.core.engine.context.GuestContext)?.guestApplication = target
-        // `ActivityThread.currentApplication()` 也要指向 guest（看的是静态 mInitialApplication）。
+        // `ActivityThread.currentApplication()` 也要指向 guest（看的是 ActivityThread 实例的 mInitialApplication）。
         // slot 进程里只跑一个 guest，替换是安全的；这也是 VirtualApp/GBox 的通行做法。
         runCatching {
-            com.tony.opengbox.core.engine.reflect.HiddenApi.setStaticObject(
-                Class.forName("android.app.ActivityThread"),
+            com.tony.opengbox.core.engine.reflect.HiddenApi.setInstanceObject(
+                ActivityThreadCompat.current() ?: error("ActivityThread unavailable"),
                 "mInitialApplication",
                 target,
             )
