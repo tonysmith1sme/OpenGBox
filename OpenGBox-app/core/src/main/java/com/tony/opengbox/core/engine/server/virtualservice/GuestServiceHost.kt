@@ -243,6 +243,7 @@ class GuestServiceHost(
         val k = connectionOf.remove(conn) ?: return false
         val r = running[k] ?: return false
         r.connections = (r.connections - 1).coerceAtLeast(0)
+        registry.onUnbind(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0 && !r.started) {
             // 不立刻销毁：Play Store 的 gRPC 端点是"绑定 → 用 → 立刻解绑 → 稍后再绑回来"。
             // 一解绑就 onDestroy，端点里的服务注册表跟着没了，客户端下一次调用

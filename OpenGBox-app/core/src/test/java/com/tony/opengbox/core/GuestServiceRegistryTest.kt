@@ -17,6 +17,19 @@ class GuestServiceRegistryTest {
     private fun registry() = GuestServiceRegistry()
 
     @Test
+    fun `started service returns to started state after final client leaves`() {
+        val r = registry()
+        r.onStart("com.a", "Svc")
+        r.onBind("com.a", "Svc")
+        r.onBind("com.a", "Svc")
+        assertFalse(r.onUnbind("com.a", "Svc"))
+        assertEquals(GuestServiceRegistry.State.BOUND, r.find("com.a", "Svc")?.state)
+        assertFalse(r.onUnbind("com.a", "Svc"))
+        assertEquals(0, r.find("com.a", "Svc")?.connections)
+        assertEquals(GuestServiceRegistry.State.STARTED, r.find("com.a", "Svc")?.state)
+    }
+
+    @Test
     fun `bind 计数与状态`() {
         val r = registry()
         val e1 = r.onBind("com.a", "Svc")

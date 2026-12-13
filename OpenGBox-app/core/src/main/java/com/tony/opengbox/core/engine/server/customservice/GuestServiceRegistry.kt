@@ -62,7 +62,11 @@ class GuestServiceRegistry {
         val entry = find(instanceKey, className) ?: return false
         entry.connections = (entry.connections - 1).coerceAtLeast(0)
         val canStop = entry.connections == 0 && !entry.started
-        if (canStop) entry.state = State.STOPPED
+        entry.state = when {
+            entry.connections > 0 -> State.BOUND
+            entry.started -> State.STARTED
+            else -> State.STOPPED
+        }
         return canStop
     }
 
