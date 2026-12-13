@@ -5618,7 +5618,8 @@
     "sha256": "b4ea663495a774914ffbd494f5c33c4c1b22a6da26082cf5d152e9d9b748f01e",
     "bytes": 1203,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read work enqueue envelope adapter: null passthrough, marker guard, utils/f.d type 4 PendingService envelope, creates replacement framework work and copies mWorkId/mGrants/mDeliveryCount. t7 enqueue invokes this before h2 IPC. Envelope producer/decoder integration not ported; network byte estimate preservation is not present in this helper."
   },
   {
     "source": "p000/l0.java",
