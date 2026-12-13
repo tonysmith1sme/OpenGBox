@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.engine.spoof
 
 import android.os.WorkSource
+import android.os.IBinder
 
 /** GBox z1 attribution adaptation; real power operations and errors are preserved. */
 object PowerServiceAdapter {
@@ -15,7 +16,9 @@ object PowerServiceAdapter {
             when (method) {
                 "acquireWakeLock", "acquireWakeLockAsync" -> {
                     // Framework: token, flags, tag, packageName, WorkSource, ...
-                    if (args?.getOrNull(3) is String) args[3] = hostPackage
+                    if (args?.getOrNull(0) is IBinder && args.getOrNull(1) is Int &&
+                        args.getOrNull(2) is String && args.getOrNull(3) is String
+                    ) args[3] = hostPackage
                     args?.indices?.forEach { if (args[it] is WorkSource) args[it] = null }
                 }
                 "updateWakeLockWorkSource" ->
