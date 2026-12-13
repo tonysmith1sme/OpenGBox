@@ -270,3 +270,7 @@ GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；�
 ## split单独解析设备反证与回退
 
 新增selectedSplitArchivesExposeMatchingIdentity设备测试，在真实Play安装的kajfosz.antimatterdimensions上失败：getPackageArchiveInfo(split-0.apk,0)返回null。因此64f78bd校验会误拒绝有效split，已撤除该提交中的运行校验，恢复正常安装兼容。测试在ROM不支持单独split解析时显式Assumption跳过，不将其作为一致性通过证据。需要基于AXML/PackageLite的新解析方案后再恢复包名/版本校验；签名和组事务依然未完成。此次失败证据改变实现方向，不能继续沿用PackageManager archive接口。
+
+## AXML split身份解析设备验证
+
+ManifestLauncher.Result新增packageName、versionCode、splitName；manifest整数属性支持TYPE_INT_DEC/HEX，并合并versionCodeMajor高32位。真实Play安装kajfosz.antimatterdimensions的配置split使用该解析器读取身份，设备selectedSplitArchivesExposeMatchingIdentity 1 test通过，无Assumption跳过；验证包名、版本匹配base且split名非空。core单元测试、debug/test APK构建通过，新版覆盖安装。安装前校验尚未恢复，下一步需抽出组校验并覆盖混包/重复split失败场景。签名及split依赖未涵盖。

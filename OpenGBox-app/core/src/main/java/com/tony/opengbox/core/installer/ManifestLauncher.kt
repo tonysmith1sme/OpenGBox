@@ -40,6 +40,9 @@ object ManifestLauncher {
         val note: String,
         /** manifest 里的签名伪装声明（没有声明时为 null）。 */
         val declaration: SignatureDeclaration? = null,
+        val packageName: String? = null,
+        val versionCode: Long? = null,
+        val splitName: String? = null,
     )
 
     /**
@@ -145,6 +148,8 @@ object ManifestLauncher {
         var off = 8
         var strings = emptyArray<String>()
         var pkgName: String? = null
+        var manifestVersion: Long? = null
+        var manifestSplit: String? = null
         var requestsFakeSignature = false
         val metaData = LinkedHashMap<String, String>()
 
@@ -180,7 +185,13 @@ object ManifestLauncher {
                         val attrs = attrs(buf, strings, ext, attrStart, attrSize, attrCount)
 
                         when (tag) {
-                            "manifest" -> pkgName = attrs["package"]
+                            "manifest" -> {
+                                pkgName = attrs["package"]
+                                manifestSplit = attrs["split"]
+                                val low = attrs["versionCode"]?.toLongOrNull()
+                                val high = attrs["versionCodeMajor"]?.toLongOrNull() ?: 0L
+                                manifestVersion = low?.let { (high shl 32) or (it and 0xffffffffL) }
+                            }
 
                             "uses-permission", "uses-permission-sdk-23" -> {
                                 if (attrs["name"] == FAKE_SIGNATURE_PERMISSION) {
@@ -282,6 +293,9 @@ object ManifestLauncher {
             targetActivity = aliasTarget,
             note = note,
             declaration = buildDeclaration(requestsFakeSignature, metaData),
+            packageName = pkgName,
+            versionCode = manifestVersion,
+            splitName = manifestSplit,
         )
     }
 
@@ -306,6 +320,7 @@ object ManifestLauncher {
             val key = str(strings, nameIdx) ?: continue
             val value = when {
                 dataType == TYPE_STRING -> str(strings, data)
+                dataType == 0x10 || dataType == 0x11 -> data.toString()
                 rawIdx >= 0 -> str(strings, rawIdx)
                 else -> null
             }

@@ -20,11 +20,10 @@ class GuestComponentQueryTest {
         assertTrue("Choose a split-installed guest", app.splits.isNotEmpty())
         val base = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath, 0))
         for (path in app.splits) {
-            val split = context.packageManager.getPackageArchiveInfo(path, 0)
-            org.junit.Assume.assumeNotNull(split)
-            split!!
+            val split = com.tony.opengbox.core.installer.ManifestLauncher.resolve(java.io.File(path))
             assertEquals(base.packageName, split.packageName)
-            assertEquals(base.longVersionCode, split.longVersionCode)
+            assertEquals(base.longVersionCode, split.versionCode)
+            assertFalse(split.splitName.isNullOrBlank())
         }
     }
 
