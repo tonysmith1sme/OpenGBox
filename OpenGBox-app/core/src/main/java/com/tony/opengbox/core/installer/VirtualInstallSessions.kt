@@ -144,8 +144,11 @@ internal class VirtualInstallSessions(private val context: Context) {
                             }
                             2, 3 -> {
                                 target.fd.sync()
-                                output.writeInt(command)
-                                output.writeInt(0)
+                                // Framework FileBridge reads the eight-byte ACK
+                                // in one read; don't expose a four-byte prefix.
+                                val ack = java.nio.ByteBuffer.allocate(8)
+                                    .putInt(command).putInt(0).array()
+                                output.write(ack)
                                 output.flush()
                                 if (command == 3) break
                             }

@@ -374,3 +374,7 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ## 公开Session元数据隔离回归发现FileBridge关闭故障
 
 扩展createsAndAbandonsOnlyPrivateSession，经真实公开Session拒绝session.json及bak/new读写，然后合法base写入、fsync、close。设备本次失败于合法流close：IOException Failed to execute close() across bridge（VirtualInstallerTest.kt:75），尚未到读回断言。因此不能宣称Session完整可用；需定位FileBridge关闭应答/FD生命周期。元数据拒绝断言此前执行未失败，但仅为本次序列局部证据。test APK构建通过，运行测试失败已明确保留，不隐藏或跳过。
+
+## FileBridge ACK完整写入修复
+
+关闭失败的协议原因候选为ACK分两次writeInt发送，框架FileBridgeOutputStream以单次read检查8字节，可能先读到4字节前缀。改为一次write完整8字节大端ACK。core单元测试/debug构建通过；覆盖安装后同一公开Session测试通过，覆盖保留文件拒绝、32KB写入/fsync/close/读回与abandon。再重复一次验证结果见命令记录。本修复不声称完成写流跟踪或commit封存。
