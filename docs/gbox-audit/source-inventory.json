@@ -417,7 +417,8 @@
     "sha256": "92c67b29b29cec638e3ee4a80cbe78ea3b9f23659b24179834b0365f50c3da57",
     "bytes": 15051,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Fully read service record registry: ComponentName records, filterEquals binding groups with client Binder sets/cache/rebind state; RemoteCallbackList death removes client tokens then sweep; stop/startId/foreground/running-service views. Death sweep checks bindings-list size as well as total clients though empty groups persist, potentially preventing destruction. Must verify smali/runtime before copying condition. Integration incomplete."
   },
   {
     "source": "client/virtualservice/i.java",
