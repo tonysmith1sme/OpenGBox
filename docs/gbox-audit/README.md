@@ -947,3 +947,7 @@ Concrete implementation scope remains guest manifest factory metadata plus one p
 ### Provider duplicate initialization correction (2026-12-13)
 
 Selected GBox client/k E0 delegates provider installation to ActivityThread with identity clear/restore; duplicated decompilation iterator ordering needs smali. Current GuestProviderHost calls ContentProvider.attachInfo then explicitly onCreate again. Framework attachInfo performs onCreate, so removed duplicate call and associated misleading false-return commentary. Provider attach exceptions still propagate through registry warmup failure; false-return retention now follows attachInfo behavior, no second override. Core tests/debug build passed. No provider call-count device fixture yet; factory/metadata ordering and original App failures remain open. Full objective active.
+
+### Provider initOrder priority (2026-12-13)
+
+GuestProviderHost now sorts selected-process providers by descending initOrder before registration/warmup, retaining stable order for ties. Previously archive array order alone controlled eager initialization. Lazy dependency resolution remains available after all providers registered. Core tests/debug assembly passed. No multi-provider fixture validating invocation order; archive split metadata, enabled state overrides, directBoot and factory ownership still incomplete. GBox selected E0 delegates ordered provider list to framework but producer ordering not fully traced; no claim exact GBox parity or original App fault fix.

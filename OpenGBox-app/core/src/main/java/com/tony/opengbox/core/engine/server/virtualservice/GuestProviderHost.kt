@@ -41,7 +41,7 @@ class GuestProviderHost(
         val providers = archiveProviders(app).filter { info ->
             val current = GuestAppRuntime.requestedProcessName ?: app.packageName
             (info.processName ?: app.packageName) == current
-        }
+        }.sortedByDescending { it.initOrder }
         if (providers.isEmpty()) return Result(emptyList(), emptyList())
 
         val created = ArrayList<String>(providers.size)
@@ -86,7 +86,7 @@ class GuestProviderHost(
             }
         }
 
-        // 预热：按 manifest 顺序尝试建一遍，让启动期就能发现坏 provider；
+        // 预热：高 initOrder 优先，同值保持清单顺序；
         // 顺序导致的依赖问题由上面的按需创建兜底。
         providers.forEach { info ->
             val className = info.name ?: return@forEach
