@@ -10,6 +10,30 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VirtualInstallerTest {
+    @Test fun reinstallsSelectedGuestFromItsOwnFilesWithoutLosingData() {
+        val pkg = InstrumentationRegistry.getArguments().getString("reinstallPackage") ?: return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        val data = engine.paths.dataDir(original.userId, pkg, original.instanceId)
+        val sentinel = java.io.File(data, "files/install-regression-sentinel").apply {
+            parentFile!!.mkdirs(); writeText("preserve")
+        }
+        try {
+            val result = kotlinx.coroutines.runBlocking {
+                engine.installer.installSession(java.io.File(original.apkPath), original.splits.map { java.io.File(it) })
+            }
+            assertTrue(result.toString(), result is com.tony.opengbox.core.installer.InstallOutcome.Success)
+            val restored = requireNotNull(engine.registry.find(pkg))
+            assertTrue(java.io.File(restored.apkPath).isFile)
+            assertEquals(original.splits.size, restored.splits.size)
+            assertTrue(restored.splits.all { java.io.File(it).isFile })
+            assertEquals(restored.splits.size, restored.splitNames.size)
+            assertEquals(original.virtualUid, restored.virtualUid)
+            assertEquals(original.slot, restored.slot)
+            assertEquals("preserve", sentinel.readText())
+        } finally { sentinel.delete() }
+    }
     @Test fun repairsSelectedGuestSplits() {
         val args = InstrumentationRegistry.getArguments()
         val pkg = args.getString("repairPackage") ?: return

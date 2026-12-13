@@ -354,3 +354,7 @@ b4.b在插入包装Provider后又调用j恢复原Provider，JADX逻辑与成功�
 ## 安装文件预复制与错误传播
 
 commit此前删除旧base/split后复制，并吞split复制异常继续登记成功。现先将base和全部split复制到独立staging，准备失败不触碰原安装；发布split失败明确返回Failure，不再登记缩短路径列表。输入原文件保留，finally式Result.also清理临时目录，也避免输入恰为已安装base时自删源。core单元测试与debug构建通过。发布阶段仍逐文件替换，错误可能留下部分新文件；完整组回滚/断电恢复、OBB事务及故障注入设备验证未完成，不能称完整原子安装。
+
+## 自身文件覆盖安装设备回归
+
+新增VirtualInstallerTest.reinstallsSelectedGuestFromItsOwnFilesWithoutLosingData（显式reinstallPackage参数），直接以已登记base/split作为输入，验证预复制避免自删源、所有文件存在、名称登记数量、virtualUid/slot保持和dataDir哨兵保留。模拟器kajfosz.antimatterdimensions 1 test通过（0.575s），test APK构建通过，新版覆盖安装。仅写入并删除专用测试哨兵，未清除App数据。该验证不覆盖磁盘故障、发布中断回滚或Play完整下载UI。
