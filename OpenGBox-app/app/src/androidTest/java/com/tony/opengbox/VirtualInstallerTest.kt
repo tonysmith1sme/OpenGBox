@@ -65,6 +65,8 @@ class VirtualInstallerTest {
                 session.openWrite("arbitrary-name", 0, -1).use { output ->
                     rejected { session.commit(pending.intentSender) }
                     assertFalse(virtual.getSessionInfo(id)!!.isSealed)
+                    session.setStagingProgress(0.5f)
+                    assertEquals(0.4f, virtual.getSessionInfo(id)!!.progress, 0.001f)
                     output.write(byteArrayOf(1, 2, 3))
                     session.fsync(output)
                 }

@@ -39,6 +39,15 @@ internal class VirtualInstallSessions(
         }
     }
     private fun key(id: Int) = File(root, id.toString()).absolutePath
+    private fun progress(id: Int, value: Float, add: Boolean = false) = synchronized(gate) {
+        requireOpen(id)
+        require(value.isFinite()) { "Invalid progress" }
+        val meta = metadata(id)
+        val client = ((if (add) meta.optDouble("clientProgress", 0.0).toFloat() else 0f) + value).coerceIn(0f, 1f)
+        val total = client * 0.8f
+        save(id, meta.put("clientProgress", client).put("progress", total))
+        callback(id, "onSessionProgressChanged", total)
+    }
     private fun requireOwner(id: Int) {
         val meta = metadata(id)
         check(meta.optInt("userId", 0) == userId &&
@@ -78,6 +87,8 @@ internal class VirtualInstallSessions(
         HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package"))
         result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
             .setBoolean(result, meta.optString("state") != "open")
+        result.javaClass.getDeclaredField("progress").apply { isAccessible = true }
+            .setFloat(result, meta.optDouble("progress", 0.0).toFloat())
         result.javaClass.getDeclaredField("sessionId").apply { isAccessible = true }.setInt(result, id)
         return result
     }
@@ -140,7 +151,7 @@ internal class VirtualInstallSessions(
                 data.enforceInterface("android.content.pm.IPackageInstallerSession")
                 val response = reply ?: return false
                 when (code) {
-                    1, 2 -> { data.readFloat(); response.writeNoException() }
+                    1, 2 -> { progress(id, data.readFloat(), code == 2); response.writeNoException() }
                     3 -> {
                         response.writeNoException()
                         response.writeStringArray(dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray())
@@ -188,7 +199,10 @@ internal class VirtualInstallSessions(
                 "getNames" -> dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray()
                 "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
                 "abandon" -> { abandon(id); null }
-                "close", "setClientProgress", "addClientProgress" -> null
+                "setClientProgress", "addClientProgress" -> {
+                    progress(id, values[0] as Float, method.name == "addClientProgress"); null
+                }
+                "close" -> null
                 "isMultiPackage", "isStaged" -> false
                 "getParentSessionId" -> -1
                 "getChildSessionIds" -> intArrayOf()
@@ -259,7 +273,8 @@ internal class VirtualInstallSessions(
             val active = writers[key(id)].orEmpty()
             check(active.none { it.failed }) { "Session write failed" }
             check(active.all { it.closed }) { "Files still open" }
-            save(id, metadata(id).put("state", "sealed"))
+            save(id, metadata(id).put("state", "sealed").put("clientProgress", 1f).put("progress", 0.8f))
+            callback(id, "onSessionProgressChanged", 0.8f)
         }
         Thread({
             val outcome = runCatching {
@@ -288,12 +303,14 @@ internal class VirtualInstallSessions(
                 .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
             if (outcome is InstallOutcome.Success) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, outcome.app.packageName)
             val meta = metadata(id).put("state", if (success) "installed" else "failed")
+                .put("progress", if (success) 1f else 0.8f)
                 .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
                 .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
             synchronized(gate) {
                 save(id, meta)
                 writers.remove(key(id))
             }
+            if (success) callback(id, "onSessionProgressChanged", 1f)
             callback(id, "onSessionFinished", success)
             runCatching { sender.sendIntent(context, 0, result, null, null) }
                 .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
