@@ -25,21 +25,21 @@ class DeathWatchRegistry {
 
     @Synchronized
     fun add(watch: Watch) {
-        // 同一 (进程, 目标, 类) 只保留最后一个回调，避免重复通知
+        // Deduplicate one registration, retaining independent callers.
         watches.removeAll {
             it.processIndex == watch.processIndex &&
                 it.targetPackage == watch.targetPackage &&
-                it.className == watch.className
+                it.className == watch.className && it.notifier == watch.notifier
         }
         watches += watch
     }
 
     @Synchronized
-    fun remove(processIndex: Int, targetPackage: String, className: String?): Boolean =
+    fun remove(processIndex: Int, targetPackage: String, className: String?, notifier: IBinder): Boolean =
         watches.removeAll {
             it.processIndex == processIndex &&
                 it.targetPackage == targetPackage &&
-                it.className == className
+                it.className == className && it.notifier == notifier
         }
 
     /** 进程死亡时取出并清空该进程的所有观察者。 */

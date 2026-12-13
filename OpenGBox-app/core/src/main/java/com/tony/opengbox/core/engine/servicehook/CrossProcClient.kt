@@ -128,6 +128,7 @@ class CrossProcClient(
             ) { data ->
                 CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
                     binding.request.callerPackage, binding.request.targetPackage, binding.request.className, null, binding.request.intent))
+                data.writeStrongBinder(binding.notifier)
             }
             BinderCall.transactVoid(
                 b,

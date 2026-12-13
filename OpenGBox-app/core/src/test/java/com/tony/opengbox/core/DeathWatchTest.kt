@@ -25,7 +25,7 @@ class DeathWatchTest {
         }
 
     @Test
-    fun `同一目标只保留最后一个观察者`() {
+    fun `同一目标保留不同观察者`() {
         val registry = DeathWatchRegistry()
         val first = notifier()
         val second = notifier()
@@ -33,10 +33,12 @@ class DeathWatchTest {
         registry.add(DeathWatchRegistry.Watch(3, "com.example.a", "Svc", first))
         registry.add(DeathWatchRegistry.Watch(3, "com.example.a", "Svc", second))
 
-        assertEquals(1, registry.size())
+        registry.add(DeathWatchRegistry.Watch(3, "com.example.a", "Svc", second))
+        assertEquals(2, registry.size())
         val dead = registry.takeDead(3)
-        assertEquals(1, dead.size)
-        assertTrue(dead.single().notifier === second)
+        assertEquals(2, dead.size)
+        assertTrue(dead.any { it.notifier === first })
+        assertTrue(dead.any { it.notifier === second })
         assertEquals(0, registry.size())
     }
 
@@ -55,13 +57,14 @@ class DeathWatchTest {
     @Test
     fun `可以主动注销`() {
         val registry = DeathWatchRegistry()
-        registry.add(DeathWatchRegistry.Watch(4, "com.example.a", "SvcA", notifier()))
+        val token = notifier()
+        registry.add(DeathWatchRegistry.Watch(4, "com.example.a", "SvcA", token))
         registry.add(DeathWatchRegistry.Watch(4, "com.example.a", "SvcB", notifier()))
 
-        assertTrue(registry.remove(4, "com.example.a", "SvcA"))
+        assertTrue(registry.remove(4, "com.example.a", "SvcA", token))
         assertEquals(1, registry.size())
         // 已注销的再删一次返回 false
-        assertFalse(registry.remove(4, "com.example.a", "SvcA"))
+        assertFalse(registry.remove(4, "com.example.a", "SvcA", token))
     }
 
     @Test

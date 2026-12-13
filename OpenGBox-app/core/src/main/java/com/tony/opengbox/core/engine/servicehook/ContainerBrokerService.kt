@@ -52,7 +52,7 @@ class CrossProcessBroker(
         // 死亡观察登记（携带调用方进程里的回调 binder）
         if (code == CrossProcProtocol.CODE_WATCH || code == CrossProcProtocol.CODE_UNWATCH) {
             if (code == CrossProcProtocol.CODE_UNWATCH) {
-                watchers.remove(processIndex, request.targetPackage, request.className)
+                watchers.remove(processIndex, request.targetPackage, request.className, requireNotNull(data.readStrongBinder()))
                 reply?.writeNoException()
                 reply?.writeInt(1)
                 return true
