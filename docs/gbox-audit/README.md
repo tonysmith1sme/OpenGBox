@@ -1204,3 +1204,7 @@ Identified significant architecture difference in bounded startIOHook: prctl(PR_
 ### Native alternate-stack syscall trampoline (2026-12-13)
 
 Inspected set_freesyscall stores two input values at0xe2280/0xe2288 and returns0; semantic role still unresolved. Inspected exported jmp_syscall_handler_with_stack0xb0b44 switches sp to x2, calls0x6ddec and restores original stack/frame. Signal registration/caller ABI and exact seccomp handler relationship not yet established. No runtime change or unsupported transplant. See native64-registration.md; inventories/original faults/full objective remain open.
+
+### Original package restriction participates in pending identity (2026-12-13)
+
+PendingIntentIdentity must clear original package to route host proxy, but Intent.filterEquals includes package even with explicit component. Identity category now also includes original package value, preventing a restricted and unrestricted original request from collapsing after proxy replacement. Device filter contract includes this distinction; system token tests rerun. Core tests/debug/test builds passed(50s), APKs installed. This does not address remaining sender-type/user routing or mutable fill-in semantics. Full objective/original failures active.

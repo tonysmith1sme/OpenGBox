@@ -14,6 +14,6 @@ object PendingIntentIdentity {
             setPackage(null)
             component = proxy
             val target = original.component?.flattenToString().orEmpty()
-            addCategory("opengbox.pending.identity:" + Uri.encode("$guestPackage|$instanceId|$target"))
+            addCategory("opengbox.pending.identity:" + Uri.encode("$guestPackage|$instanceId|${original.`package`.orEmpty()}|$target"))
         }
 }

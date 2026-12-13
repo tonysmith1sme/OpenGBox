@@ -56,6 +56,7 @@ class PendingIntentIdentityTest {
         assertFalse(first.filterEquals(wrapped(Intent(base).addCategory("other.category"))))
         assertFalse(first.filterEquals(wrapped(Intent(base).setComponent(ComponentName("guest.fixture", "guest.fixture.Second")))))
         assertFalse(first.filterEquals(wrapped(base, 2)))
+        assertFalse(first.filterEquals(wrapped(Intent(base).setPackage("guest.fixture"))))
         assertEquals("guest.fixture.First", base.component!!.className)
     }
 }
