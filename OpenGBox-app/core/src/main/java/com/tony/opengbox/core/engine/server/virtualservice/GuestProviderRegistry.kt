@@ -49,6 +49,7 @@ object GuestProviderRegistry {
         val entry = Entry(copyInfo(info), aliases, factory)
         aliases.forEach { a ->
             entries[a] = entry
+            instances.remove(a)
         }
     }
 

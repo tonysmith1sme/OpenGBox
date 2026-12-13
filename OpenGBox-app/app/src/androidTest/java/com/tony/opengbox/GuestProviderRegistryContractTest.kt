@@ -50,6 +50,11 @@ class GuestProviderRegistryContractTest {
         snapshot.applicationInfo.packageName = "mutated.application"
         assertEquals("$first;$second", GuestProviderRegistry.infoOf(first)!!.authority)
         assertEquals(context.packageName, GuestProviderRegistry.infoOf(first)!!.applicationInfo.packageName)
+        val replacement = CountingProvider()
+        GuestProviderRegistry.register(ProviderInfo().apply { authority = first }) { replacement }
+        assertNull(GuestProviderRegistry.instanceFor(first))
+        assertSame(replacement, GuestProviderRegistry.warmUp(first).getOrThrow())
+        assertSame(provider, GuestProviderRegistry.instanceFor(second))
     }
     @Test fun aliasesShareRecursionGuardAndFailureCanRetry() {
         val suffix = java.util.UUID.randomUUID().toString()
