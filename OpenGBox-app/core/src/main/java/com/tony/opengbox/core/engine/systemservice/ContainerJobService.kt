@@ -128,7 +128,13 @@ class ContainerJobService : JobService() {
                             // and ServiceConnection ownership stay on main.
                             Handler(Looper.getMainLooper()).post { cleanup(params) }
                         }
+                        if (!delivered) Handler(Looper.getMainLooper()).post { fail(params) }
                         delivered
+                    } catch (failure: Exception) {
+                        // Preserve the Binder failure for the caller, but release
+                        // this execution on the service's owning thread.
+                        Handler(Looper.getMainLooper()).post { fail(params) }
+                        throw failure
                     } finally { rewritten.recycle() }
                 }
             }
