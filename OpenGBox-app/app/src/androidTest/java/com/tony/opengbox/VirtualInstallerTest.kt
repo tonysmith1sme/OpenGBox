@@ -10,6 +10,19 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VirtualInstallerTest {
+    @Test fun repairsSelectedGuestSplits() {
+        val args = InstrumentationRegistry.getArguments()
+        val pkg = args.getString("repairPackage") ?: return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val app = requireNotNull(engine.registry.find(pkg))
+        val splits = requireNotNull(args.getString("repairSplits")).split(",").map { java.io.File(context.cacheDir, it) }
+        val stagedBase = java.io.File(context.cacheDir, "repair-base.apk")
+        java.io.File(app.apkPath).copyTo(stagedBase, overwrite = true)
+        val result = kotlinx.coroutines.runBlocking { engine.installer.installSession(stagedBase, splits) }
+        assertTrue(result.toString(), result is com.tony.opengbox.core.installer.InstallOutcome.Success)
+        assertEquals(splits.size, engine.registry.find(pkg)!!.splits.size)
+    }
     @Test fun createsAndAbandonsOnlyPrivateSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
