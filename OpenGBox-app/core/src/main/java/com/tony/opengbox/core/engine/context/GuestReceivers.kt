@@ -90,10 +90,16 @@ class GuestReceivers(private val log: (String) -> Unit = {}) {
      * @return 是否至少命中一个 receiver
      */
     fun deliver(intent: Intent, onMain: (Runnable) -> Unit = { it.run() }): Boolean {
+        // Explicit broadcasts address manifest components, never dynamically
+        // registered receiver objects (even when their class/action matches).
+        if (intent.component != null) return false
         val action = intent.action
         val scheme = intent.data?.scheme
         val targets = synchronized(this) {
-            entries.filter { it.spec.matches(action, scheme) }
+            entries.filter {
+                (intent.`package` == null || intent.`package` == it.context.packageName) &&
+                    it.spec.matches(action, scheme)
+            }
                 .map { it.receiver to it.context }
         }
         if (targets.isEmpty()) return false
