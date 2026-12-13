@@ -50,6 +50,7 @@ class GuestServiceHost(
         val instance: GuestAppInstance,
         val service: Service,
         val component: ComponentName,
+        val boundIntent: Intent,
         var connections: Int = 0,
         var binder: IBinder? = null,
         var started: Boolean = false,
@@ -484,7 +485,7 @@ class GuestServiceHost(
         // 非主线程创建的 Service，其 onDestroy 里的 Lifecycle 调用必须在主线程跑
         // （实测异常：Method handleLifecycleEvent must be called on the main thread）。
         val destroy = {
-            runCatching { r.service.onUnbind(Intent()) }
+            runCatching { r.service.onUnbind(Intent(r.boundIntent).apply { setExtrasClassLoader(r.instance.loader) }) }
             runCatching {
                 r.service.onDestroy()
             }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
@@ -908,7 +909,7 @@ class GuestServiceHost(
                     log = log,
                 )
             }
-            Running(instance, service, component, binder = binder).also { r ->
+            Running(instance, service, component, Intent(intent), binder = binder).also { r ->
                 running[key(component)] = r
                 log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
             }

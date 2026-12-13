@@ -679,3 +679,8 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ### 2026-12-13 — Preserve resolved component in remote binding token
 - Introduced GuestServiceHost.RemoteBinding(component,binder) and bindResolved; existing bindAndGet callers retain Binder-only wrapper. Agent records resolved component rather than requested package/null class and uses it for cancel/death cleanup. Implicit binding no longer depends on unbindComponent's arbitrary first-package-service fallback in this path.
 - Core/debug build passed; APK installed; four existing IPC device tests passed. Successful implicit service resolution/cleanup fixture is still missing; callback ComponentName sent to client still derives original request and needs separate handling. Per-Intent lifecycle, instance/user identity and full GBox/native audit remain incomplete.
+
+### 2026-12-13 — Retain first bind Intent for destruction callback
+- Running service record now snapshots the Intent used for its initial onBind. Existing destruction onUnbind callback receives a copy with guest extras loader instead of an empty Intent.
+- This is partial data preservation in the current single-Binder-per-component model, not full GBox filterEquals grouping: multiple filter groups, last-client onUnbind timing, started-service rebind and avoiding onUnbind on unrelated destruction remain unresolved.
+- Core/debug build passed; APK installed; four existing IPC tests passed. No successful service callback fixture covers the saved Intent yet. Full lifecycle/instance routing, original App verification and native audit remain active.
