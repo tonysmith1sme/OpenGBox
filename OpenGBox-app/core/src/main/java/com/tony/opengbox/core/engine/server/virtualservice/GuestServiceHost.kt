@@ -399,12 +399,17 @@ class GuestServiceHost(
      *
      * 调用方是 `ProcessAgent`（另一个进程的 Binder 线程），所以这里不回调任何 guest 代码。
      */
-    fun bindAndGet(intent: Intent, callerPackage: String): IBinder? {
+    data class RemoteBinding(val component: ComponentName, val binder: IBinder)
+
+    fun bindAndGet(intent: Intent, callerPackage: String): IBinder? =
+        bindResolved(intent, callerPackage)?.binder
+
+    fun bindResolved(intent: Intent, callerPackage: String): RemoteBinding? {
         // Never hold the host monitor on a Binder thread while waiting for main.
         // Guest Application/providers can synchronously start another service.
         if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val task = java.util.concurrent.FutureTask<IBinder?> {
-                bindAndGet(intent, callerPackage)
+            val task = java.util.concurrent.FutureTask<RemoteBinding?> {
+                bindResolved(intent, callerPackage)
             }
             if (!android.os.Handler(Looper.getMainLooper()).post(task)) return null
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
@@ -422,7 +427,7 @@ class GuestServiceHost(
         r.connections++
         registry.onBind(r.instance.app.instanceKey, r.component.className)
         log("crossproc: 已提供给 ${intent.`package` ?: callerPackage} → ${r.component.flattenToShortString()}")
-        binder
+        RemoteBinding(r.component, binder)
         }
     }
 

@@ -74,17 +74,17 @@ class ProcessAgent(
                     }
                     state.death = death
                     token.linkToDeath(death, 0)
-                    val result = guestServices.bindAndGet(intent, request.callerPackage)
+                    val result = guestServices.bindResolved(intent, request.callerPackage)
                     val canceled = synchronized(state) {
-                        if (result != null && !state.canceled) state.component = request.targetPackage to request.className
+                        if (result != null && !state.canceled) state.component = result.component.packageName to result.component.className
                         state.canceled
                     }
                     if (result == null || canceled) {
                         remoteBindings.remove(token, state)
                         state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
                     }
-                    if (result != null && canceled) guestServices.unbindComponent(request.targetPackage, request.className)
-                    if (canceled) null else result
+                    if (result != null && canceled) guestServices.unbindComponent(result.component.packageName, result.component.className)
+                    if (canceled) null else result?.binder
                 } catch (failure: Throwable) {
                     remoteBindings.remove(token, state)
                     state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
