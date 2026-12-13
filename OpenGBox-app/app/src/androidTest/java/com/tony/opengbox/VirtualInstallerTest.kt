@@ -60,6 +60,17 @@ class VirtualInstallerTest {
             assertEquals("fixture.example.invalid", virtual.getSessionInfo(id)?.appPackageName)
             virtual.openSession(id).use { session ->
                 assertTrue(session.names.isEmpty())
+                for (name in listOf("session.json", "session.json.bak", "session.json.new")) {
+                    var denied = false
+                    try { session.openWrite(name, 0, 1).close() }
+                    catch (expected: Exception) { denied = true }
+                    assertTrue("Metadata write must be denied: $name", denied)
+                    denied = false
+                    try { session.openRead(name).close() }
+                    catch (expected: Exception) { denied = true }
+                    assertTrue("Metadata read must be denied: $name", denied)
+                }
+                assertTrue(session.names.none { it.startsWith("session.json") })
                 val payload = ByteArray(32768) { (it % 251).toByte() }
                 session.openWrite("base.apk", 0, payload.size.toLong()).use { output ->
                     output.write(payload)

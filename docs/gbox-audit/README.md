@@ -370,3 +370,7 @@ commit此前sender.sendIntent失败会跳过状态写入，已安装session仍�
 ## session元数据文件隔离
 
 公开Session openRead/openWrite与Binder传输此前可访问session.json，getNames也只排除主文件而暴露AtomicFile备份。新增SessionFileNames两入口共用，拒绝session.json及其点后缀保留文件，getNames统一隐藏这些内部文件。测试覆盖元数据/备份/路径逃逸拒绝及合法payload接受；core单元测试与debug构建通过。尚无公开Session设备拒绝断言；元数据锁、seal、回调与恢复全链仍未完成。
+
+## 公开Session元数据隔离回归发现FileBridge关闭故障
+
+扩展createsAndAbandonsOnlyPrivateSession，经真实公开Session拒绝session.json及bak/new读写，然后合法base写入、fsync、close。设备本次失败于合法流close：IOException Failed to execute close() across bridge（VirtualInstallerTest.kt:75），尚未到读回断言。因此不能宣称Session完整可用；需定位FileBridge关闭应答/FD生命周期。元数据拒绝断言此前执行未失败，但仅为本次序列局部证据。test APK构建通过，运行测试失败已明确保留，不隐藏或跳过。
