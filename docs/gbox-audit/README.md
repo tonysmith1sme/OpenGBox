@@ -266,3 +266,7 @@ GuestPathRules默认枚举0..4，与注释声称覆盖工作资料10+不符；�
 ## 安装提交前 split 身份检查
 
 依照compat/g.q整组版本校验的依据，AppInstaller.commit在任何现有文件删除/替换前解析全部split，拒绝无法解析、包名不一致或longVersionCode不一致的条目。覆盖容器导入和虚拟session共用commit入口。core单元测试与debug构建通过；尚无错误split设备注入测试，PackageManager对纯split解析的ROM行为需继续验证。签名一致性、splitName重复及依赖关系未覆盖，安装组事务仍未完成。
+
+## split单独解析设备反证与回退
+
+新增selectedSplitArchivesExposeMatchingIdentity设备测试，在真实Play安装的kajfosz.antimatterdimensions上失败：getPackageArchiveInfo(split-0.apk,0)返回null。因此64f78bd校验会误拒绝有效split，已撤除该提交中的运行校验，恢复正常安装兼容。测试在ROM不支持单独split解析时显式Assumption跳过，不将其作为一致性通过证据。需要基于AXML/PackageLite的新解析方案后再恢复包名/版本校验；签名和组事务依然未完成。此次失败证据改变实现方向，不能继续沿用PackageManager archive接口。

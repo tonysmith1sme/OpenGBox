@@ -13,6 +13,21 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GuestComponentQueryTest {
+    @Test fun selectedSplitArchivesExposeMatchingIdentity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = requireNotNull(InstrumentationRegistry.getArguments().getString("guestPackage"))
+        val app = requireNotNull(ContainerEngine.get(context).registry.find(pkg))
+        assertTrue("Choose a split-installed guest", app.splits.isNotEmpty())
+        val base = requireNotNull(context.packageManager.getPackageArchiveInfo(app.apkPath, 0))
+        for (path in app.splits) {
+            val split = context.packageManager.getPackageArchiveInfo(path, 0)
+            org.junit.Assume.assumeNotNull(split)
+            split!!
+            assertEquals(base.packageName, split.packageName)
+            assertEquals(base.longVersionCode, split.longVersionCode)
+        }
+    }
+
     @Test fun batchPackageQueriesAgreeWithSingleQueries() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pkg = InstrumentationRegistry.getArguments().getString("guestPackage") ?: return

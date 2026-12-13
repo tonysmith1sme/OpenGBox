@@ -137,17 +137,6 @@ class AppInstaller(
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统")
         }
 
-        // Validate the entire selected set before touching an existing install.
-        for (split in splits) {
-            val archive = context.packageManager.getPackageArchiveInfo(split.absolutePath, 0)
-                ?: return InstallOutcome.Failure("无法解析 split：${split.name}")
-            val version = if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode
-                else @Suppress("DEPRECATION") archive.versionCode.toLong()
-            if (archive.packageName != info.packageName || version != info.versionCode) {
-                return InstallOutcome.Failure("split 包名或版本与 base 不一致：${split.name}")
-            }
-        }
-
         val existing = registry.find(info.packageName, instanceId)
         val pkgDir = paths.appDir(userId, info.packageName, instanceId)
         val target = paths.apkFile(userId, info.packageName, instanceId)
