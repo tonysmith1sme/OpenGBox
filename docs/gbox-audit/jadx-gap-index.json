@@ -1,0 +1,1770 @@
+{
+  "apk": "GBox_1.8.4.02.apk",
+  "sha256": "e19f71b249ae190067c52de84c586696315b8e305192c56710961fa72334f5ad",
+  "methods": [
+    {
+      "source": "client/k.java",
+      "javaLine": 726,
+      "file": "smali_classes4/com/vlite/sdk/client/k.smali",
+      "signature": "H0(Landroid/content/Context;Ljava/lang/String;II)V",
+      "start": 2267,
+      "end": 2679,
+      "sha256": "bd13353022756257fb7b353c624f7f4e22dce9bf90ea6ea76778365e2cd6605f"
+    },
+    {
+      "source": "client/k.java",
+      "javaLine": 1874,
+      "file": "smali_classes4/com/vlite/sdk/client/k.smali",
+      "signature": "disableHuaweiApiCache()V",
+      "start": 8393,
+      "end": 8613,
+      "sha256": "823d1d9de4cebb2297afd41d5a2d28b910a308563b087d297b2550a4866e7a83"
+    },
+    {
+      "source": "client/k.java",
+      "javaLine": 3107,
+      "file": "smali_classes4/com/vlite/sdk/client/k.smali",
+      "signature": "x0(Landroid/content/Context;)V",
+      "start": 16763,
+      "end": 16948,
+      "sha256": "16893ee042d95cdccd68674f6af340e88d8312f4cbe33335e659d5c51eecac9d"
+    },
+    {
+      "source": "client/hook/service/app/InstrumentationLiteApp.java",
+      "javaLine": 581,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/app/InstrumentationLiteApp.smali",
+      "signature": "f(Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "start": 3533,
+      "end": 3636,
+      "sha256": "847fb904c3737159d6bf41426d3c719875c318f03490e86714fb50759e6cb547"
+    },
+    {
+      "source": "client/hook/service/am/a.java",
+      "javaLine": 240,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/a.smali",
+      "signature": "e(Landroid/content/res/Configuration;Landroid/content/res/Configuration;Landroid/os/IBinder;Landroid/app/Activity;)I",
+      "start": 568,
+      "end": 682,
+      "sha256": "cab57a763d611b45da23bdacb8d992d7d0854213459384ab7f0c17bf79d29dbf"
+    },
+    {
+      "source": "client/hook/service/am/c.java",
+      "javaLine": 929,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/c$c0.smali",
+      "signature": "C(Landroid/content/Intent;Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 873,
+      "end": 1193,
+      "sha256": "6bfa234e15cd3a69a1778d20811a15fec04d935a85331318b76962c5b26955cc"
+    },
+    {
+      "source": "client/hook/service/am/c.java",
+      "javaLine": 1372,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/c$c0.smali",
+      "signature": "H(Landroid/content/Intent;)Z",
+      "start": 1753,
+      "end": 2029,
+      "sha256": "3cf9352fcd3fa32855910d12f08b98f87f4e70e940d60ec4c3c88967df13a898"
+    },
+    {
+      "source": "client/hook/service/am/c.java",
+      "javaLine": 4267,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/c$l0.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 152,
+      "sha256": "3d601814eabc1c33339a626ad7525e199211378dc6f9058587a43025a1aa494f"
+    },
+    {
+      "source": "client/hook/service/am/c.java",
+      "javaLine": 4806,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/c$p.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 323,
+      "sha256": "874a05cdb38176d7419d4e8d1b8bb22247928f418ae3572ea6d1384a2ae51dc7"
+    },
+    {
+      "source": "client/hook/service/am/c.java",
+      "javaLine": 5234,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/c$v0.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 512,
+      "sha256": "907fa06446d43c6f7ac0eb832ef4548c37da1d3b4824a753a54f111a3dd8ed25"
+    },
+    {
+      "source": "client/hook/service/am/f.java",
+      "javaLine": 592,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/f.smali",
+      "signature": "D(Landroid/os/Message;Ljava/lang/Object;Landroid/os/IBinder;)Z",
+      "start": 3007,
+      "end": 3976,
+      "sha256": "52869c05159e911d39969be40de82af062e19ce4450d10e687444dcfce6dd8a3"
+    },
+    {
+      "source": "client/hook/service/am/f.java",
+      "javaLine": 1586,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/am/f.smali",
+      "signature": "s(Ljava/lang/Object;Ljava/lang/Object;Landroid/os/Message;Landroid/os/IBinder;)Z",
+      "start": 8645,
+      "end": 9096,
+      "sha256": "08597578facc383a22337bdd28be3b5ebba8578885d8978485a5155c9c2ec04c"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 195,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$a1.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 157,
+      "sha256": "586e32c55d86ff9b7e23335505e5ee5131e74db2074f634df1e25c2065eca608"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 909,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$h0.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 153,
+      "sha256": "98101f2e26cbbeaea547a863bf3fe5c265bcfd01b8766cb459071b3f0fd871bc"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 1074,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$i.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 205,
+      "sha256": "b874ba7de2ccdb4223385e0577fba87c63ed56e18dd5ae7d7737c5736440921c"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 2095,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$p0.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 176,
+      "sha256": "61c4f10ee67c3387474471084cf94681845bc920b6ed5fc1826c2521c771287f"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 2291,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$r.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 350,
+      "end": 628,
+      "sha256": "535d9929033e49a533c30de6d852e7a7a1d7a6dbf3151ce70c99bb882951a996"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 3383,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a$z0.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 260,
+      "sha256": "80439c54887692b0f02eff8c3bdc76a4ffad134c71f36e4a2a321d2f38d14265"
+    },
+    {
+      "source": "client/hook/service/pm/a.java",
+      "javaLine": 3507,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/a.smali",
+      "signature": "a(I[Ljava/lang/Object;)I",
+      "start": 103,
+      "end": 256,
+      "sha256": "edf9f64fc920f074c464988b371952237ced166b3b44a52d638e13e7c5ee985c"
+    },
+    {
+      "source": "client/hook/service/pm/e.java",
+      "javaLine": 94,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/service/pm/e$b.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 146,
+      "sha256": "f10ed2aaeeaef1856e7a153fae969d9e613d21e4e04347db3013c927f3bd0203"
+    },
+    {
+      "source": "client/hook/unittest/d.java",
+      "javaLine": 275,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/unittest/d$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 298,
+      "end": 443,
+      "sha256": "aaf10374177b517bf7baa93b3e40e4011bef433e098883770651fab24d543a69"
+    },
+    {
+      "source": "client/hook/unittest/e.java",
+      "javaLine": 272,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/unittest/e$b$a.smali",
+      "signature": "findFocus(I)Landroid/view/accessibility/AccessibilityNodeInfo;",
+      "start": 109,
+      "end": 337,
+      "sha256": "482c15b097142e764286d90ba8588c768f48bf67d90b5f49a0bfc0bc2fd7a1c0"
+    },
+    {
+      "source": "client/hook/unittest/e.java",
+      "javaLine": 425,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/unittest/e$b$a.smali",
+      "signature": "getServiceInfo()Landroid/accessibilityservice/AccessibilityServiceInfo;",
+      "start": 546,
+      "end": 787,
+      "sha256": "04f5151bb11de07307ed341a5fa7c8ce5dcaad9e88d93f92c96c2fa007ac4943"
+    },
+    {
+      "source": "client/hook/unittest/e.java",
+      "javaLine": 552,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/unittest/e$b$a.smali",
+      "signature": "getWindowsOnAllDisplays()Ljava/util/List;",
+      "start": 968,
+      "end": 1165,
+      "sha256": "0b041219ad1843c94bf0b4cc98e6e43cf3acbb17c03f65253b8fb63c9b08df3e"
+    },
+    {
+      "source": "client/hook/unittest/e.java",
+      "javaLine": 755,
+      "file": "smali_classes4/com/vlite/sdk/client/hook/unittest/e$b$a.smali",
+      "signature": "setRotation(I)Z",
+      "start": 1635,
+      "end": 1860,
+      "sha256": "d043ef6f4920d06e9ccf82c5baea89fb958c760bac56338ab4c2c67546836b27"
+    },
+    {
+      "source": "server/h.java",
+      "javaLine": 413,
+      "file": "smali_classes4/com/vlite/sdk/server/h$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 403,
+      "end": 542,
+      "sha256": "409367e7924a65bd24b7d888e54182ff623533109e717905a128bb68d3c6dcc2"
+    },
+    {
+      "source": "server/j.java",
+      "javaLine": 298,
+      "file": "smali_classes4/com/vlite/sdk/server/j$b$a.smali",
+      "signature": "getServiceBinder(Ljava/lang/String;)Landroid/os/IBinder;",
+      "start": 528,
+      "end": 712,
+      "sha256": "8ad446117b37a33df4645a7800d56a8dc7a1e1f55d53d6750988568838cdb923"
+    },
+    {
+      "source": "server/virtualservice/am/g.java",
+      "javaLine": 1318,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/g.smali",
+      "signature": "b0(Lcom/vlite/sdk/server/virtualservice/am/h;Landroid/content/pm/ActivityInfo;Landroid/content/Intent;)Z",
+      "start": 5958,
+      "end": 6721,
+      "sha256": "456d499d1cfd8075db0e9bc062d4270168564fa72bf64242bcb417b6b0e42857"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 1710,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "getAppPid(Ljava/lang/String;ILjava/lang/String;)I",
+      "start": 3187,
+      "end": 3445,
+      "sha256": "7724dde1c8cd40218f83ce7f2c3705bb98c66a1b5c1717f557c3c295f56feef4"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 2051,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "getProcessPkgList(I)Ljava/util/List;",
+      "start": 4524,
+      "end": 4728,
+      "sha256": "a9740560a672227d057c23c3ea9ac1294ff11654d3a60cdd337c13bc94a996ad"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 2450,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "getTaskInfoList(Ljava/lang/String;)Ljava/util/List;",
+      "start": 5996,
+      "end": 6192,
+      "sha256": "5af0442cba688f9bba3add0597db3c2a74ef9891e624ffd390a7579ec41cf9b2"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 2936,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "killApplication(Ljava/lang/String;)V",
+      "start": 7756,
+      "end": 7966,
+      "sha256": "b2d48afa800dff941274ebb8182452ba77b2546c844b4932e54e9a0bfce0e271"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 3188,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "queryStubIdByPkgNameAndProcessName(Ljava/lang/String;Ljava/lang/String;)I",
+      "start": 8393,
+      "end": 8609,
+      "sha256": "b8229650aa175cf5b1e6ba843586917ec2e9890df90544cc1bdd416a4b9fd259"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 3390,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "resolveActivityInfo(Landroid/content/Intent;II)Landroid/content/pm/ActivityInfo;",
+      "start": 9021,
+      "end": 9245,
+      "sha256": "516c6b0fb3d27c34a32a3c534eee6f0ad5cff61c0c4eed0632ce5b7da4423dce"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 3517,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "restartAppProcess(Ljava/lang/String;Ljava/lang/String;)V",
+      "start": 9247,
+      "end": 9522,
+      "sha256": "7e2f3b261e94b431ca362b2ea24fd13b2128bbf8f9da68179de98c3e19d52eae"
+    },
+    {
+      "source": "server/virtualservice/am/n.java",
+      "javaLine": 3694,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/n$b$a.smali",
+      "signature": "setAppInactive(Ljava/lang/String;ZI)V",
+      "start": 9898,
+      "end": 10084,
+      "sha256": "3b60b932cce32d00c5797b64037034c3970b89c335b8659bfade571c333e4810"
+    },
+    {
+      "source": "server/virtualservice/am/u.java",
+      "javaLine": 1476,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/u.smali",
+      "signature": "getRunningAppProcessInfo(I)Landroid/app/ActivityManager$RunningAppProcessInfo;",
+      "start": 5529,
+      "end": 5674,
+      "sha256": "a8e6d0da8a0d7d53938523c3e49b1acd1b8f3cdbad1cd9d132d1c916ccf7010e"
+    },
+    {
+      "source": "server/virtualservice/am/u.java",
+      "javaLine": 2100,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/u.smali",
+      "signature": "m0(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/am/u$d;",
+      "start": 8268,
+      "end": 8369,
+      "sha256": "a15a857a9e60e84b5edd4d2c58aa6862c2cec6ce68f6e79764f02a9e7f2524b1"
+    },
+    {
+      "source": "server/virtualservice/am/u.java",
+      "javaLine": 2176,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/am/u.smali",
+      "signature": "needBlockPermTargetActivity()Z",
+      "start": 8667,
+      "end": 9013,
+      "sha256": "dba5826c0889ba9119f72eec63d4ac48706d8448b4d109b166540649eb31cbc4"
+    },
+    {
+      "source": "server/virtualservice/job/b.java",
+      "javaLine": 557,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/job/b.smali",
+      "signature": "g(Landroid/app/job/JobParameters;ILandroid/app/Notification;I)V",
+      "start": 458,
+      "end": 580,
+      "sha256": "5c18459527bded85981cc99ba38527e9c858035d1b0b72297886421c56675d60"
+    },
+    {
+      "source": "server/virtualservice/job/e.java",
+      "javaLine": 243,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/job/e.smali",
+      "signature": "dequeueWork(I)Landroid/app/job/JobWorkItem;",
+      "start": 624,
+      "end": 841,
+      "sha256": "1f39dbeb3856c54ae7470e1f422b7cac79d54415fcf3a4111d2dd70a2bae7c20"
+    },
+    {
+      "source": "server/virtualservice/accounts/a.java",
+      "javaLine": 313,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/a$b.smali",
+      "signature": "onResult(Landroid/os/Bundle;)V",
+      "start": 260,
+      "end": 732,
+      "sha256": "27fbfc5428f5b07a6b79d139a4d8c7a9091fd5ff2944a4dfd45265ac6400ccea"
+    },
+    {
+      "source": "server/virtualservice/accounts/a.java",
+      "javaLine": 2902,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/a.smali",
+      "signature": "L0(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;",
+      "start": 4064,
+      "end": 4207,
+      "sha256": "d6aabcf03ea2697d47c2e21e11deb9f390721ec47a6b9298ec1def32bcaa2d47"
+    },
+    {
+      "source": "server/virtualservice/accounts/a.java",
+      "javaLine": 4616,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/a.smali",
+      "signature": "k0(Landroid/accounts/IAccountManagerResponse;Ljava/lang/String;Z)V",
+      "start": 12856,
+      "end": 13090,
+      "sha256": "741b91b1d21b9c8cd590c66c9d5417b01e76a40b3c4e6c5d1168503a91368ea5"
+    },
+    {
+      "source": "server/virtualservice/accounts/a.java",
+      "javaLine": 5239,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/a.smali",
+      "signature": "s(Ljava/lang/String;)Z",
+      "start": 15799,
+      "end": 15904,
+      "sha256": "0e27643a9068dcfd5b70c3249895fa33de22a27ebef898aee35b442766641230"
+    },
+    {
+      "source": "server/virtualservice/accounts/c.java",
+      "javaLine": 1687,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/c.smali",
+      "signature": "k1(J)Z",
+      "start": 5420,
+      "end": 5534,
+      "sha256": "d07698799eaff94888b768c4e7b6235d40b340c93cc202319518a7e0d2bb4e21"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 771,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "addAccountExplicitly(Landroid/accounts/Account;Ljava/lang/String;Landroid/os/Bundle;)Z",
+      "start": 779,
+      "end": 1025,
+      "sha256": "f36859c92e4533319c83808522f85f1837e056c38cddbd7af708b35f1ef0f9f1"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 1025,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "editProperties(Landroid/accounts/IAccountManagerResponse;Ljava/lang/String;Z)V",
+      "start": 1766,
+      "end": 1982,
+      "sha256": "ef1ca1cd94acc42164854f963a78c27629a9c51f03f3a3960379368a559375a9"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 1269,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "getAccountsAndVisibilityForPackage(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;",
+      "start": 2609,
+      "end": 2804,
+      "sha256": "d9922a1514df5bd04885c5d74bc6e2901e099ca838ce66aa60db11192049f3a8"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 1379,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "getAccountsAsUser(Ljava/lang/String;ILjava/lang/String;)[Landroid/accounts/Account;",
+      "start": 2806,
+      "end": 3050,
+      "sha256": "6f945dc5a1af4c169b0025a541ae5d100a6cb3e3354d91e44ad91909ac8a162c"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 1745,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "getAuthenticatorTypes(I)[Landroid/accounts/AuthenticatorDescription;",
+      "start": 4153,
+      "end": 4351,
+      "sha256": "756917f55c3db183d6bcc4a842754862e1aa9d0fdb6382d94cb24bab8cd56b44"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 2252,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "registerAccountListener([Ljava/lang/String;Ljava/lang/String;)V",
+      "start": 6116,
+      "end": 6324,
+      "sha256": "b711008db7896d30244a8886ac361b32be7ce39cadf1b7eebc3ae4444d8c1db9"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 2587,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "setAccountVisibility(Landroid/accounts/Account;Ljava/lang/String;I)Z",
+      "start": 7172,
+      "end": 7373,
+      "sha256": "70eb66e9302f558a3c4dce73576b9c214611abf73d82d6fac5876e657dc6cf14"
+    },
+    {
+      "source": "server/virtualservice/accounts/h.java",
+      "javaLine": 2730,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/h$b$a.smali",
+      "signature": "setPassword(Landroid/accounts/Account;Ljava/lang/String;)V",
+      "start": 7559,
+      "end": 7763,
+      "sha256": "f5896c3d7d28e9938741bf37e4bb41788dc3570b37ca607138d28a06e173928a"
+    },
+    {
+      "source": "server/virtualservice/accounts/k.java",
+      "javaLine": 225,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/accounts/k.smali",
+      "signature": "a(Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "start": 346,
+      "end": 567,
+      "sha256": "f226f0064718fca590ff6df24178b5cdc2bbbab81940655a54bcd3188c624655"
+    },
+    {
+      "source": "server/virtualservice/pm/c.java",
+      "javaLine": 685,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/c.smali",
+      "signature": "c(Landroid/content/IntentFilter;Ljava/lang/String;)I",
+      "start": 2323,
+      "end": 2512,
+      "sha256": "af947f7d359f40f824bb1afa8843f75434c33c4e52d09357790327356a260478"
+    },
+    {
+      "source": "server/virtualservice/pm/j.java",
+      "javaLine": 1089,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/j.smali",
+      "signature": "m(Landroid/content/pm/PackageParser$Package;I[I)Landroid/content/pm/PackageInfo;",
+      "start": 1962,
+      "end": 3350,
+      "sha256": "977deeca0467d4f3fb3dc0762970d9b1c0f2ebb7381039dd7f803ed5780c799c"
+    },
+    {
+      "source": "server/virtualservice/pm/k.java",
+      "javaLine": 1127,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/k.smali",
+      "signature": "c(Landroid/net/Uri;Lcom/vlite/sdk/model/c;Ljava/lang/String;)Lcom/vlite/sdk/model/ResultParcel;",
+      "start": 4147,
+      "end": 4793,
+      "sha256": "91c4d275cf2c80a99f1dfd787dd29f26e05ce645c82e9edf4e07f52684c96400"
+    },
+    {
+      "source": "server/virtualservice/pm/k.java",
+      "javaLine": 1537,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/k.smali",
+      "signature": "r(Ljava/io/File;Lcom/vlite/sdk/model/c;Ljava/lang/String;)Lcom/vlite/sdk/model/ResultParcel;",
+      "start": 6819,
+      "end": 7444,
+      "sha256": "de3a255d8d626d764c4c60636e143f3d98cf198f97de9e191f71707606eaab24"
+    },
+    {
+      "source": "server/virtualservice/pm/m.java",
+      "javaLine": 326,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/m$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/pm/m;",
+      "start": 57,
+      "end": 267,
+      "sha256": "15e2df0e0d8a0bf7899700b6b94e4a88c5b542fda843eda5b6b11e685bf974cd"
+    },
+    {
+      "source": "server/virtualservice/pm/m.java",
+      "javaLine": 472,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/m$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/pm/m;)Z",
+      "start": 335,
+      "end": 492,
+      "sha256": "2a1047d3f15031780f06c8399b33f697baecc72078d2a72decddfd4a85644289"
+    },
+    {
+      "source": "server/virtualservice/pm/m.java",
+      "javaLine": 703,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/m$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 576,
+      "end": 787,
+      "sha256": "c2e640a440d164d210ed743f15dfd784ba33db6776caa91cf0c3b3f226342d82"
+    },
+    {
+      "source": "server/virtualservice/pm/n.java",
+      "javaLine": 245,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/n$b$a.smali",
+      "signature": "abandonSession(I)V",
+      "start": 53,
+      "end": 228,
+      "sha256": "a5958fa6babebb5720e7197c3186e233335896235743805d427cb632026d3736"
+    },
+    {
+      "source": "server/virtualservice/pm/n.java",
+      "javaLine": 854,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/n$b$a.smali",
+      "signature": "updateSessionAppIcon(ILandroid/graphics/Bitmap;)V",
+      "start": 2239,
+      "end": 2456,
+      "sha256": "181a62a07b92419ac96d16ef876eee7182634ebdd5aa2766b6629c07ca76e327"
+    },
+    {
+      "source": "server/virtualservice/pm/o.java",
+      "javaLine": 1365,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/o$b$a.smali",
+      "signature": "getApplicationInfoAsUser(Ljava/lang/String;II)Landroid/content/pm/ApplicationInfo;",
+      "start": 1648,
+      "end": 1891,
+      "sha256": "34b6a47e80f1ae0b9750e3663a48d2bf112172d2036ea2c05d39e91fea20e3c8"
+    },
+    {
+      "source": "server/virtualservice/pm/o.java",
+      "javaLine": 1604,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/o$b$a.smali",
+      "signature": "getInstalledPackageDetails(I)Lcom/vlite/sdk/server/virtualservice/pm/TaskStackBuilder;",
+      "start": 2631,
+      "end": 2859,
+      "sha256": "234589c4a756741f7d79d97097443aae4404d540f28d9893c1d600c218e1bf7d"
+    },
+    {
+      "source": "server/virtualservice/pm/o.java",
+      "javaLine": 2070,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/o$b$a.smali",
+      "signature": "getPackageDetailInfo(Ljava/lang/String;I)Lcom/vlite/sdk/model/PackageDetailInfo;",
+      "start": 4446,
+      "end": 4654,
+      "sha256": "df6c71c60aea52a6ec5484d4d02f5388952f812ddd07f5a3843decb78906de12"
+    },
+    {
+      "source": "server/virtualservice/pm/o.java",
+      "javaLine": 2901,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/o$b$a.smali",
+      "signature": "getReferrer(Ljava/lang/String;)Ljava/lang/String;",
+      "start": 7664,
+      "end": 7902,
+      "sha256": "7dddadf2f04d2750b27c4d78d0e4bd6cb5021b0d7cb7f7ea44876a6d3113ad31"
+    },
+    {
+      "source": "server/virtualservice/pm/o.java",
+      "javaLine": 3143,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/o$b$a.smali",
+      "signature": "getUidForSharedUser(Ljava/lang/String;)I",
+      "start": 8384,
+      "end": 8560,
+      "sha256": "42404647b65900836751a6db73959035fcef873bd10548350813f1cb8f83608c"
+    },
+    {
+      "source": "server/virtualservice/pm/p.java",
+      "javaLine": 222,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/p$b$a.smali",
+      "signature": "onPackageInstalledAsUser(ILjava/lang/String;)V",
+      "start": 313,
+      "end": 491,
+      "sha256": "6ada760471fb10a7a10b66d566807dc16c6277bf7cb1c8d6bb09f114ef8119f4"
+    },
+    {
+      "source": "server/virtualservice/pm/p.java",
+      "javaLine": 329,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/p$b$a.smali",
+      "signature": "onPackageUninstalled(Ljava/lang/String;)V",
+      "start": 493,
+      "end": 696,
+      "sha256": "c920cf517e7fd1ffebdf4db3924958ae650c128314cbac8402390adde13a1fc3"
+    },
+    {
+      "source": "server/virtualservice/pm/p.java",
+      "javaLine": 574,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/p$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/pm/p;)Z",
+      "start": 379,
+      "end": 548,
+      "sha256": "859461ac0c4738193b1995790da2aedd5392a3a40062e132010f18932169df10"
+    },
+    {
+      "source": "server/virtualservice/pm/p.java",
+      "javaLine": 721,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/p$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 582,
+      "end": 880,
+      "sha256": "948335bc7d2a35be71e8881e363dfa3aa716c1bdb9c853b4e6405b72a60e0808"
+    },
+    {
+      "source": "server/virtualservice/pm/y.java",
+      "javaLine": 1609,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/y.smali",
+      "signature": "getInstallerPackageName(Ljava/lang/String;)Ljava/lang/String;",
+      "start": 6024,
+      "end": 6248,
+      "sha256": "296a84f1427a80d84decaa234546911e2d0177ea6f8e88c1f982ca766d138dbf"
+    },
+    {
+      "source": "server/virtualservice/pm/y.java",
+      "javaLine": 2096,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/y.smali",
+      "signature": "getPackageInfoAsUser(Ljava/lang/String;II)Landroid/content/pm/PackageInfo;",
+      "start": 7468,
+      "end": 7629,
+      "sha256": "2b0d4528ff0bb5cc5cdb2fb3d78ee69a43a6ec991a0dd0c08ed6031583999d1c"
+    },
+    {
+      "source": "server/virtualservice/pm/y.java",
+      "javaLine": 3015,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/y.smali",
+      "signature": "queryBroadcastReceiversAsUser(Landroid/content/Intent;II)Ljava/util/List;",
+      "start": 10720,
+      "end": 10898,
+      "sha256": "47e99e17950d6db4dc4be2b9bdad463a66b2f944fa10a5e0a3e8f8b3a257cb42"
+    },
+    {
+      "source": "server/virtualservice/pm/y.java",
+      "javaLine": 3555,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/y.smali",
+      "signature": "resolveService(Landroid/content/Intent;Ljava/lang/String;II)Landroid/content/pm/ResolveInfo;",
+      "start": 13023,
+      "end": 13232,
+      "sha256": "45f6b9ecead8659d56191349ac08a24bd93376c80f240fedc5587268d43709e9"
+    },
+    {
+      "source": "server/virtualservice/pm/z.java",
+      "javaLine": 244,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/z.smali",
+      "signature": "g(ILjava/lang/Object;)V",
+      "start": 681,
+      "end": 769,
+      "sha256": "2dadba5707d73eb4b0e68f161213d63875af37392ed2d2e590f633e8750b0377"
+    },
+    {
+      "source": "server/virtualservice/pm/z.java",
+      "javaLine": 417,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/z.smali",
+      "signature": "h(ILjava/lang/Object;Ljava/lang/Object;)Z",
+      "start": 771,
+      "end": 917,
+      "sha256": "e8233ff6a6959d7b29b18fea47da4cb0388fc72d5136eab5cff55058155aaf48"
+    },
+    {
+      "source": "server/virtualservice/pm/verify/domain/a.java",
+      "javaLine": 169,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/verify/domain/a$b$a.smali",
+      "signature": "getDomainVerificationUserState(Ljava/lang/String;I)Landroid/content/pm/verify/domain/DomainVerificationUserState;",
+      "start": 97,
+      "end": 339,
+      "sha256": "631ecc4d335afe4f9f7b1dfc9a7ebada5bdc4164435a14220789d22776e41db3"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/a.java",
+      "javaLine": 543,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/a.smali",
+      "signature": "c(I)I",
+      "start": 579,
+      "end": 819,
+      "sha256": "50466d8bb5813144e1c4ce574f325acc5415b575d849606c1fe5f380f8bf99bd"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 836,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "I0(Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;",
+      "start": 3356,
+      "end": 3520,
+      "sha256": "f2d3aba49d42daf13bc206003118bf4967bcb20719bccf4d81a6640f72783902"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 1093,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "O0(Ljava/lang/String;Ljava/util/List;)Ljava/util/List;",
+      "start": 3828,
+      "end": 4173,
+      "sha256": "05ffecce73adf19e978fdbe65917f5415b1a912f782d9481a77d379ead742b22"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 1307,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "S0(Z)V",
+      "start": 4291,
+      "end": 4485,
+      "sha256": "7a358b2c1ba64fd7a7ae1684815c98ca435f5f7fee880ed38f1ced65db730422"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 1580,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "getAppMetadataFd()Landroid/os/ParcelFileDescriptor;",
+      "start": 5540,
+      "end": 5722,
+      "sha256": "d090e55bed3739099b3a0e9585ccda260a73781bd8a0d1887cf61d91d94ded33"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 1848,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "n0(Ljava/lang/String;)V",
+      "start": 6472,
+      "end": 6593,
+      "sha256": "211c2660cda5169668c70a8538db8fc09161a5c94aa68d9f2258463152945898"
+    },
+    {
+      "source": "server/virtualservice/pm/installer/d.java",
+      "javaLine": 2542,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/installer/d.smali",
+      "signature": "commit(Landroid/content/IntentSender;)V",
+      "start": 4900,
+      "end": 5259,
+      "sha256": "8d29638563a3e7ef5c3de6d1f8002a9c7ab3f31b22c52b0db5fc96559c52c623"
+    },
+    {
+      "source": "server/virtualservice/pm/shortcut/b.java",
+      "javaLine": 171,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/pm/shortcut/b.smali",
+      "signature": "addDynamicShortcuts(Ljava/lang/String;Landroid/content/pm/ParceledListSlice;)Z",
+      "start": 324,
+      "end": 500,
+      "sha256": "baf979479c516983281dcae999fc8051e90991ac56e0626b923932dfcc16e3b2"
+    },
+    {
+      "source": "server/virtualservice/settings/a.java",
+      "javaLine": 245,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/settings/a$b$a.smali",
+      "signature": "isDomainExist(Ljava/lang/String;)Z",
+      "start": 428,
+      "end": 608,
+      "sha256": "e0abf5db3de47f8e74773535c8257190de3d2f579ba5ad08915846f8dad7aba9"
+    },
+    {
+      "source": "server/virtualservice/settings/d.java",
+      "javaLine": 289,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/settings/d.smali",
+      "signature": "getSettingsString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+      "start": 115,
+      "end": 601,
+      "sha256": "1160235db539439f8e52a251fa5c2ebe888c211f61409b63de022bb1d0c5c905"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 688,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b$a.smali",
+      "signature": "cancelSyncAsUser(Landroid/accounts/Account;Ljava/lang/String;Landroid/content/ComponentName;I)V",
+      "start": 788,
+      "end": 987,
+      "sha256": "7584dde89037d0c8becea530e83ef72b395baa4ed94f8466a2bb9fc055aaa56d"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 902,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b$a.smali",
+      "signature": "getIsSyncable(Landroid/accounts/Account;Ljava/lang/String;)I",
+      "start": 1423,
+      "end": 1622,
+      "sha256": "68e43a95877e0319e43c72ccddea853dcf376c30709d1842d448e90198a5261b"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 1568,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b$a.smali",
+      "signature": "isSyncPendingAsUser(Landroid/accounts/Account;Ljava/lang/String;Landroid/content/ComponentName;I)Z",
+      "start": 4025,
+      "end": 4261,
+      "sha256": "74aa304af5117500f0012dd6267e90de819c503cb7ddd2a9b236ac91521a8b5f"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 2188,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b$a.smali",
+      "signature": "sync(Landroid/content/SyncRequest;)V",
+      "start": 6301,
+      "end": 6541,
+      "sha256": "efe2fac08be6bc2f9be54d183604948a510e46462837795ceb55d33bd5a123f1"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 2324,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b$a.smali",
+      "signature": "unregisterContentObserver(Landroid/database/IContentObserver;)V",
+      "start": 6722,
+      "end": 6918,
+      "sha256": "d226881482e9cc7ba7a4a33b3bec3894479747cc3f353a02740b75c630aa5c0d"
+    },
+    {
+      "source": "server/virtualservice/content/c.java",
+      "javaLine": 2448,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/c$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/content/c;",
+      "start": 121,
+      "end": 309,
+      "sha256": "371f7ef1167529d571fd6faa1804d8f02127520b8757cb9080857c5cf6ddae69"
+    },
+    {
+      "source": "server/virtualservice/content/e.java",
+      "javaLine": 2323,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/e.smali",
+      "signature": "m0(Landroid/accounts/Account;IILjava/lang/String;Landroid/os/Bundle;)V",
+      "start": 10076,
+      "end": 10188,
+      "sha256": "536159e5486693a51583f8796b368c39fc3d9d389915eb9a2b206793141ffd76"
+    },
+    {
+      "source": "server/virtualservice/content/f.java",
+      "javaLine": 1137,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/f$j.smali",
+      "signature": "o()J",
+      "start": 3018,
+      "end": 4019,
+      "sha256": "e247d93373846bbf27e1609214d97b937096d74521fa96186ae1ace5065e8170"
+    },
+    {
+      "source": "server/virtualservice/content/f.java",
+      "javaLine": 2832,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/f$n.smali",
+      "signature": "b()J",
+      "start": 206,
+      "end": 353,
+      "sha256": "2549ede076436c05b7a8c6248e84c97e7bbeb735200e9e3f78c2bbaff7fe91d9"
+    },
+    {
+      "source": "server/virtualservice/content/j.java",
+      "javaLine": 149,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/j.smali",
+      "signature": "d(Landroid/content/pm/PackageManager;I)Ljava/lang/String;",
+      "start": 324,
+      "end": 467,
+      "sha256": "b07c21e13c94d2c60b4cd7330f02820c59c04383638efb543de45c5abd4af1ba"
+    },
+    {
+      "source": "server/virtualservice/content/k.java",
+      "javaLine": 715,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/k.smali",
+      "signature": "cancelSyncAsUser(Landroid/accounts/Account;Ljava/lang/String;Landroid/content/ComponentName;I)V",
+      "start": 738,
+      "end": 984,
+      "sha256": "58cb3b1fb10cf3f7d03a682fe3a3cce5c479f184833cdd86ba614c75c7d24d62"
+    },
+    {
+      "source": "server/virtualservice/content/k.java",
+      "javaLine": 1315,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/k.smali",
+      "signature": "isSyncPendingAsUser(Landroid/accounts/Account;Ljava/lang/String;Landroid/content/ComponentName;I)Z",
+      "start": 3474,
+      "end": 3615,
+      "sha256": "1ed50904146fb5c2181fae402ccec726b05cedddb5ee8617a413d15f5e3a21f5"
+    },
+    {
+      "source": "server/virtualservice/content/k.java",
+      "javaLine": 1569,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/k.smali",
+      "signature": "removePeriodicSync(Landroid/accounts/Account;Ljava/lang/String;Landroid/os/Bundle;)V",
+      "start": 4187,
+      "end": 4346,
+      "sha256": "cadb186d6cd9a64100ce12268d692d12330dd041290669419a7e2a0c09a493b3"
+    },
+    {
+      "source": "server/virtualservice/content/k.java",
+      "javaLine": 1984,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/k.smali",
+      "signature": "setSyncAutomaticallyAsUser(Landroid/accounts/Account;Ljava/lang/String;ZI)V",
+      "start": 5395,
+      "end": 5595,
+      "sha256": "5c651fa1cf61c580d2a48bd7fb97ae33d074c279dbe1a534e4b7b8b995afbf5d"
+    },
+    {
+      "source": "server/virtualservice/content/VSyncRecord.java",
+      "javaLine": 528,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/content/VSyncRecord$SyncRecordKey.smali",
+      "signature": "equals(Ljava/lang/Object;)Z",
+      "start": 196,
+      "end": 345,
+      "sha256": "2bc1f0dc8ae38e16e14b901df3d40afaaa67ee7ec6f4735e3331daca747a0392"
+    },
+    {
+      "source": "server/virtualservice/security/a.java",
+      "javaLine": 335,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/security/a$b$a.smali",
+      "signature": "list([Ljava/lang/String;ILjava/lang/String;)[Ljava/lang/String;",
+      "start": 606,
+      "end": 818,
+      "sha256": "5946e9997b20680fe7a77fa1a5477b6b4cb25ea31c1b14c3f3d82e457c699921"
+    },
+    {
+      "source": "server/virtualservice/security/a.java",
+      "javaLine": 610,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/security/a$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/security/a;)Z",
+      "start": 383,
+      "end": 573,
+      "sha256": "a524a74b5460eebe28dd9fb66b80eb275e53e652d73107be276eadf7f3c8db45"
+    },
+    {
+      "source": "server/virtualservice/security/a.java",
+      "javaLine": 768,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/security/a$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 613,
+      "end": 910,
+      "sha256": "6e6a16d3b9a0f3c29f17804cac435190fc125f2422393d2ae3af02ac895245b3"
+    },
+    {
+      "source": "server/virtualservice/local/a.java",
+      "javaLine": 472,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/local/a$b$a.smali",
+      "signature": "setConfiguration(Landroid/content/res/Configuration;)V",
+      "start": 1259,
+      "end": 1497,
+      "sha256": "e5cff41768cd17bd806e0a62f196da7f15d9e03982d9277c64601d1bf9f0d6c6"
+    },
+    {
+      "source": "server/virtualservice/local/a.java",
+      "javaLine": 678,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/local/a$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/local/a;",
+      "start": 69,
+      "end": 302,
+      "sha256": "ba0c80741b8ac958e8d2378badde6553d1a57888cd512e120d3541c7eda9df91"
+    },
+    {
+      "source": "server/virtualservice/location/a.java",
+      "javaLine": 335,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/location/a$b$a.smali",
+      "signature": "locationCallbackFinished(Landroid/location/ILocationListener;)V",
+      "start": 605,
+      "end": 796,
+      "sha256": "3df4c0444acd99d3e83c2360a73ba446c01808c81125f509907b49b799d6ca24"
+    },
+    {
+      "source": "server/virtualservice/location/a.java",
+      "javaLine": 506,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/location/a$b$a.smali",
+      "signature": "removeUpdates(Landroid/location/ILocationListener;Landroid/app/PendingIntent;Ljava/lang/String;)V",
+      "start": 1003,
+      "end": 1248,
+      "sha256": "6905adaf8614d7518e86503b7165a1e1cce2da1a8030e8e776a690c24e1e7f6b"
+    },
+    {
+      "source": "server/virtualservice/location/a.java",
+      "javaLine": 826,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/location/a$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/location/a;)Z",
+      "start": 321,
+      "end": 473,
+      "sha256": "e601966f5c5520ef8a2431f3234c6e9e54ac2e11e57a55a24ae5d475dcc6f5e9"
+    },
+    {
+      "source": "server/virtualservice/net/a.java",
+      "javaLine": 507,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/a$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/net/a;)Z",
+      "start": 275,
+      "end": 459,
+      "sha256": "ad7dc3b4bbd08bfb7135511fa1144809f3ff3ef1758f5adab45a01e98dd981e0"
+    },
+    {
+      "source": "server/virtualservice/net/a.java",
+      "javaLine": 554,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/a$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 516,
+      "end": 1172,
+      "sha256": "6e8ff37893d1731653325586041fe89a31186825fed81027531ffa50fd0da2d8"
+    },
+    {
+      "source": "server/virtualservice/net/b.java",
+      "javaLine": 446,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/b$b$a.smali",
+      "signature": "deleteVpnProfile(Ljava/lang/String;)V",
+      "start": 269,
+      "end": 452,
+      "sha256": "e06713c64612426d63a8b30d93681e0c477d22c41c2a9d886366cd879ee74139"
+    },
+    {
+      "source": "server/virtualservice/net/b.java",
+      "javaLine": 712,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/b$b$a.smali",
+      "signature": "getVpnConfig(I)Lcom/android/internal/net/VpnConfig;",
+      "start": 1169,
+      "end": 1375,
+      "sha256": "b60fccfc8171d175652958f408b81d647449be2a2ec241ccac6df4658e27a247"
+    },
+    {
+      "source": "server/virtualservice/net/b.java",
+      "javaLine": 794,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/b$b$a.smali",
+      "signature": "getVpnLockdownAllowlist(I)Ljava/util/List;",
+      "start": 1377,
+      "end": 1560,
+      "sha256": "988b405fea70602e0b4cce5e2a1237f681a8c0ae3caa1766d6c2e5f7c1266891"
+    },
+    {
+      "source": "server/virtualservice/net/b.java",
+      "javaLine": 1197,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/b$b$a.smali",
+      "signature": "removeVpnAddress(Ljava/lang/String;I)Z",
+      "start": 2735,
+      "end": 2965,
+      "sha256": "7527a17a9d537fa95e0e7c7e63253d487cee053e2170d0d2e3472219a75e11ad"
+    },
+    {
+      "source": "server/virtualservice/net/b.java",
+      "javaLine": 1445,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/b$b$a.smali",
+      "signature": "startVpnProfile(Ljava/lang/String;)V",
+      "start": 3723,
+      "end": 3888,
+      "sha256": "3112be10aa8ba3009b1d1de0291700d6183735003efb5d79080dcf478fd21770"
+    },
+    {
+      "source": "server/virtualservice/net/e.java",
+      "javaLine": 304,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/e$c.smali",
+      "signature": "equals(Ljava/lang/Object;)Z",
+      "start": 53,
+      "end": 196,
+      "sha256": "ef64af831cbd0eeba1c97b5f9b117425ae76050c686223a760a8c97cced8495f"
+    },
+    {
+      "source": "server/virtualservice/net/e.java",
+      "javaLine": 639,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/e.smali",
+      "signature": "m0(Landroid/os/Message;Landroid/os/Message;Ljava/lang/Class;)V",
+      "start": 713,
+      "end": 984,
+      "sha256": "28e126d3906be1d2be6148240c17aefc0bd168d3dbdf24a675ab50b048b8022e"
+    },
+    {
+      "source": "server/virtualservice/net/e.java",
+      "javaLine": 834,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/net/e.smali",
+      "signature": "q0(Landroid/os/Message;Ljava/lang/Class;)Ljava/lang/Object;",
+      "start": 1321,
+      "end": 1523,
+      "sha256": "89c7d4f8194296c003c864bbb54adc5daa8c229ef688df0c4ba44dd46ca665ab"
+    },
+    {
+      "source": "server/virtualservice/credentials/h.java",
+      "javaLine": 606,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/h$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 539,
+      "end": 817,
+      "sha256": "bd112fbe21c1a40cca752fad2310e9ea0bc754233b7c5cc7b074e21bc64851e6"
+    },
+    {
+      "source": "server/virtualservice/credentials/i.java",
+      "javaLine": 217,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/i$b$a.smali",
+      "signature": "onError(Ljava/lang/String;Ljava/lang/String;)V",
+      "start": 260,
+      "end": 449,
+      "sha256": "aa5b3facf6fd3bffc4d7528e806f6594d588cfb74c642820c2e33567c2be92fc"
+    },
+    {
+      "source": "server/virtualservice/credentials/i.java",
+      "javaLine": 436,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/i$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/credentials/i;",
+      "start": 63,
+      "end": 263,
+      "sha256": "7f38ccf386222f4b9ab72b08694b474683886a308200340863ac1b1ae4201265"
+    },
+    {
+      "source": "server/virtualservice/credentials/i.java",
+      "javaLine": 564,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/i$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 550,
+      "end": 913,
+      "sha256": "cbcabff9b168b6440bede2aa3b860498a7635a59bb9127502c9db65e5ba0cdb8"
+    },
+    {
+      "source": "server/virtualservice/credentials/j.java",
+      "javaLine": 420,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/j$b$a.smali",
+      "signature": "executeGetCredential(Landroid/credentials/GetCredentialRequest;Lcom/vlite/sdk/server/virtualservice/credentials/l;Ljava/lang/String;)Landroid/os/ICancellationSignal;",
+      "start": 544,
+      "end": 812,
+      "sha256": "679887db8b097b8c7f290e55128c713279bc4a4a1af69bc432824048151acf68"
+    },
+    {
+      "source": "server/virtualservice/credentials/j.java",
+      "javaLine": 1094,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/j$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/credentials/j;)Z",
+      "start": 292,
+      "end": 451,
+      "sha256": "9ba327e5426db5e19435e2144479da755e4ddb56486bb8822eccd1a6f72c8bff"
+    },
+    {
+      "source": "server/virtualservice/credentials/k.java",
+      "javaLine": 276,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/k$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/credentials/k;",
+      "start": 59,
+      "end": 266,
+      "sha256": "fb02edd1aa232c97159ba72158accc9eccb82b88a5440f911c563e1b9a5a00af"
+    },
+    {
+      "source": "server/virtualservice/credentials/k.java",
+      "javaLine": 595,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/k$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 502,
+      "end": 749,
+      "sha256": "f3050ea4aa0561f1c98f7d652b5a0631807f446cffbffa51ceb1e1541b3e8a41"
+    },
+    {
+      "source": "server/virtualservice/credentials/l.java",
+      "javaLine": 465,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/l$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/credentials/l;)Z",
+      "start": 321,
+      "end": 520,
+      "sha256": "03032741b895b20f00b5cf565db6716672f9dcf1ccc6c6161f1735f2a011818f"
+    },
+    {
+      "source": "server/virtualservice/credentials/m.java",
+      "javaLine": 348,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/m$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/credentials/m;",
+      "start": 59,
+      "end": 247,
+      "sha256": "c54800a414e09b3fddb0664843e141e63cf1c2784c999c0236a9f7da864d9fae"
+    },
+    {
+      "source": "server/virtualservice/credentials/m.java",
+      "javaLine": 703,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/m$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 561,
+      "end": 843,
+      "sha256": "02b1048c18a77a83b6d0341220482a7b83cf87eec39222f4f16f4bbcede9f559"
+    },
+    {
+      "source": "server/virtualservice/credentials/n.java",
+      "javaLine": 459,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/n$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/virtualservice/credentials/n;",
+      "start": 59,
+      "end": 291,
+      "sha256": "3f335122d8128e16101a96b466a0b0abb5064b133e3fc515b3d0d14e7aa5a324"
+    },
+    {
+      "source": "server/virtualservice/credentials/r.java",
+      "javaLine": 216,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/r.smali",
+      "signature": "a(Landroid/credentials/RegisterCredentialDescriptionRequest;Ljava/lang/String;)V",
+      "start": 364,
+      "end": 558,
+      "sha256": "0702480a9b80fbf549047801a4ef2165286af6d8472d505d892466800d8c46b8"
+    },
+    {
+      "source": "server/virtualservice/credentials/VirtualCredentialManagerService.java",
+      "javaLine": 2326,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/VirtualCredentialManagerService.smali",
+      "signature": "t1(JLjava/util/List;Ljava/util/List;)V",
+      "start": 8931,
+      "end": 9595,
+      "sha256": "62f7865fcb1665bc436cde968f988a180ce0ab6fad776e15259adf5b6c2a1cbf"
+    },
+    {
+      "source": "server/virtualservice/credentials/impl/BeginGetCredentialTransport.java",
+      "javaLine": 263,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/credentials/impl/BeginGetCredentialTransport.smali",
+      "signature": "onSuccess(Landroid/service/credentials/BeginGetCredentialResponse;)V",
+      "start": 544,
+      "end": 735,
+      "sha256": "b099e4d5f4e68d80f8b1b8c30c45e35a8fe2395b6b65dbdf816230b35ab3bfea"
+    },
+    {
+      "source": "server/virtualservice/permission/a.java",
+      "javaLine": 176,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/permission/a$b$a.smali",
+      "signature": "checkPermission(Ljava/lang/String;Ljava/lang/String;)I",
+      "start": 80,
+      "end": 243,
+      "sha256": "881c71359a77a990b6f3b3b63d09e82d1f49e14efdacd5de52a37bed56a6ae42"
+    },
+    {
+      "source": "server/virtualservice/permission/a.java",
+      "javaLine": 519,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/permission/a$b.smali",
+      "signature": "setDefaultImpl(Lcom/vlite/sdk/server/virtualservice/permission/a;)Z",
+      "start": 309,
+      "end": 487,
+      "sha256": "0ccd57f2b14d3de182314fd36d076f69f9caf3a5f24c506178a5e74477dc83d5"
+    },
+    {
+      "source": "server/virtualservice/notification/a.java",
+      "javaLine": 574,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/notification/a$b$a.smali",
+      "signature": "dealNotificationId(ILjava/lang/String;Ljava/lang/String;I)I",
+      "start": 1137,
+      "end": 1324,
+      "sha256": "7f14517d33b1fa926746678f4c9edcb8ddecec4a983cbbf1c71d369b46fb2af4"
+    },
+    {
+      "source": "server/virtualservice/notification/a.java",
+      "javaLine": 778,
+      "file": "smali_classes4/com/vlite/sdk/server/virtualservice/notification/a$b$a.smali",
+      "signature": "getAllListeners()Ljava/util/List;",
+      "start": 1899,
+      "end": 2101,
+      "sha256": "6abe6a4f0f678b7229e193e43b790e066ed5187b309abc4836432f949a3f4392"
+    },
+    {
+      "source": "server/customservice/broadcast/e.java",
+      "javaLine": 266,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/broadcast/e$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/customservice/broadcast/e;",
+      "start": 57,
+      "end": 277,
+      "sha256": "e507091aadf48cf77ba1db1eae3367bc63e71b3b3ebe8f4f7cc27c0daf9de348"
+    },
+    {
+      "source": "server/customservice/telecom/a.java",
+      "javaLine": 487,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/a$b$a.smali",
+      "signature": "resolveGuestConnectionService(Ljava/lang/String;)Landroid/content/ComponentName;",
+      "start": 1237,
+      "end": 1468,
+      "sha256": "c2d483007ec935b38a18b4316c6ddb88ac98ec9b3982d2b3fc8a0600237811f6"
+    },
+    {
+      "source": "server/customservice/telecom/a.java",
+      "javaLine": 573,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/a$b$a.smali",
+      "signature": "unregisterPhoneAccount(Landroid/telecom/PhoneAccountHandle;Ljava/lang/String;I)V",
+      "start": 1470,
+      "end": 1654,
+      "sha256": "fb7ca46408985bb3180cf65bad0f134e4517af168910125bc13efee99aeb7bef"
+    },
+    {
+      "source": "server/customservice/telecom/b.java",
+      "javaLine": 312,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/b.smali",
+      "signature": "p0(Landroid/telecom/PhoneAccount;)Z",
+      "start": 411,
+      "end": 544,
+      "sha256": "ceda1eeaea508365af0d03b7be44b30de3ea9d4520d3547dc960df679902d14f"
+    },
+    {
+      "source": "server/customservice/telecom/b.java",
+      "javaLine": 462,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/b.smali",
+      "signature": "r0(Landroid/telecom/PhoneAccount;)Ljava/lang/String;",
+      "start": 546,
+      "end": 706,
+      "sha256": "1ac2b95a26f4525e2ca7b739b6ebd71fc1cc25f92adfdf9b12d015eae5ed5046"
+    },
+    {
+      "source": "server/customservice/telecom/b.java",
+      "javaLine": 800,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/b.smali",
+      "signature": "v0(Landroid/telecom/PhoneAccountHandle;Landroid/telecom/PhoneAccountHandle;)Z",
+      "start": 1302,
+      "end": 1521,
+      "sha256": "fca7cc7a14defaa507fcc4d82a516a2782663276e4c80c96607383af0036b58d"
+    },
+    {
+      "source": "server/customservice/telecom/b.java",
+      "javaLine": 973,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/b.smali",
+      "signature": "createHostPhoneAccount(Landroid/telecom/PhoneAccount;Ljava/lang/String;I)Landroid/telecom/PhoneAccount;",
+      "start": 2061,
+      "end": 2680,
+      "sha256": "fa3b821a6113e14d53b0ed897ea12b3aadc77dbce6008c82a7a02da9854e9b7a"
+    },
+    {
+      "source": "server/customservice/telecom/b.java",
+      "javaLine": 989,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/telecom/b.smali",
+      "signature": "findReservedStubId(Ljava/lang/String;Ljava/lang/String;)I",
+      "start": 2682,
+      "end": 2975,
+      "sha256": "f8d047f3b15289ce3e8f1d46fea81c4894a2a54eaf45e24b2465125151782a07"
+    },
+    {
+      "source": "server/customservice/device/a.java",
+      "javaLine": 352,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/device/a.smali",
+      "signature": "updateDeviceInfo(Lcom/vlite/sdk/model/DeviceEnvInfo;)V",
+      "start": 762,
+      "end": 963,
+      "sha256": "1bf2e94985f2131eaea08a919949acefac89e90abca7b4f0da791d240d45b20a"
+    },
+    {
+      "source": "server/customservice/device/b.java",
+      "javaLine": 207,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/device/b$b$a.smali",
+      "signature": "setDeviceInfo(Lcom/vlite/sdk/model/DeviceEnvInfo;Z)V",
+      "start": 321,
+      "end": 503,
+      "sha256": "3984070d5c2c128957f4d112af15503083c4c007389971017d090608c6245dde"
+    },
+    {
+      "source": "server/customservice/device/b.java",
+      "javaLine": 466,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/device/b$b.smali",
+      "signature": "asInterface(Landroid/os/IBinder;)Lcom/vlite/sdk/server/customservice/device/b;",
+      "start": 61,
+      "end": 249,
+      "sha256": "dcb1b7c0148976bceac6ade427dcbd58f0aa85c79fa2e1d76be2eb6774ed6590"
+    },
+    {
+      "source": "server/customservice/config/a.java",
+      "javaLine": 249,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/config/a.smali",
+      "signature": "m0()Lcom/vlite/sdk/model/ConfigurationContext;",
+      "start": 825,
+      "end": 990,
+      "sha256": "74ef41d77473386bf3f513ca124e16e7a688809c460cde7a2ae64ff4822af19c"
+    },
+    {
+      "source": "server/customservice/config/b.java",
+      "javaLine": 239,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/config/b$b$a.smali",
+      "signature": "getPackageConfiguration(Ljava/lang/String;)Lcom/vlite/sdk/model/PackageConfiguration;",
+      "start": 374,
+      "end": 570,
+      "sha256": "4d611e3edca2e7698915d00cf3d7e69ae4bcd31adb02e45f0a5c5340ae9edf53"
+    },
+    {
+      "source": "server/customservice/config/b.java",
+      "javaLine": 729,
+      "file": "smali_classes4/com/vlite/sdk/server/customservice/config/b$b.smali",
+      "signature": "onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z",
+      "start": 508,
+      "end": 1006,
+      "sha256": "e3d4fcba9d3779177caf54fb37271cbe874711883580b32f5ba32c03c67d8d16"
+    },
+    {
+      "source": "server/proxy/CameraContentProviderProxy.java",
+      "javaLine": 406,
+      "file": "smali_classes4/com/vlite/sdk/server/proxy/CameraContentProviderProxy.smali",
+      "signature": "openTypedAssetFile(Landroid/net/Uri;Ljava/lang/String;Landroid/os/Bundle;Landroid/os/CancellationSignal;)Landroid/content/res/AssetFileDescriptor;",
+      "start": 1198,
+      "end": 1358,
+      "sha256": "a276ae1ab20dad37ab6b630ac00756c7fcd891224f7715b07576ea7e8f01f811"
+    },
+    {
+      "source": "server/proxy/ContentProviderProxy.java",
+      "javaLine": 139,
+      "file": "smali_classes4/com/vlite/sdk/server/proxy/ContentProviderProxy.smali",
+      "signature": "a(Lcom/vlite/sdk/server/proxy/ContentProviderProxy$a;)Landroid/content/ContentProviderClient;",
+      "start": 38,
+      "end": 256,
+      "sha256": "e78e99fa49cace9bc000a8a7d56dcfb621c00806c34b0098554896a74bc558ae"
+    },
+    {
+      "source": "server/proxy/ContentProviderProxy.java",
+      "javaLine": 490,
+      "file": "smali_classes4/com/vlite/sdk/server/proxy/ContentProviderProxy.smali",
+      "signature": "openTypedAssetFile(Landroid/net/Uri;Ljava/lang/String;Landroid/os/Bundle;Landroid/os/CancellationSignal;)Landroid/content/res/AssetFileDescriptor;",
+      "start": 1313,
+      "end": 1519,
+      "sha256": "2f68a1abe0baa152a554257f698948406bde787443f5eb7d4f14ceebd3433621"
+    },
+    {
+      "source": "gms/a.java",
+      "javaLine": 323,
+      "file": "smali_classes4/com/vlite/sdk/gms/a.smali",
+      "signature": "f(Ljava/lang/String;)Z",
+      "start": 2242,
+      "end": 2344,
+      "sha256": "5260654dbb73339cf03f4a1de210f1b5c9a1f477226e4bcc39aed9e64e5d34e6"
+    },
+    {
+      "source": "model/DeviceEnvInfo.java",
+      "javaLine": 556,
+      "file": "smali_classes4/com/vlite/sdk/model/DeviceEnvInfo.smali",
+      "signature": "B(Ljava/lang/String;Ljava/lang/String;)V",
+      "start": 2845,
+      "end": 2945,
+      "sha256": "3c3cee603a3533dcff2c763c1765ae3d15ef0dfbcd3e78acd01b0fcc366cf9fb"
+    },
+    {
+      "source": "p000/b8.java",
+      "javaLine": 169,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/b8$d.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 160,
+      "sha256": "ee515bbbf994d8c96772fbe2afd8afe3b96ed15ade70187ebb6a88ea75e4f1af"
+    },
+    {
+      "source": "p000/b8.java",
+      "javaLine": 699,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/b8.smali",
+      "signature": "l([Ljava/lang/Object;)V",
+      "start": 364,
+      "end": 532,
+      "sha256": "df4414268b824fda8004455c37679d63243a9412583049c585f20a4b6ef39779"
+    },
+    {
+      "source": "p000/b8.java",
+      "javaLine": 924,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/b8.smali",
+      "signature": "n([Ljava/lang/Object;Ljava/lang/Integer;)V",
+      "start": 658,
+      "end": 833,
+      "sha256": "e98e3af232f92f41f986af7422e96f1e741e264535c7d76c0aa1c2548d198798"
+    },
+    {
+      "source": "p000/c6.java",
+      "javaLine": 233,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/c6$c.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 50,
+      "end": 220,
+      "sha256": "db0cd0cb4185fad21d0e1cbfbeb85dc488f66339677b04b4d54e8540741c30b1"
+    },
+    {
+      "source": "p000/e.java",
+      "javaLine": 120,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/e$b.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 162,
+      "sha256": "f6fd7e637518584db63c58b14a0ecd8b8259c50beff54f0ef8758a18db095713"
+    },
+    {
+      "source": "p000/e0.java",
+      "javaLine": 142,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/e0$c$a.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 181,
+      "sha256": "dcd7995aa20e7d483093e8cfd8e340bba4abab04899f308fd4f3c3ba5ac5b562"
+    },
+    {
+      "source": "p000/f7.java",
+      "javaLine": 225,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/f7$b.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 185,
+      "sha256": "91e3fc3f2299e8139a0c573ac9415d3a3211a6d2551d293f6aa541196f3dc587"
+    },
+    {
+      "source": "p000/f7.java",
+      "javaLine": 594,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/f7.smali",
+      "signature": "E(Ljava/lang/String;)Ljava/lang/String;",
+      "start": 870,
+      "end": 1062,
+      "sha256": "03a655f0042e578445387daddbf5b1e9e38f6bf978ac50b22a41882a943e1226"
+    },
+    {
+      "source": "p000/h7.java",
+      "javaLine": 664,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/h7$e.smali",
+      "signature": "G(Ljava/lang/String;)Z",
+      "start": 1799,
+      "end": 1924,
+      "sha256": "42850535945679b8559f9b71c998f72ed0648987910e94fbe32131f69c97102d"
+    },
+    {
+      "source": "p000/h7.java",
+      "javaLine": 1320,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/h7.smali",
+      "signature": "v([Ljava/lang/Object;)Ljava/lang/String;",
+      "start": 1629,
+      "end": 1818,
+      "sha256": "784d69f1c498072f8fc1db03c6d3188c54087eb9ac9e4fe5db054ae18bef6c8c"
+    },
+    {
+      "source": "p000/i7.java",
+      "javaLine": 33,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/i7$a.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 392,
+      "sha256": "1bf0c9bffb6cf5605993c7903400097aad86dff8610094bc17351a8eda15c104"
+    },
+    {
+      "source": "p000/j0.java",
+      "javaLine": 167,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/j0$b.smali",
+      "signature": "w(Ljava/lang/Object;)Ljava/util/List;",
+      "start": 316,
+      "end": 531,
+      "sha256": "7941968786ddd1aa0720d61bfb34d1fac7758f845de095f372d2b31bf269fdb8"
+    },
+    {
+      "source": "p000/k6.java",
+      "javaLine": 100,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/k6$a.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 149,
+      "sha256": "7067d3dfc675dcd4e7242da998d8b35a8ab4026febec9c2c99d8405b5e63c4eb"
+    },
+    {
+      "source": "p000/l7.java",
+      "javaLine": 331,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/l7$f.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 209,
+      "sha256": "34b75cab9a7cb62e0d71054ae83dd33ac911b142c61117870a673dae14aa4d61"
+    },
+    {
+      "source": "p000/l7.java",
+      "javaLine": 489,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/l7$j.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 173,
+      "sha256": "e404d6faec2c033df1d893248c3327158218cba8d26697106d4b2a4f0e339210"
+    },
+    {
+      "source": "p000/q8.java",
+      "javaLine": 275,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/q8.smali",
+      "signature": "t(Ljava/lang/String;I)Landroid/app/usage/StorageStats;",
+      "start": 167,
+      "end": 281,
+      "sha256": "720fbe7d6aa30a6a9fe36ed16534b0a6d21a3387d3bb8b06f4a1b590f48455d0"
+    },
+    {
+      "source": "p000/s8.java",
+      "javaLine": 875,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/s8.smali",
+      "signature": "D()Ljava/lang/String;",
+      "start": 509,
+      "end": 600,
+      "sha256": "709524f216959d078b945a1b7dda24dec9ef16a8b17e32ac099704bb0998e6c4"
+    },
+    {
+      "source": "p000/t4.java",
+      "javaLine": 305,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/t4$c.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 161,
+      "sha256": "613390d66af6ea1c6d54975531f191aa13369bd4eda75361b26edf66021c5437"
+    },
+    {
+      "source": "p000/t4.java",
+      "javaLine": 483,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/t4$f.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 47,
+      "end": 213,
+      "sha256": "975c8cd17f46f8df20e970c446a55676ea692e0f9b58737535c433821835c1c8"
+    },
+    {
+      "source": "p000/u4.java",
+      "javaLine": 192,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/u4$a.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 350,
+      "end": 551,
+      "sha256": "a3a476d0de83f24d7f0759e515dc12e4c5ed55665c1cd5fe44edfe0d221445ae"
+    },
+    {
+      "source": "p000/v5.java",
+      "javaLine": 464,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/v5$l.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 50,
+      "end": 218,
+      "sha256": "988d1c4ad6461284ae5e754d91a1e12e2de50dcc06b895a11b8258d516099a31"
+    },
+    {
+      "source": "p000/w3.java",
+      "javaLine": 97,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/w3$a.smali",
+      "signature": "hasNext()Z",
+      "start": 75,
+      "end": 165,
+      "sha256": "aa13017a8ef050157eb6a0c924bc39b5e8f045c500398955b1d8e5f14f8799f6"
+    },
+    {
+      "source": "p000/y3.java",
+      "javaLine": 135,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/y3$a.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 237,
+      "sha256": "2f833114d805b4154a2f7c4163964a79c3213ebdc40f08019ddd6fffdb35501e"
+    },
+    {
+      "source": "p000/y3.java",
+      "javaLine": 340,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/y3$e.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 202,
+      "sha256": "fe917f3fb20d19712161a0903dd6a77a3fba86671219add718cd48fab365f15b"
+    },
+    {
+      "source": "p000/y3.java",
+      "javaLine": 831,
+      "file": "smali_classes4/com/vlite/sdk/ІӀӏ/y3$m.smali",
+      "signature": "b(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 41,
+      "end": 289,
+      "sha256": "c2469e58cd7d8a79f2b8738da2f813ad1b8b54503165b935e6b7d1aa99df4602"
+    },
+    {
+      "source": "proxy/a.java",
+      "javaLine": 220,
+      "file": "smali_classes4/com/vlite/sdk/proxy/a.smali",
+      "signature": "i(III)Ljava/lang/String;",
+      "start": 688,
+      "end": 785,
+      "sha256": "954746642c7f5ffb6585478bd2b525001e1ac3a133e378738964226cc42c0284"
+    },
+    {
+      "source": "proxy/b.java",
+      "javaLine": 105,
+      "file": "smali_classes4/com/vlite/sdk/proxy/b.smali",
+      "signature": "b(Landroid/content/ComponentName;Landroid/os/IBinder;)Lcom/vlite/sdk/proxy/StubService$c;",
+      "start": 181,
+      "end": 284,
+      "sha256": "20a49ba1fab6f89742c25e6bb3f0cf2e6cf4782c9477ba7a9de68185708e2c6a"
+    },
+    {
+      "source": "proxy/ChooseTypeAndAccountActivity.java",
+      "javaLine": 529,
+      "file": "smali_classes4/com/vlite/sdk/proxy/ChooseTypeAndAccountActivity.smali",
+      "signature": "onActivityResult(IILandroid/content/Intent;)V",
+      "start": 1974,
+      "end": 2390,
+      "sha256": "98596d71ab10dc2165a914044ed543c272cd49656ab5d5f9948ed7166f9cff53"
+    },
+    {
+      "source": "proxy/ChooseTypeAndAccountActivity.java",
+      "javaLine": 962,
+      "file": "smali_classes4/com/vlite/sdk/proxy/ChooseTypeAndAccountActivity.smali",
+      "signature": "run(Landroid/accounts/AccountManagerFuture;)V",
+      "start": 3721,
+      "end": 4003,
+      "sha256": "5d7dcfbb42554dd0a80220bf2c146c971ee9af03e96064dd712790bacae22ed5"
+    },
+    {
+      "source": "proxy/g.java",
+      "javaLine": 199,
+      "file": "smali_classes4/com/vlite/sdk/proxy/g.smali",
+      "signature": "a(Landroid/content/Intent;)Landroid/content/Intent;",
+      "start": 40,
+      "end": 241,
+      "sha256": "d5ca64c047f31e7c16d4d09421b95df4e0f49a4305438161675fedac6647c699"
+    },
+    {
+      "source": "proxy/g.java",
+      "javaLine": 468,
+      "file": "smali_classes4/com/vlite/sdk/proxy/g.smali",
+      "signature": "c(Landroid/content/Intent;)Landroid/content/Intent;",
+      "start": 481,
+      "end": 682,
+      "sha256": "ba89ea4ba83b97cccece87368a519f56d592edb322128ec437c04ed92e385a47"
+    },
+    {
+      "source": "proxy/GPAddAccountActivity.java",
+      "javaLine": 152,
+      "file": "smali_classes4/com/vlite/sdk/proxy/GPAddAccountActivity.smali",
+      "signature": "onActivityResult(IILandroid/content/Intent;)V",
+      "start": 541,
+      "end": 837,
+      "sha256": "399d06f3d165637ce1ad1895ca96fd13b8ac7654df27a3fbc0bdfcbd1f2daf0f"
+    },
+    {
+      "source": "proxy/RequestPermissionsActivity.java",
+      "javaLine": 424,
+      "file": "smali_classes4/com/vlite/sdk/proxy/RequestPermissionsActivity.smali",
+      "signature": "i(I[Ljava/lang/String;[I)V",
+      "start": 1191,
+      "end": 1372,
+      "sha256": "7104463156841a672e8c22a093bd1979ecbb3dbc7cf7c91a5308c169411ab0eb"
+    },
+    {
+      "source": "proxy/ResolverActivity.java",
+      "javaLine": 1020,
+      "file": "smali_classes4/com/vlite/sdk/proxy/ResolverActivity.smali",
+      "signature": "k(Landroid/content/pm/ResolveInfo;Landroid/content/Intent;Z)V",
+      "start": 1291,
+      "end": 2350,
+      "sha256": "f874f96b577e1c6230efadf8e8e39e05bb8c36d52ab8ce1f4dd2654e18d39e53"
+    },
+    {
+      "source": "proxy/StubService.java",
+      "javaLine": 504,
+      "file": "smali_classes4/com/vlite/sdk/proxy/StubService.smali",
+      "signature": "n(Ljava/lang/Class;Landroid/os/Binder;Ljava/lang/String;)Landroid/os/Binder;",
+      "start": 1648,
+      "end": 1856,
+      "sha256": "d6260b441006d67964aa5b96d6eb3221c5fd557629f3f5055b24f0f0fa6ec5c4"
+    }
+  ]
+}
