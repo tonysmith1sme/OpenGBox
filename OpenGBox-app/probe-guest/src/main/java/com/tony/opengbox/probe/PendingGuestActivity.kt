@@ -99,6 +99,7 @@ class PendingGuestActivity : Activity() {
                         }
                     }
                     kind.endsWith("Stack") -> requestFrom.startActivities(arrayOf(page, alias.setFlags(0)))
+                    kind.endsWith("Unscoped") -> requestFrom.startActivity(page.setComponent(null))
                     kind.endsWith("Alias") -> requestFrom.startActivity(alias)
                     else -> requestFrom.startActivity(page)
                 }

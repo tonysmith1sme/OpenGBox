@@ -449,7 +449,7 @@ object GmsResolver {
         return null
     }
 
-    private fun syntheticServices(
+    internal fun syntheticServices(
         state: GmsPackageState,
         intent: android.content.Intent?,
     ): List<android.content.pm.ResolveInfo> {

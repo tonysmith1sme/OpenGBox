@@ -672,7 +672,9 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         val calling = args.indexOfFirst { it is String && it in containers }
         val caller = if (calling < 0) null else args[calling] as String
         var changed = false
-        fun route(original: Intent): Intent {
+        fun route(request: Intent): Intent {
+            val original = if (request.component == null && request.`package` == null)
+                GuestActivityLaunch.local(request, activityPackages()) else request
             val spec = IntentSpec(original.component?.packageName, original.component?.className,
                 original.action, caller, original.`package`)
             val guest = GuestIntentRouter.route(spec, containers, hostPackage) as? IntentRoute.Guest

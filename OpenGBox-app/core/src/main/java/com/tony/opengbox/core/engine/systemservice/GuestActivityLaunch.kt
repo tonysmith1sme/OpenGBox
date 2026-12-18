@@ -12,6 +12,13 @@ import com.tony.opengbox.core.engine.proxy.StubRegistry
 /** Shared by application/service contexts and Activity start calls.
  * Only a package-scoped MAIN request can fall back to a launcher. */
 internal object GuestActivityLaunch {
+    fun local(intent: Intent, pm: PackageManager): Intent {
+        if (intent.component != null || intent.`package` != null) return intent
+        val component = (pm as? com.tony.opengbox.core.engine.gms.compat.GuestPackageManager)
+            ?.uniqueLocalActivity(intent) ?: return intent
+        return Intent(intent).setComponent(component)
+    }
+
     @Suppress("DEPRECATION")
     fun wrap(
         original: Intent, host: String, target: PendingIntentRoute.Target,

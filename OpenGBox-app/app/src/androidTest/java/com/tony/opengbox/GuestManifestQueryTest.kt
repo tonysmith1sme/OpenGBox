@@ -85,6 +85,55 @@ class GuestManifestQueryTest {
         assertNull(pm.getLaunchIntentForPackage(pkg))
     }
 
+    @Test fun unscopedQueriesIncludeOnlyVisibleComponentsAndDoNotChangeTheInput() {
+        val request = target().setPackage(null)
+        val defaults = PackageManager.MATCH_DEFAULT_ONLY
+        val page = ComponentName(pkg, "$pkg.StateGuestActivity")
+        assertEquals(page, (pm as GuestPackageManager).uniqueLocalActivity(request))
+        assertEquals(page.className, pm.resolveActivity(request, defaults)?.activityInfo?.name)
+        assertEquals("$pkg.PendingGuestService", pm.resolveService(request, 0)?.serviceInfo?.name)
+        assertEquals("$pkg.PendingGuestReceiver", pm.queryBroadcastReceivers(request, 0).single().activityInfo.name)
+        assertEquals(1, pm.queryIntentServices(request, 0).size)
+        assertTrue(pm.queryIntentServices(request, defaults).single().isDefault)
+        val background = Intent(request).setAction("fixture.BACKGROUND")
+        assertEquals("$pkg.WorkerGuestReceiver", pm.queryBroadcastReceivers(background, 0).single().activityInfo.name)
+        assertTrue(pm.queryBroadcastReceivers(background, defaults).isEmpty())
+        assertNull(request.component)
+        assertNull(request.`package`)
+        val selector = Intent("fixture.OTHER").apply { this.selector = request }
+        assertEquals(page.className, pm.queryIntentActivities(selector, defaults).single().activityInfo.name)
+        assertTrue(pm.queryIntentActivities(request, PackageManager.MATCH_SYSTEM_ONLY).isEmpty())
+        assertTrue(pm.queryIntentActivities(target(), PackageManager.MATCH_SYSTEM_ONLY).isEmpty())
+        val foreign = GuestPackageManager(context.packageManager, state.copy(callerPackage = "fixture.other"))
+        assertTrue(foreign.queryIntentActivities(request, 0).isEmpty())
+        assertTrue(foreign.queryIntentServices(request, 0).isEmpty())
+        assertTrue(foreign.queryBroadcastReceivers(request, 0).isEmpty())
+        assertNull(foreign.uniqueLocalActivity(request))
+        pm.setComponentEnabledSetting(page, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0)
+        assertTrue(pm.queryIntentActivities(request, defaults).isEmpty())
+        assertNull(pm.uniqueLocalActivity(request))
+    }
+
+    @Test fun deviceDefaultsRemainInControlAndEachGuestPackageAppearsOnce() {
+        val caller = app.copy(instanceId = 2)
+        val both = GmsPackageState(listOf(app, caller), engine.gmsProfile()).forCaller(caller)
+        val view = GuestPackageManager(context.packageManager, both)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val expected = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+        val actual = view.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+        assertNotNull(expected)
+        assertEquals(expected!!.activityInfo.name, actual?.activityInfo?.name)
+        assertNull(view.uniqueLocalActivity(home))
+        val all = view.queryIntentActivities(launcher, 0)
+        val own = all.filter { it.activityInfo.packageName == pkg }.map { it.activityInfo.name }
+        assertEquals(own.toSet(), view.queryIntentActivities(launcher.setPackage(pkg), 0)
+            .map { it.activityInfo.name }.toSet())
+        assertTrue(own.isNotEmpty())
+        assertEquals(own.size, own.distinct().size)
+        assertTrue(all.any { it.activityInfo.packageName != pkg })
+    }
+
     @Test fun packageFiltersResolveEachKindWithNoSystemInstall() {
         val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER
         val resolved = pm.queryIntentActivities(target(), flags).single()

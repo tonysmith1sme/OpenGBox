@@ -57,6 +57,8 @@ class PendingGuestDeliveryTest {
     }
     @Test fun directPackageBroadcast() = send("direct", true)
     @Test fun applicationContextPreservesActivityPayload() = send("screenContext")
+    @Test fun contextOpensTheSoleLocalHandlerWithoutAnExplicitPackage() = send("screenContextUnscoped")
+    @Test fun activityOpensTheSoleLocalHandlerWithoutAnExplicitPackage() = send("screenActivityUnscoped")
     @Test fun activityResolvesAPackageScopedAlias() = send("screenActivityAlias")
     @Test fun missingPackageLinksDoNotLaunchAnUnrelatedScreen() {
         send("screenContextMissing")

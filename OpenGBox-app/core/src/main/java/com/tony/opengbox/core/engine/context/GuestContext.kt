@@ -951,7 +951,8 @@ class GuestContext(
 
     // ---- M2 续：Activity 跳转（Context 路径）----
 
-    private fun routeActivity(intent: Intent): Intent {
+    private fun routeActivity(request: Intent): Intent {
+        val intent = com.tony.opengbox.core.engine.systemservice.GuestActivityLaunch.local(request, packageManager)
         val pkg = intent.component?.packageName ?: intent.`package` ?: return Intent(intent)
         if (pkg != guestPackage && pkg !in containerPackages()) return Intent(intent)
         val engine = com.tony.opengbox.core.ContainerEngine.get(baseContext)

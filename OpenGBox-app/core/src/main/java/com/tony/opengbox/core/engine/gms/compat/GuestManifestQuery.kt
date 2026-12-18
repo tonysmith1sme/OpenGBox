@@ -38,6 +38,7 @@ internal object GuestManifestQuery {
         val explicit = selected.component
         val pkg = explicit?.packageName ?: selected.`package` ?: return null
         val app = state.installed(pkg) ?: return null
+        if (flags and PackageManager.MATCH_SYSTEM_ONLY != 0) return emptyList()
         if (selected.`package` != null && selected.`package` != pkg) return emptyList()
         val hits = if (explicit != null) listOf(Hit(explicit.className, null, 0, false))
         else entries(base, app).asSequence().filter { it.kind == kind }.mapNotNull { entry ->
