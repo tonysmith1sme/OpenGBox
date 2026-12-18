@@ -54,6 +54,44 @@ class PackagePublicationTest {
         }
     }
 
+    @Test fun identityFollowsTheDestinationOnlyAcrossUpdates() {
+        val f = Fixture(temp.newFolder())
+        val original = f.install()
+        assertTrue(original.installationId.isNotBlank())
+        assertEquals(original.installedAt, original.firstInstalledAt)
+        val update = f.install()
+        assertTrue(update.installedAt > original.installedAt)
+        assertEquals(original.firstInstalledAt, update.firstInstalledAt)
+        assertEquals(original.installationId, update.installationId)
+        assertEquals(update, AppRegistry(f.paths.registryFile(0)).find(pkg))
+        val second = f.publication.exclusive {
+            publish(update.copy(instanceId = 2), payload("second"), emptyList())
+        }
+        assertNotEquals(update.installationId, second.installationId)
+        assertEquals(second.installedAt, second.firstInstalledAt)
+        f.registry.remove(pkg, 2)
+        val fresh = f.publication.exclusive {
+            publish(second, payload("fresh"), emptyList())
+        }
+        assertNotEquals(second.installationId, fresh.installationId)
+        assertEquals(update, f.registry.find(pkg))
+    }
+
+    @Test fun preMigrationRecordKeepsTheOriginalTimeAndExistingCallbacks() {
+        val f = Fixture(temp.newFolder())
+        f.registry.upsert(desired().copy(installedAt = 17, firstInstalledAt = 17))
+        val file = f.paths.registryFile(0)
+        val document = org.json.JSONObject(file.readText())
+        val rows = document.getJSONArray("apps")
+        rows.getJSONObject(0).remove("installationId")
+        rows.getJSONObject(0).remove("firstInstalledAt")
+        file.writeText(document.toString())
+        val current = f.install()
+        assertEquals("", current.installationId)
+        assertEquals(17L, current.firstInstalledAt)
+        assertTrue(current.installedAt > current.firstInstalledAt)
+    }
+
     @Test fun verificationReadsStagedCopiesBeforeAnyLiveFileChanges() {
         val f = Fixture(temp.newFolder())
         val prior = f.install()

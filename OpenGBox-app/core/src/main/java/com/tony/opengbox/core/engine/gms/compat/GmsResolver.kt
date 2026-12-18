@@ -115,6 +115,8 @@ object GmsPackageSynthesizer {
     ): PackageInfo =
         PackageInfo().apply {
             packageName = app.packageName
+            firstInstallTime = app.firstInstalledAt
+            lastUpdateTime = app.installedAt
             this.versionCode = versionCode.toInt()
             this.versionName = versionName
             if (android.os.Build.VERSION.SDK_INT >= 28) {

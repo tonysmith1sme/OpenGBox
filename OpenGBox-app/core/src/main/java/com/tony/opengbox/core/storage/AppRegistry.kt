@@ -158,6 +158,8 @@ class AppRegistry(private val file: File) {
         put("minSdk", app.minSdk)
         put("targetSdk", app.targetSdk)
         put("installedAt", app.installedAt)
+        put("firstInstalledAt", app.firstInstalledAt)
+        put("installationId", app.installationId)
         put("apkPath", app.apkPath)
         put("iconPath", app.iconPath ?: JSONObject.NULL)
         put("launchComponent", app.launchComponent ?: JSONObject.NULL)
@@ -181,6 +183,8 @@ class AppRegistry(private val file: File) {
         minSdk = o.optInt("minSdk", 0),
         targetSdk = o.optInt("targetSdk", 0),
         installedAt = o.optLong("installedAt"),
+        firstInstalledAt = o.optLong("firstInstalledAt", o.optLong("installedAt")),
+        installationId = o.optString("installationId", ""),
         apkPath = o.optString("apkPath"),
         iconPath = if (o.isNull("iconPath")) null else o.optString("iconPath"),
         launchComponent = if (o.isNull("launchComponent")) null else o.optString("launchComponent"),

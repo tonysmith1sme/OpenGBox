@@ -80,7 +80,11 @@ internal class PackagePublication(
                 check(file.isFile && file.length() > 0)
                 File(appDir, file.name).absolutePath
             }
-            val app = desired.copy(installedAt = stamp, apkPath = File(appDir, "base.apk").absolutePath,
+            // Desired may be a copy of the source instance. Only an existing
+            // destination registration can carry over its installation identity.
+            val app = desired.copy(installedAt = stamp, firstInstalledAt = previous?.firstInstalledAt ?: stamp,
+                installationId = previous?.installationId ?: java.util.UUID.randomUUID().toString(),
+                apkPath = File(appDir, "base.apk").absolutePath,
                 iconPath = iconPath, splits = splitPaths, signatures = signers)
             val changes = JSONArray()
             if (obb.isNotEmpty()) {
