@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
+        <activity android:name=".StateGuestActivity" android:exported="false" />
         <service android:name=".PendingGuestService" android:exported="false" />
         <service android:name=".BindingGuestService" android:exported="false" />
         <service android:name=".ProbeJobService" android:exported="false"

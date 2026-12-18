@@ -54,6 +54,8 @@ class GuestActivityHost(private val host: Activity) {
     )
 
     private var guest: Activity? = null
+    private var savedStateOwner: String? = null
+    private var stopped = false
     private var guestContext: GuestContext? = null
     private var guestApplication: android.app.Application? = null
 
@@ -210,6 +212,7 @@ class GuestActivityHost(private val host: Activity) {
     fun start(
         app: InstalledApp,
         container: ViewGroup,
+        savedPage: Bundle? = null,
         componentOverride: String? = null,
         originalIntentUri: String? = null,
         originalIntentEnvelope: Intent? = null,
@@ -254,6 +257,10 @@ class GuestActivityHost(private val host: Activity) {
             val intent = envelope?.let { GuestIntentEnvelope.restore(it, instance.loader).setComponent(cn) }
                 ?: buildGuestIntent(cn, originalIntentUri).apply { setExtrasClassLoader(instance.loader) }
             val activity = instance.componentFactory.activity(instance.loader, cn.className, intent)
+            val owner = "${app.processKey}/${app.installedAt}/${cn.className}"
+            savedStateOwner = owner
+            val restored = savedPage?.takeIf { it.getString("owner") == owner }
+                ?.getBundle("state")?.apply { classLoader = instance.loader }
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
                 name = cn.className
@@ -317,7 +324,7 @@ class GuestActivityHost(private val host: Activity) {
             // notification 服务改写（NotificationBridge）逐步收敛。
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
             val createError = runCatching {
-                invokeLifecycle(activity, "onCreate", Bundle::class.java to null)
+                invokeLifecycle(activity, "onCreate", Bundle::class.java to restored)
             }.exceptionOrNull()
             if (createError != null) {
                 val root = generateSequence(createError as Throwable?) { it.cause }.last()
@@ -347,8 +354,11 @@ class GuestActivityHost(private val host: Activity) {
                 }
             }
             invokeLifecycle(activity, "onStart")
-            invokeLifecycle(activity, "onResume")
-            steps += "生命周期: onCreate → onStart → onResume"
+            if (restored != null) {
+                invokeLifecycle(activity, "onRestoreInstanceState", Bundle::class.java to restored)
+            }
+            invokeLifecycle(activity, "onPostCreate", Bundle::class.java to restored)
+            steps += "生命周期: onCreate → onStart → onPostCreate"
 
             // 6) 把 guest 的画面挂进来
             val decor = activity.window?.decorView
@@ -558,6 +568,27 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
+    fun savePage(): Bundle? {
+        val current = guest ?: return null
+        val owner = savedStateOwner ?: return null
+        val state = Bundle().apply { classLoader = current.javaClass.classLoader }
+        invokeLifecycle(current, "onSaveInstanceState", Bundle::class.java to state)
+        return Bundle().apply {
+            putString("owner", owner)
+            putBundle("state", state)
+        }
+    }
+
+    fun restartIfStopped() {
+        val current = guest ?: return
+        if (!stopped) return
+        stopped = false
+        guard {
+            invokeLifecycle(current, "onRestart")
+            invokeLifecycle(current, "onStart")
+        }
+    }
+
     fun resume() {
         // 容器页必须跟随 guest 的生命周期：guest 自己已经 finish 了（典型是
         // "跳转到新页面然后 finish()" 的路由页），宿主页就不能再活着——
@@ -631,7 +662,12 @@ class GuestActivityHost(private val host: Activity) {
 
     fun pause() = guard { guest?.let { invokeLifecycle(it, "onPause") } }
 
-    fun stop() = guard { guest?.let { invokeLifecycle(it, "onStop") } }
+    fun stop() = guard {
+        guest?.let {
+            stopped = true
+            invokeLifecycle(it, "onStop")
+        }
+    }
 
     fun destroy() = guard {
         // 先把搬进宿主窗口的 SurfaceView 摘掉，再销毁页面（避免图层/引用留给下一页）
@@ -806,13 +842,19 @@ class GuestActivityHost(private val host: Activity) {
             }
         }.getOrNull()
         val config: Configuration = ctx.resources.configuration
+        // The first IBinder is the activity's own token. The later assist
+        // and shareable tokens have different meanings and stay unset.
+        val pageToken = runCatching {
+            com.tony.opengbox.core.engine.reflect.HiddenApi.getInstanceObject(host, "mToken") as? IBinder
+        }.getOrNull()
+        var firstToken = true
 
         val args = method.parameterTypes.map { type ->
             when {
                 type == Context::class.java -> ctx
                 type.name.endsWith("ActivityThread") -> thread
                 type == Instrumentation::class.java -> instr
-                type == IBinder::class.java -> null
+                type == IBinder::class.java && firstToken -> pageToken.also { firstToken = false }
                 type == Int::class.javaPrimitiveType -> 0
                 type == Boolean::class.javaPrimitiveType -> false
                 type == Application::class.java -> guestApplication ?: ctx.applicationContext as? Application

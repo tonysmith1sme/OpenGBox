@@ -25,6 +25,12 @@ class PendingGuestActivity : Activity() {
             .putExtra("fixed", "creator")
         try {
             val token = when (kind) {
+                "activity", "recreate" -> PendingIntent.getActivity(
+                    this, request, callback.setClass(this, StateGuestActivity::class.java)
+                        .putExtra("recreate", kind == "recreate")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS), flags,
+                )
                 "broadcast", "async" -> PendingIntent.getBroadcast(
                     this, request, callback.setClass(this, PendingGuestReceiver::class.java)
                         .putExtra("async", kind == "async"), flags,
@@ -43,8 +49,9 @@ class PendingGuestActivity : Activity() {
 @Suppress("DEPRECATION")
 private fun Intent.reply() = getParcelableExtra<ResultReceiver>("reply")
 
-internal fun Intent.report(kind: String, resultCode: Int = 0) {
+internal fun Intent.report(kind: String, resultCode: Int = 0, details: Bundle? = null) {
     reply()?.send(2, Bundle().also {
+        if (details != null) it.putAll(details)
         it.putString("kind", kind)
         it.putString("component", component?.className)
         it.putString("action", action)

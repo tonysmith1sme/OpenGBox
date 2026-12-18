@@ -43,6 +43,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }
     /** guest 实例键（结果回传/多开路由用）。 */
     private var guestInstanceKey: String = ""
+    private val savedGuestPage = "com.tony.opengbox.guestPage"
 
     /**
      * 画中画承接点（见 [GuestPipBridge]）。
@@ -130,8 +131,10 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     /** 系统回调 → guest 的 onNewIntent（launchMode 复用时走这里）。 */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         val host = guestHost ?: return
+        val owner = runCatching { resolveGuest(intent) }.getOrNull() ?: return
+        if (owner.processKey != guestInstanceKey) return
+        if (intent.getStringExtra(EXTRA_COMPONENT) != this.intent.getStringExtra(EXTRA_COMPONENT)) return
         Logger.i("onNewIntent：${intent.component?.className}")
         runCatching { host.dispatchNewIntent(intent) }
             .onFailure { Logger.w("onNewIntent 分发失败：${it.message}") }
@@ -145,6 +148,21 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }.getOrDefault(false)
     private var container: FrameLayout? = null
 
+    private fun resolveGuest(envelope: Intent): com.tony.opengbox.core.engine.model.InstalledApp? {
+        val engine = ContainerEngine.get(this)
+        if (envelope.hasExtra(PendingIntentRoute.KEY_KIND)) {
+            val delivery = PendingIntentProxy.decode(this, envelope, javaClass)
+            require(delivery.kind == PendingIntentRoute.ACTIVITY)
+            val target = delivery.original.component ?: return null
+            require(target.className == envelope.getStringExtra(EXTRA_COMPONENT))
+            delivery.checkAccess(delivery.instance.packageManager.getActivityInfo(target, 0))
+            return delivery.instance.app
+        }
+        val pkg = envelope.getStringExtra(EXTRA_PACKAGE) ?: return null
+        return engine.registry.find(pkg, envelope.getIntExtra(EXTRA_INSTANCE, 1))
+            ?.takeIf { it.userId == engine.settings.currentUserId }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -157,6 +175,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         Logger.i("container page in process=$processName (pid=${android.os.Process.myPid()})")
 
         val root = FrameLayout(this)
+        // Guest view state belongs to its own window and class loader.
+        root.isSaveFromParentEnabled = false
         setContentView(root)
         // 容器异常被容忍后，让本页重新测量/绘制（否则宿主首帧可能不提交，停在系统 splash）
         // 窗口 attach 检查：没有应用窗口时，屏幕上是壁纸/系统图层（之前所有"黑屏"都是这个）
@@ -183,19 +203,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
 
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
-        val instanceId = intent.getIntExtra(EXTRA_INSTANCE, 1)
         val typedSender = intent.hasExtra(PendingIntentRoute.KEY_KIND)
-        val app = runCatching {
-            val engine = ContainerEngine.get(this)
-            if (typedSender) {
-                val delivery = PendingIntentProxy.decode(this, intent, javaClass)
-                require(delivery.kind == PendingIntentRoute.ACTIVITY)
-                delivery.original.component?.let { component ->
-                    delivery.checkAccess(delivery.instance.packageManager.getActivityInfo(component, 0))
-                }
-                delivery.instance.app
-            } else engine.registry.find(pkg, instanceId) ?: engine.registry.find(pkg)
-        }.getOrNull()
+        val app = runCatching { resolveGuest(intent) }.getOrNull()
 
         if (app == null) {
             showDiagnostics(
@@ -213,6 +222,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val host = GuestActivityHost(this)
         guestHost = host
+        guestInstanceKey = app.processKey
         if (!typedSender && intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
             val originalUri = intent.getStringExtra(EXTRA_ORIGINAL_URI)
             val componentHint = intent.getStringExtra(EXTRA_COMPONENT)
@@ -235,6 +245,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         val outcome = host.start(
             app = app,
             container = root,
+            savedPage = savedInstanceState?.getBundle(savedGuestPage),
             componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
             originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
             originalIntentEnvelope = intent,
@@ -441,6 +452,18 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         hook == null -> "\n框架 Hook：安装失败（异常）"
         hook.installed -> "\n框架 Hook：${hook.target} 已接管"
         else -> "\n框架 Hook：不可用（${hook.note}）——多页面跳转将退回单页模式"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        runCatching { guestHost?.savePage() }
+            .onSuccess { page -> if (page != null) outState.putBundle(savedGuestPage, page) }
+            .onFailure { Logger.w("保存应用页面失败 ${it.javaClass.simpleName}") }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        guestHost?.restartIfStopped()
     }
 
     override fun onResume() {

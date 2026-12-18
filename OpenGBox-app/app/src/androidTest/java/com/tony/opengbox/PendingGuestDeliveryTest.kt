@@ -25,6 +25,9 @@ class PendingGuestDeliveryTest {
     @Test fun foregroundService() = send("foreground")
     @Test fun manifestBroadcast() = send("broadcast")
     @Test fun asyncManifestBroadcast() = send("async")
+    @Test fun mutableActivity() = send("activity")
+    @Test fun immutableActivity() = send("activity", immutable = true)
+    @Test fun recreateWithGuestOnlyParcelable() = send("recreate")
 
     @Suppress("DEPRECATION")
     private fun send(kind: String, immutable: Boolean = false) {
@@ -68,7 +71,17 @@ class PendingGuestDeliveryTest {
             val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
             assertEquals(2, received.first)
             with(received.second) {
-                if (kind == "broadcast" || kind == "async") {
+                if (kind == "activity" || kind == "recreate") {
+                    assertEquals(kind, getString("kind"))
+                    assertEquals("$pkg.StateGuestActivity", getString("component"))
+                    if (kind == "recreate") {
+                        assertEquals("saved-$request", getString("created"))
+                        assertEquals("saved-$request", getString("restored"))
+                        assertEquals("create,start,restore,postCreate,resume", getString("lifecycle"))
+                    } else {
+                        assertEquals("create,start,postCreate,resume", getString("lifecycle"))
+                    }
+                } else if (kind == "broadcast" || kind == "async") {
                     assertEquals(kind, getString("kind"))
                     assertEquals("$pkg.PendingGuestReceiver", getString("component"))
                     assertEquals(42, getInt("resultCode"))

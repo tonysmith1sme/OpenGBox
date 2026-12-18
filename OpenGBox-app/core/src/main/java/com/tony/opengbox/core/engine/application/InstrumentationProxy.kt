@@ -32,6 +32,12 @@ class InstrumentationProxy(
     private val hostContext: Context,
 ) : Instrumentation() {
 
+    // Only activities that this proxy actually instantiated belong to a
+    // guest. A package prefix also matches the host's own probe APK.
+    private val pages = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Activity, GuestAppInstance>(),
+    )
+
     init {
         // 复制原对象的内部字段：否则继承来的隐藏方法（execStartActivity 等）会 NPE
         listOf("mThread", "mInstrContext", "mAppContext", "mComponent").forEach { name ->
@@ -66,7 +72,7 @@ class InstrumentationProxy(
         return runCatching {
             val engine = ContainerEngine.get(hostContext)
             val app = engine.registry.find(guestPkg, intent?.getIntExtra(EXTRA_INSTANCE, 1) ?: 1)
-                ?: engine.registry.find(guestPkg)
+                ?.takeIf { it.userId == engine.settings.currentUserId }
                 ?: error("guest 不在容器库：$guestPkg")
             val instance = GuestAppRuntime.get(app, hostContext) {
                 Logger.i("instrumentation: $it")
@@ -78,7 +84,7 @@ class InstrumentationProxy(
             )
             val envelope = requireNotNull(intent)
             val original = GuestIntentEnvelope.restore(envelope, instance.loader)
-            instance.componentFactory.activity(instance.loader, target, original)
+            instance.componentFactory.activity(instance.loader, target, original).also { pages[it] = instance }
         }.getOrElse { t ->
             android.util.Log.i(
                 "OpenGBoxTrace",
@@ -91,7 +97,10 @@ class InstrumentationProxy(
     // ---- 生命周期：全部转发给原对象 ----
 
     override fun callActivityOnCreate(activity: Activity?, icicle: Bundle?) {
-        if (activity != null) bindGuestIdentity(activity)
+        if (activity != null) pages[activity]?.let { instance ->
+            icicle?.classLoader = instance.loader
+            bindGuestIdentity(activity, instance)
+        }
         base.callActivityOnCreate(activity, icicle)
     }
 
@@ -115,20 +124,10 @@ class InstrumentationProxy(
      * 之后 Activity 里所有 `getApplication()` / `getResources()` / `getPackageManager()`
      * 都回到 guest 自己 —— 这正是 GBox 的 InstrumentationProxy 做的事。
      */
-    private fun bindGuestIdentity(activity: Activity) {
-        // 容器自己的页面（Slot 页 / ProxyActivity）不能被认成 guest：
-        // guest 的 startActivity 会被我们改写成 `Slot1Activity`，那一页要照常跑容器逻辑。
-        // 注意不能用 `activity.packageName` 判断 —— 这一步发生在绑定之前，
-        // 那时 `mBase` 还是宿主 Context，guest 页面也会报宿主包名。
-        if (activity.javaClass.name.startsWith("com.tony.opengbox.")) return
-
+    private fun bindGuestIdentity(activity: Activity, instance: GuestAppInstance) {
         val intent = activity.intent ?: return
-        val guestPkg = LaunchClassResolver.guestPackage(intent) ?: return
         val engine = ContainerEngine.get(hostContext)
-        val app = engine.registry.find(guestPkg, intent.getIntExtra(EXTRA_INSTANCE, 1))
-            ?: engine.registry.find(guestPkg)
-            ?: return
-        val instance = GuestAppRuntime.get(app, hostContext) { Logger.i("instrumentation: $it") }
+        val app = instance.app
         activity.intent = GuestIntentEnvelope.restore(intent, instance.loader)
 
         // 框架 Hook 必须就位：托管路径不经过 ProxyActivity，没人替我们装 AMS 代理。
@@ -231,21 +230,28 @@ class InstrumentationProxy(
 
     override fun callActivityOnStop(activity: Activity?) = base.callActivityOnStop(activity)
 
-    override fun callActivityOnDestroy(activity: Activity?) = base.callActivityOnDestroy(activity)
+    override fun callActivityOnDestroy(activity: Activity?) {
+        try { base.callActivityOnDestroy(activity) } finally { if (activity != null) pages.remove(activity) }
+    }
 
     override fun callActivityOnSaveInstanceState(activity: Activity, outState: Bundle) =
         base.callActivityOnSaveInstanceState(activity, outState)
 
-    override fun callActivityOnRestoreInstanceState(activity: Activity, savedInstanceState: Bundle) =
+    override fun callActivityOnRestoreInstanceState(activity: Activity, savedInstanceState: Bundle) {
+        pages[activity]?.let { savedInstanceState.classLoader = it.loader }
         base.callActivityOnRestoreInstanceState(activity, savedInstanceState)
+    }
 
     override fun callActivityOnNewIntent(activity: Activity?, intent: Intent?) {
-        if (activity == null || intent == null || activity.javaClass.name.startsWith("com.tony.opengbox.") ||
-            LaunchClassResolver.guestPackage(intent) == null) {
+        val instance = activity?.let { pages[it] }
+        if (instance == null || intent == null || LaunchClassResolver.guestPackage(intent) == null) {
             base.callActivityOnNewIntent(activity, intent)
             return
         }
-        val original = GuestIntentEnvelope.restore(intent, activity.classLoader)
+        val owner = instance.app
+        if (LaunchClassResolver.guestPackage(intent) != owner.packageName ||
+            intent.getIntExtra(EXTRA_INSTANCE, 1) != owner.instanceId) return
+        val original = GuestIntentEnvelope.restore(intent, instance.loader)
         base.callActivityOnNewIntent(activity, original)
     }
 
