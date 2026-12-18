@@ -5,6 +5,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobCallbackContractTest {
+    @Test fun allNamespaceOperationsAreIsolatedByInstanceAndSupportTheDefaultKey() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
+        val ctor = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
+            .getDeclaredConstructor(android.content.Context::class.java, String::class.java,
+                android.app.job.JobScheduler::class.java, String::class.java, Integer.TYPE, Integer.TYPE)
+        val pkg = "fixture.scope"
+        fun scheduler(id: Int) = ctor.newInstance(context, pkg, delegate, null, 0, id) as android.app.job.JobScheduler
+        val first = scheduler(1)
+        val second = scheduler(2)
+        val name = "work/fetch"
+        val jobs = listOf(first, first.forNamespace(name), first.forNamespace("other"),
+            second, second.forNamespace(name))
+        try {
+            for ((marker, scheduler) in jobs.withIndex()) {
+                val job = android.app.job.JobInfo.Builder(72, android.content.ComponentName(pkg, "$pkg.Worker"))
+                    .setMinimumLatency(3600000)
+                    .setExtras(android.os.PersistableBundle().apply { putInt("marker", marker) }).build()
+                assertEquals(1, scheduler.schedule(job))
+                assertNotEquals(android.app.job.JobScheduler.PENDING_JOB_REASON_INVALID_JOB_ID, scheduler.getPendingJobReason(72))
+                assertEquals(android.app.job.JobScheduler.PENDING_JOB_REASON_INVALID_JOB_ID, scheduler.getPendingJobReason(985317))
+            }
+            val list = first.forNamespace("other").pendingJobsInAllNamespaces
+            assertEquals(setOf(null, name, "other"), list.keys)
+            assertEquals(setOf(0, 1, 2), list.values.flatten().map { it.extras.getInt("marker") }.toSet())
+            assertTrue(list.values.flatten().all { it.id == 72 && it.service.packageName == pkg })
+            assertEquals(delegate.canRunUserInitiatedJobs(), first.canRunUserInitiatedJobs())
+            first.forNamespace(name).cancelInAllNamespaces()
+            assertTrue(first.pendingJobsInAllNamespaces.isEmpty())
+            assertEquals(setOf(null, name), second.pendingJobsInAllNamespaces.keys)
+            assertEquals(4, second.forNamespace(name).getPendingJob(72)?.extras?.getInt("marker"))
+        } finally {
+            jobs.forEach { it.cancel(72) }
+        }
+    }
+
     @Test fun dequeueReplyInspectionPreservesPayloadAndPosition() {
         val type = Class.forName("com.tony.opengbox.core.engine.systemservice.JobWorkReply")
         val instance = type.getField("INSTANCE").get(null)

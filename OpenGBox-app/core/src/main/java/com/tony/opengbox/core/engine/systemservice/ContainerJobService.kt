@@ -10,6 +10,7 @@ class ContainerJobService : JobService() {
     private val connections = HashMap<Int, ServiceConnection>()
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
+    private val work = HashMap<Int, WorkInProgress>()
     private val client by lazy { CrossProcClient(this) }
     private fun transaction(name: String, descriptor: String = "android.app.job.IJobCallback"): Int? =
         runCatching {
@@ -22,11 +23,14 @@ class ContainerJobService : JobService() {
     private val networkTransaction by lazy { transaction("onNetworkChanged", "android.app.job.IJobService") }
     private val stopTransaction by lazy { transaction("stopJob", "android.app.job.IJobService") }
     private val dequeueTransaction by lazy { transaction("dequeueWork") }
+    private val completeTransaction by lazy { transaction("completeWork") }
     private val finishedTransaction by lazy { transaction("jobFinished") }
     private val startAcknowledgedTransaction by lazy { transaction("acknowledgeStartMessage") }
+    private val stopAcknowledgedTransaction by lazy { transaction("acknowledgeStopMessage") }
     private fun cleanup(params: JobParameters) {
         if (active[params.jobId] !== params) return
         active.remove(params.jobId)
+        work.remove(params.jobId)
         binders.remove(params.jobId)
         connections.remove(params.jobId)?.let { runCatching { client.unbind(it) } }
     }
@@ -51,6 +55,7 @@ class ContainerJobService : JobService() {
             } finally { cleanup(previous) }
         }
         active[params.jobId] = params
+        work[params.jobId] = WorkInProgress()
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 if (active[params.jobId] !== params) return
@@ -97,6 +102,7 @@ class ContainerJobService : JobService() {
         super.onDestroy()
     }
     private fun dispatch(service: IBinder, code: Int, params: JobParameters, execution: JobParameters = params) {
+        val queue = work[execution.jobId] ?: return
         val data = Parcel.obtain()
         try {
             val callbackField = runCatching {
@@ -124,11 +130,21 @@ class ContainerJobService : JobService() {
                     input.enforceInterface(interfaceDescriptor)
                     input.readInt()
                     val remaining = input.dataPosition()
-                    val completedSynchronously = if (transaction == startAcknowledgedTransaction) {
+                    // The outer JobService has already acknowledged the bind
+                    // asynchronously. Sending a second start ack can prematurely
+                    // finish a still-running job in Android's JobServiceContext.
+                    if (transaction == startAcknowledgedTransaction || transaction == stopAcknowledgedTransaction) {
                         val ongoing = input.readInt() != 0
-                        input.setDataPosition(remaining)
-                        !ongoing
-                    } else false
+                        if (transaction == startAcknowledgedTransaction && !ongoing) {
+                            Handler(Looper.getMainLooper()).post {
+                                if (active[execution.jobId] === execution) {
+                                    try { jobFinished(execution, false) } finally { cleanup(execution) }
+                                }
+                            }
+                        }
+                        output?.writeNoException()
+                        return true
+                    }
                     val rewritten = Parcel.obtain()
                     return try {
                         rewritten.writeInterfaceToken(interfaceDescriptor)
@@ -136,10 +152,16 @@ class ContainerJobService : JobService() {
                         rewritten.appendFrom(input, remaining, input.dataSize() - remaining)
                         rewritten.setDataPosition(0)
                         val delivered = realCallback.transact(transaction, rewritten, output, flags)
-                        val queueDrained = if (delivered && transaction == dequeueTransaction && output != null) {
-                            JobWorkReply.isDrained(output)
-                        } else false
-                        if (delivered && (transaction == finishedTransaction || completedSynchronously || queueDrained)) {
+                        val queueDrained = when {
+                            !delivered || output == null -> false
+                            transaction == dequeueTransaction -> queue.dequeued(JobWorkReply.isDrained(output))
+                            transaction == completeTransaction -> {
+                                if (JobWorkReply.completed(output)) queue.completed()
+                                false
+                            }
+                            else -> false
+                        }
+                        if (delivered && (transaction == finishedTransaction || queueDrained)) {
                             // Binder callbacks may arrive on a pool thread. Tables
                             // and ServiceConnection ownership stay on main.
                             Handler(Looper.getMainLooper()).post { cleanup(execution) }
@@ -149,7 +171,7 @@ class ContainerJobService : JobService() {
                     } catch (failure: Exception) {
                         // Preserve the Binder failure for the caller, but release
                         // this execution on the service's owning thread.
-                        Handler(Looper.getMainLooper()).post { fail(params) }
+                        Handler(Looper.getMainLooper()).post { fail(execution) }
                         throw failure
                     } finally { rewritten.recycle() }
                 }
@@ -177,6 +199,11 @@ class ContainerJobService : JobService() {
             // Keep the host id in callback arguments; guest sees its original id.
             val idField = com.tony.opengbox.core.engine.reflect.NativeFields.find(JobParameters::class.java, "jobId", "I")
             idField.setInt(forwarded, params.extras.getInt("opengbox.job.id", params.jobId))
+            if (Build.VERSION.SDK_INT >= 34 && params.jobNamespace != null) {
+                com.tony.opengbox.core.engine.reflect.NativeFields.find(
+                    JobParameters::class.java, "mJobNamespace", "Ljava/lang/String;",
+                ).set(forwarded, JobRoutingExtras.scope(params.extras)?.namespace)
+            }
             com.tony.opengbox.core.engine.reflect.NativeFields.find(
                 JobParameters::class.java, "extras", "Landroid/os/PersistableBundle;",
             ).set(forwarded, JobRoutingExtras.guestCopy(params.extras))

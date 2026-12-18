@@ -3327,14 +3327,16 @@
     "sha256": "539376840b42585961c163d1175d926e0d15129cbbd34626aaebcaecf1cf7bf0",
     "bytes": 9791,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected translation paths. a copies JobInfo and rewrites service, extras and ID. h parcels the copy, i hashes owner and guest ID, j restores guest-facing metadata. OpenGBox uses serialized SQLite IDs to avoid collisions, with per-instance namespaces. Network attribution and persisted migration remain open."
   },
   {
     "source": "server/virtualservice/job/b.java",
     "sha256": "954a54a17ca0553d8a05603177816079aac0a726aa4d986f8530a8fa42423022",
     "bytes": 26126,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "SIMPLE output checked for handler dispatch. Start and stop acknowledgement at lines 35–89, notifications at 157, network byte updates at 169–198 and finish at 237–245. Device tests cover synchronous and asynchronous completion. Notification and network update tests pending."
   },
   {
     "source": "server/virtualservice/job/c.java",
@@ -3348,7 +3350,8 @@
     "sha256": "de740910441eb541a82f2017127c004fd182777c164e75b9af370bd896556b72",
     "bytes": 7302,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected service interface. onBind returns a bridge Binder and helper methods route completion, stop, and byte reports to the handler. OpenGBox uses a real JobService, translated JobParameters and guest IJobService. Network byte reports remain unverified."
   },
   {
     "source": "server/virtualservice/job/d.java",
@@ -3362,21 +3365,24 @@
     "sha256": "edc92150dfd18c30160ac24b336b5ae72973f4f9d1ddf767bc79992a19570e4b",
     "bytes": 22943,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "SIMPLE output checked for binding, dequeue, completion, finish and unbind. Lines 173–228 map complete/dequeue to the host job. On OpenGBox the outer JobService acknowledges startup, tracks outstanding work and restores namespace. Stop and network notifications need further device coverage."
   },
   {
     "source": "server/virtualservice/job/f.java",
     "sha256": "664f646f828594f8e4b31eba41a6d5b1d10a71904c1b5ee1015acfd65bf83f92",
     "bytes": 8693,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected scheduler paths. cancelAll iterates scoped jobs, enqueue and schedule translate through job/a, queries restore guest jobs before returning. Verified scoped getPendingJobsInAllNamespaces and cancelInAllNamespaces on API 35. API 36/37 reason history and stats untested."
   },
   {
     "source": "server/virtualservice/job/JobServiceProxyStub.java",
     "sha256": "83dea18442a7f786c4858cb3b6851a0d5b905c1000fccaf20e6d0fc05da83296",
     "bytes": 5903,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Legacy service acknowledges and finishes a stale job, then requests cancellation by host ID. OpenGBox accepts older extras only in the legacy owner scope. A real upgrade with persisted jobs remains unverified."
   },
   {
     "source": "server/virtualservice/job/JobWorkItem.java",
@@ -3406,7 +3412,8 @@
     "sha256": "c91038c020406b88c2d65e75b3d0fe620266f012a75118ed3abc1ff5dd5a8bd7",
     "bytes": 14123,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected dispatch paths. Per-job sparse registry, stop on replacement, bind attempt and cancellation on failure. OpenGBox owns connections by unique host ID and guards delayed callbacks by execution object. Binder death and stop races still open."
   },
   {
     "source": "server/virtualservice/accounts/a.java",

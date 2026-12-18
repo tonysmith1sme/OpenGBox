@@ -12,7 +12,8 @@ internal class GuestJobScheduler @JvmOverloads constructor(
     private val namespace: String? = null,
     private val userId: Int = 0,
     private val instanceId: Int = 1,
-) : JobScheduler() {
+    private val root: JobScheduler = delegate,
+) : JobSchedulerApi37() {
     private val hostPackage = host.applicationInfo.packageName
     private val mapping = JobIdStore.get(host)
     private val scope = JobScope(guestPackage, userId, instanceId, namespace)
@@ -43,9 +44,9 @@ internal class GuestJobScheduler @JvmOverloads constructor(
     override fun cancelAll() {
         mapping.ids(scope).forEach(delegate::cancel)
     }
-    private fun restore(job: JobInfo): JobInfo? {
+    private fun restore(job: JobInfo, expected: JobScope = scope): JobInfo? {
         if (job.service != ComponentName(hostPackage, ContainerJobService::class.java.name) ||
-            JobRoutingExtras.scope(job.extras) != scope) return null
+            JobRoutingExtras.scope(job.extras) != expected) return null
         val cls = job.extras.getString("opengbox.job.class") ?: return null
         val parcel = Parcel.obtain()
         val copy = try {
@@ -61,14 +62,74 @@ internal class GuestJobScheduler @JvmOverloads constructor(
         fields.find(JobInfo::class.java, "extras", "Landroid/os/PersistableBundle;").set(copy, extras)
         return copy
     }
-    override fun getAllPendingJobs(): List<JobInfo> = delegate.allPendingJobs.mapNotNull(::restore)
+    override fun getAllPendingJobs(): List<JobInfo> = delegate.allPendingJobs.mapNotNull { restore(it) }
     override fun getPendingJob(id: Int): JobInfo? =
-        mapping.find(scope.key(id))?.let { delegate.getPendingJob(it) }?.let(::restore)
+        mapping.find(scope.key(id))?.let { delegate.getPendingJob(it) }?.let { restore(it) }
     override fun forNamespace(namespace: String): JobScheduler {
         val name = namespace.trim()
         require(name.isNotEmpty()) { "Job namespace must not be empty" }
-        val scheduler = if (Build.VERSION.SDK_INT >= 34) delegate.forNamespace(scope.hostNamespace(name)) else delegate
-        return GuestJobScheduler(host, guestPackage, scheduler, name, userId, instanceId)
+        val scheduler = if (Build.VERSION.SDK_INT >= 34) root.forNamespace(scope.hostNamespace(name)) else root
+        return GuestJobScheduler(host, guestPackage, scheduler, name, userId, instanceId, root)
     }
     override fun getNamespace(): String? = namespace
+
+    /** The platform uses a null key for the default namespace. Only trust
+     * entries if both the host namespace and the embedded owner match. */
+    private fun forEachOwnedJob(block: (JobScope, JobInfo) -> Unit) {
+        val all: Map<String?, List<JobInfo>> = if (Build.VERSION.SDK_INT >= 34) {
+            root.pendingJobsInAllNamespaces.entries.associate { it.key to it.value }
+        } else mapOf(null to root.allPendingJobs)
+        val proxy = ComponentName(hostPackage, ContainerJobService::class.java.name)
+        for ((name, jobs) in all) for (job in jobs) {
+            if (job.service != proxy) continue
+            val owner = JobRoutingExtras.scope(job.extras) ?: continue
+            if (owner.owner != scope.owner) continue
+            if (Build.VERSION.SDK_INT >= 34 && owner.namespace?.let(scope::hostNamespace) != name) continue
+            if (mapping.find(owner.key(job.extras.getInt("opengbox.job.id"))) != job.id) continue
+            block(owner, job)
+        }
+    }
+
+    override fun getPendingJobsInAllNamespaces(): Map<String?, List<JobInfo>> {
+        val grouped = linkedMapOf<String?, MutableList<JobInfo>>()
+        forEachOwnedJob { owner, job ->
+            restore(job, owner)?.let { grouped.getOrPut(owner.namespace) { mutableListOf() }.add(it) }
+        }
+        return grouped
+    }
+
+    override fun cancelInAllNamespaces() {
+        forEachOwnedJob { owner, job ->
+            val scheduler = if (Build.VERSION.SDK_INT >= 34 && owner.namespace != null) {
+                root.forNamespace(scope.hostNamespace(owner.namespace))
+            } else root
+            scheduler.cancel(job.id)
+        }
+    }
+
+    override fun canRunUserInitiatedJobs(): Boolean =
+        Build.VERSION.SDK_INT >= 34 && delegate.canRunUserInitiatedJobs()
+
+    @Suppress("DEPRECATION")
+    override fun getPendingJobReason(jobId: Int): Int {
+        val assigned = mapping.find(scope.key(jobId)) ?: return PENDING_JOB_REASON_INVALID_JOB_ID
+        return if (Build.VERSION.SDK_INT >= 34) delegate.getPendingJobReason(assigned)
+            else PENDING_JOB_REASON_UNDEFINED
+    }
+
+    override fun getPendingJobReasons(jobId: Int): IntArray {
+        val assigned = mapping.find(scope.key(jobId)) ?: return intArrayOf(PENDING_JOB_REASON_INVALID_JOB_ID)
+        return if (Build.VERSION.SDK_INT >= 36) delegate.getPendingJobReasons(assigned)
+            else intArrayOf(getPendingJobReason(jobId))
+    }
+
+    override fun getPendingJobReasonsHistory(jobId: Int): List<PendingJobReasonsInfo> {
+        val assigned = mapping.find(scope.key(jobId)) ?: return emptyList()
+        return if (Build.VERSION.SDK_INT >= 36) delegate.getPendingJobReasonsHistory(assigned) else emptyList()
+    }
+
+    override fun getPendingJobReasonStats(jobId: Int): Map<Int, java.time.Duration> {
+        val assigned = mapping.find(scope.key(jobId)) ?: return emptyMap()
+        return if (Build.VERSION.SDK_INT >= 37) queryStats(delegate, assigned) else emptyMap()
+    }
 }

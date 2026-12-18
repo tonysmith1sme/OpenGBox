@@ -36,7 +36,12 @@ class GuestJobExecutionTest {
             putString("opengbox.job.package", "guest-owned")
         }
         val job = JobInfo.Builder(id, component).setMinimumLatency(3600000).setExtras(extras).build()
-        assertEquals(JobScheduler.RESULT_SUCCESS, target.schedule(job))
+        if (marker == "work") {
+            for (value in listOf("one", "two")) {
+                val intent = android.content.Intent("fixture.WORK").setPackage(pkg).putExtra("payload", value)
+                assertEquals(JobScheduler.RESULT_SUCCESS, target.enqueue(job, android.app.job.JobWorkItem(intent)))
+            }
+        } else assertEquals(JobScheduler.RESULT_SUCCESS, target.schedule(job))
         val pending = requireNotNull(target.getPendingJob(id))
         assertEquals(marker, pending.extras.getString("marker"))
         assertEquals("guest-owned", pending.extras.getString("opengbox.job.package"))
@@ -46,26 +51,29 @@ class GuestJobExecutionTest {
     private fun output(app: InstalledApp) =
         File(engine.paths.dataDir(app.userId, pkg, app.instanceId), "files/fixture-job-$id.txt")
 
-    private fun runJob(app: InstalledApp, marker: String) {
-        val job = host.allPendingJobs.single {
+    private fun runJob(app: InstalledApp, marker: String, namespace: String? = null, extra: List<String> = emptyList()) {
+        val hostName = namespace?.let { "opengbox.$pkg.$it" }
+        val delegate = if (android.os.Build.VERSION.SDK_INT >= 34 && hostName != null) host.forNamespace(hostName) else host
+        val job = delegate.allPendingJobs.single {
             it.extras.getString("opengbox.job.package") == pkg &&
                 it.extras.getInt("opengbox.job.instance") == app.instanceId &&
                 it.extras.getInt("opengbox.job.id") == id
         }
-        val command = "cmd jobscheduler run -f -u 0 ${context.packageName} ${job.id}"
+        val options = hostName?.let { "-n $it " }.orEmpty()
+        val command = "cmd jobscheduler run -f -u 0 $options${context.packageName} ${job.id}"
         val result = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .bufferedReader().use { it.readText() }
         val output = output(app)
         val until = SystemClock.elapsedRealtime() + 20000
-        while ((!output.exists() || host.getPendingJob(job.id) != null) && SystemClock.elapsedRealtime() < until) {
+        while ((!output.exists() || delegate.getPendingJob(job.id) != null) && SystemClock.elapsedRealtime() < until) {
             SystemClock.sleep(100)
         }
         assertTrue("No callback for ${app.processKey}, $result", output.exists())
-        assertEquals(listOf("$id", marker, "guest-owned", "marker,opengbox.job.package"), output.readLines())
-        assertNull("Host job was not acknowledged", host.getPendingJob(job.id))
+        assertEquals(listOf("$id", marker, "guest-owned", "marker,opengbox.job.package") + extra, output.readLines())
+        assertNull("Host job was not acknowledged", delegate.getPendingJob(job.id))
     }
 
-    @Test fun sameJobIdExecutesAndCompletesInEachInstance() {
+    private fun prepare(): InstalledApp {
         val source = engine.registry.find(pkg, 1)
         val installed = source != null && context.packageManager.getPackageArchiveInfo(
             source.apkPath, android.content.pm.PackageManager.GET_SERVICES,
@@ -80,7 +88,34 @@ class GuestJobExecutionTest {
         )
         instrumentation.runOnMainSync { launcher.moveTaskToBack(true) }
         instrumentation.waitForIdleSync()
-        val original = requireNotNull(source)
+        return requireNotNull(source)
+    }
+
+    @Test fun queuedWorkKeepsItsConnectionUntilEveryItemIsCompleted() = delayed("work")
+    @Test fun asynchronousFinishRestoresTheGuestNamespace() = delayed("async")
+
+    private fun delayed(marker: String) {
+        val original = prepare()
+        val namespace = if (android.os.Build.VERSION.SDK_INT >= 34) "fixture.callback" else null
+        val root = scheduler(original)
+        val target = if (namespace != null && android.os.Build.VERSION.SDK_INT >= 34) root.forNamespace(namespace) else root
+        check(target.getPendingJob(id) == null && !output(original).exists())
+        try {
+            schedule(target, marker)
+            val extra = buildList {
+                if (namespace != null) add("namespace=$namespace")
+                if (marker == "work") addAll(listOf("fixture.WORK=one", "fixture.WORK=two"))
+                add("done")
+            }
+            runJob(original, marker, namespace, extra)
+        } finally {
+            target.cancel(id)
+            output(original).delete()
+        }
+    }
+
+    @Test fun sameJobIdExecutesAndCompletesInEachInstance() {
+        val original = prepare()
         val first = scheduler(original)
         check(first.getPendingJob(id) == null && !output(original).exists())
         withProbeCopy(engine, original) { copy ->

@@ -8,14 +8,44 @@ import java.io.File
 class ProbeJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val marker = params.extras.getString("marker") ?: return false
+        if (marker == "async" || marker == "work") {
+            android.os.Handler(mainLooper).postDelayed({
+                val details = mutableListOf<String>()
+                if (android.os.Build.VERSION.SDK_INT >= 34) details += "namespace=" + params.jobNamespace
+                try {
+                    if (marker == "work") {
+                        val first = requireNotNull(params.dequeueWork())
+                        val second = requireNotNull(params.dequeueWork())
+                        check(params.dequeueWork() == null)
+                        for (item in listOf(first, second)) {
+                            val intent = requireNotNull(item.intent)
+                            details += "${intent.action}=${intent.getStringExtra("payload")}"
+                            params.completeWork(item)
+                        }
+                        check(params.dequeueWork() == null)
+                    } else {
+                        jobFinished(params, false)
+                    }
+                    details += "done"
+                } catch (failure: Exception) {
+                    details += "failure=" + failure.javaClass.simpleName
+                }
+                record(params, marker, details)
+            }, 600)
+            return true
+        }
+        record(params, marker, emptyList())
+        return false
+    }
+
+    private fun record(params: JobParameters, marker: String, details: List<String>) {
         val result = File(filesDir, "fixture-job-${params.jobId}.txt")
         val temporary = File(filesDir, "${result.name}.tmp")
-        temporary.writeText(listOf(
+        temporary.writeText((listOf(
             params.jobId.toString(), marker, params.extras.getString("opengbox.job.package"),
             params.extras.keySet().sorted().joinToString(","),
-        ).joinToString("\n"))
+        ) + details).joinToString("\n"))
         check(temporary.renameTo(result))
-        return false
     }
     override fun onStopJob(params: JobParameters) = false
 }
