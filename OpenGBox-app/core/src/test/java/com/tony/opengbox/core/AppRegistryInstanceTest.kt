@@ -15,6 +15,32 @@ import java.io.File
  * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
  */
 class AppRegistryInstanceTest {
+    @Test fun replacementWithIdenticalTimestampAndLengthInvalidatesTheCachedSnapshot() {
+        val dir = java.nio.file.Files.createTempDirectory("registry-replacement").toFile()
+        try {
+            val file = File(dir, "apps.json")
+            val writer = AppRegistry(file)
+            val reader = AppRegistry(file)
+            assertTrue(reader.list().isEmpty())
+            val original = app("com.a", 1, 1).copy(splits = listOf("a", "b"))
+            writer.upsert(original)
+            val size = file.length()
+            val modified = java.nio.file.Files.getLastModifiedTime(file.toPath())
+            val before = reader.list()
+            org.junit.Assert.assertSame(before, reader.list())
+            assertTrue(runCatching { (before as MutableList).clear() }.isFailure)
+            assertTrue(runCatching { (before.single().splits as MutableList).clear() }.isFailure)
+            val changed = original.copy(versionCode = 2)
+            writer.upsert(changed)
+            java.nio.file.Files.setLastModifiedTime(file.toPath(), modified)
+            assertEquals(size, file.length())
+            assertEquals(changed, reader.find("com.a"))
+            assertEquals(original, before.single())
+            assertTrue(file.delete())
+            assertTrue(reader.list().isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun onlyLegacyDefaultInstallationsMayImportGuestQualifiedPreferences() {
         val dir = java.nio.file.Files.createTempDirectory("guest-prefs-migration").toFile()
         try {

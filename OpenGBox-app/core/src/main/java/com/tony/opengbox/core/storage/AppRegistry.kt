@@ -4,6 +4,10 @@ import com.tony.opengbox.core.engine.model.InstalledApp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 
 /**
  * 容器安装登记表（`users/<id>/apps.json`）。
@@ -14,6 +18,15 @@ import java.io.File
 class AppRegistry(private val file: File) {
 
     private val lock = processLocks.computeIfAbsent(file.canonicalPath) { Any() }
+    private data class Stamp(val fileKey: Any?, val modified: FileTime, val size: Long)
+    private data class Cached(val stamp: Stamp, val snapshot: Snapshot, val raw: String?)
+    private var cached: Cached? = null
+    private val empty = Snapshot(emptyList())
+
+    private fun stamp(): Stamp? = try {
+        val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+        Stamp(attributes.fileKey(), attributes.lastModifiedTime(), attributes.size())
+    } catch (_: NoSuchFileException) { null }
 
     private fun <T> withWriteLock(block: () -> T): T = synchronized(lock) {
         val parent = requireNotNull(file.absoluteFile.parentFile)
@@ -88,17 +101,27 @@ class AppRegistry(private val file: File) {
     }
 
     private fun readSnapshot(): Snapshot {
-        if (!file.exists()) return Snapshot(emptyList())
+        val before = stamp() ?: run { cached = null; return empty }
+        val known = cached?.takeIf { it.stamp == before }
+        if (before.fileKey != null && known != null) return known.snapshot
         // Read failures are not evidence of corrupt JSON. Never quarantine from a reader:
         // another process may still own a valid file, and a subsequent upsert must not
         // replace all existing records with a one-entry snapshot.
-        val json = JSONObject(file.readText())
+        val raw = file.readText()
+        // Some file systems (including the Windows test host) do not expose
+        // a stable fileKey. Compare the contents before reusing parsed data.
+        if (known != null && known.raw == raw) return known.snapshot
+        val json = JSONObject(raw)
         val arr = json.getJSONArray(KEY_APPS)
         val apps = ArrayList<InstalledApp>(arr.length())
         for (i in 0 until arr.length()) {
             apps.add(fromJson(arr.getJSONObject(i)))
         }
-        return Snapshot(apps)
+        val snapshot = Snapshot(java.util.Collections.unmodifiableList(apps))
+        // A different process can atomically replace apps.json during the
+        // read. Only cache a snapshot whose file identity remained stable.
+        if (stamp() == before) cached = Cached(before, snapshot, raw.takeIf { before.fileKey == null })
+        return snapshot
     }
     private fun writeSnapshot(snapshot: Snapshot) {
         file.parentFile?.mkdirs()
@@ -118,6 +141,7 @@ class AppRegistry(private val file: File) {
             java.nio.file.Files.move(tmp.toPath(), file.toPath(),
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            cached = null
         } finally {
             tmp.delete()
         }
@@ -161,17 +185,17 @@ class AppRegistry(private val file: File) {
         iconPath = if (o.isNull("iconPath")) null else o.optString("iconPath"),
         launchComponent = if (o.isNull("launchComponent")) null else o.optString("launchComponent"),
         signatures = o.optJSONArray("signatures")?.let { arr ->
-            (0 until arr.length()).map { arr.optString(it) }
+            java.util.Collections.unmodifiableList((0 until arr.length()).map { arr.optString(it) })
         } ?: emptyList(),
         sizeBytes = o.optLong("sizeBytes"),
         splits = o.optJSONArray("splits")?.let { arr ->
-            (0 until arr.length()).map { arr.optString(it) }
+            java.util.Collections.unmodifiableList((0 until arr.length()).map { arr.optString(it) })
         } ?: emptyList(),
         instanceId = o.optInt("instanceId", 1),
         legacyPreferences = o.optInt("userId", 0) == 0 && o.optInt("instanceId", 1) == 1 &&
             o.optBoolean("legacyPreferences", true),
         splitNames = o.optJSONArray("splitNames")?.let { arr ->
-            (0 until arr.length()).map { arr.optString(it) }
+            java.util.Collections.unmodifiableList((0 until arr.length()).map { arr.optString(it) })
         } ?: emptyList(),
     )
 

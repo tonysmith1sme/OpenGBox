@@ -6,38 +6,68 @@ import com.tony.opengbox.core.engine.model.GmsProfile
 import com.tony.opengbox.core.engine.model.InstalledApp
 
 /**
- * 容器内包应答所需的快照（避免在 PackageManager 调用里做 IO）。
+ * A test or standalone resolver can supply a fixed list. A live container
+ * additionally tracks the registry generation, including installs performed
+ * by another process while a store, launcher or service remains open.
  */
 data class GmsPackageState(
     val containerApps: List<InstalledApp>,
     val profile: GmsProfile,
     val callerPackage: String? = null,
     val callerInstanceId: Int = 1,
+    private val registry: com.tony.opengbox.core.storage.AppRegistry? = null,
+    private val running: InstalledApp? = null,
 ) {
-    private val byName: Map<String, InstalledApp> by lazy {
-        containerApps.groupBy { it.packageName }.mapValues { (pkg, instances) ->
-            val preferred = if (pkg == callerPackage) callerInstanceId else 1
-            instances.firstOrNull { it.instanceId == preferred }
-                ?: instances.minBy { it.instanceId }
+    private data class View(
+        val source: List<InstalledApp>,
+        val apps: List<InstalledApp>,
+        val byName: Map<String, InstalledApp>,
+    )
+
+    private fun build(source: List<InstalledApp>): View {
+        val apps = if (running == null) source else {
+            val filtered = source.filter { it.userId == running.userId }
+            val record = filtered.firstOrNull { it.instanceKey == running.instanceKey }
+            when {
+                record == null -> filtered + running
+                record.installedAt > running.installedAt -> filtered
+                else -> filtered.filterNot { it.instanceKey == running.instanceKey } + running
+            }
         }
+        val byName = apps.groupBy { it.packageName }.mapValues { (pkg, instances) ->
+            val preferred = if (pkg == callerPackage) callerInstanceId else 1
+            instances.firstOrNull { it.instanceId == preferred } ?: instances.minBy { it.instanceId }
+        }
+        return View(source, apps, byName)
+    }
+
+    @Volatile private var view = build(containerApps)
+
+    private fun current(): View {
+        val live = registry ?: return view
+        val source = try { live.list() } catch (_: Exception) { return view }
+        val seen = view
+        if (source === seen.source) return seen
+        return build(source).also { view = it }
     }
 
     /** The running APK remains resolvable even when the registry snapshot is stale. */
     fun forCaller(app: InstalledApp): GmsPackageState = copy(
-        containerApps = containerApps.filterNot {
-            it.packageName == app.packageName && it.instanceId == app.instanceId && it.userId == app.userId
+        containerApps = current().apps.filter {
+            it.userId == app.userId && it.instanceKey != app.instanceKey
         } + app,
         callerPackage = app.packageName,
         callerInstanceId = app.instanceId,
+        running = app,
     )
 
-    fun installed(pkg: String): InstalledApp? = byName[pkg]
+    fun installed(pkg: String): InstalledApp? = current().byName[pkg]
+    internal val allInstances: List<InstalledApp> get() = current().apps
 
     /** One package identity per caller view, shared by single and batch queries. */
-    val visibleApps: List<InstalledApp> get() = byName.values.toList()
+    val visibleApps: List<InstalledApp> get() = current().byName.values.toList()
 
-    val gmsInstalled: Boolean get() = byName.containsKey(GMS_PACKAGE)
-
+    val gmsInstalled: Boolean get() = current().byName.containsKey(GMS_PACKAGE)
     /** GMS 三件套是否要"报存在"：装了 microG 就报（GBox 的 `l` 集合语义）。 */
     val reportTrio: Boolean get() = gmsInstalled
 
@@ -349,7 +379,7 @@ object GmsResolver {
         state: GmsPackageState,
         uid: Int,
     ): Array<String> {
-        val virtual = state.containerApps.filter { it.virtualUid == uid }.map { it.packageName }
+        val virtual = state.allInstances.filter { it.virtualUid == uid }.map { it.packageName }
         if (virtual.isNotEmpty()) return virtual.toTypedArray()
         // 关键补丁：容器内所有 guest 跑在**宿主进程**里，`Binder.getCallingUid()`
         // 拿到的就是宿主真实 UID，而不是我们给每个 guest 分配的 virtualUid。

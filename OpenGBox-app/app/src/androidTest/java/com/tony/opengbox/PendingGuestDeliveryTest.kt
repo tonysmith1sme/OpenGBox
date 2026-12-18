@@ -51,7 +51,16 @@ class PendingGuestDeliveryTest {
     @Test fun reinstallOfTemporaryCopyPreservesItsDataAndOriginalRegistration() {
         val engine = ContainerEngine.get(context)
         val original = requireNotNull(engine.registry.find(pkg))
+        val store = engine.gmsPackageState().forCaller(original)
+        val pm = com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(context.packageManager, store)
+        val initial = store.containerApps.filter { it.packageName == pkg }.map { it.virtualUid }.toSet()
+        var copyUid = -1
         withProbeCopy(engine, original, allowSelfUpdate = true) { copy ->
+            copyUid = copy.virtualUid
+            assertFalse(copyUid in initial)
+            assertArrayEquals(arrayOf(pkg), pm.getPackagesForUid(copyUid))
+            val self = engine.gmsPackageState().forCaller(copy)
+            assertEquals(copy, self.installed(pkg))
             val data = engine.paths.dataDir(copy.userId, pkg, copy.instanceId)
             val marker = java.io.File(data, "files/update-marker")
             marker.parentFile!!.mkdirs()
@@ -62,10 +71,15 @@ class PendingGuestDeliveryTest {
             send("install", instance = copy.instanceId)
             val updated = requireNotNull(engine.registry.find(pkg, copy.instanceId))
             assertTrue(updated.installedAt > copy.installedAt)
+            // The install was published by a different Android process.
+            assertEquals(updated, self.installed(pkg))
+            assertEquals(original, store.installed(pkg))
             assertEquals(copy, updated.copy(installedAt = copy.installedAt))
             assertEquals(original, engine.registry.find(pkg))
             assertEquals("keep", marker.readText())
         }
+        assertFalse(pm.getPackagesForUid(copyUid)?.contains(pkg) == true)
+        assertEquals(original, store.installed(pkg))
     }
     @Test fun guestLaunchSenderOpensInfoActivity() {
         assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)

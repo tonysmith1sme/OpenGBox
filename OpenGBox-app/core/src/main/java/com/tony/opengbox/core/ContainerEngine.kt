@@ -191,11 +191,12 @@ class ContainerEngine private constructor(context: Context) {
 
     fun saveGmsProfile(profile: com.tony.opengbox.core.engine.model.GmsProfile) = gmsProfileStore.save(profile)
 
-    /** 供 guest 的 PackageManager 应答层使用的快照。 */
+    /** Guest package queries follow this user's atomic registry updates. */
     fun gmsPackageState(): com.tony.opengbox.core.engine.gms.compat.GmsPackageState =
         com.tony.opengbox.core.engine.gms.compat.GmsPackageState(
             containerApps = registry.list(),
             profile = gmsProfile(),
+            registry = registry,
         )
 
     /** 当前容器的设备信息模板（默认 = 本机真实值）。 */

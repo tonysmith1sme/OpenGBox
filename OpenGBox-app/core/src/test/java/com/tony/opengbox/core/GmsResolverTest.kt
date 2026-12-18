@@ -11,6 +11,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GmsResolverTest {
+    @Test fun aRunningStoreSeesOtherInstallsUpdatesAndRemovalsWithoutSwitchingClones() {
+        val dir = java.nio.file.Files.createTempDirectory("store-view").toFile()
+        try {
+            val file = java.io.File(dir, "apps.json")
+            val writer = com.tony.opengbox.core.storage.AppRegistry(file)
+            val reader = com.tony.opengbox.core.storage.AppRegistry(file)
+            val original = app("example.store")
+            val clone = original.copy(instanceId = 2, virtualUid = 10002)
+            val foreign = app("example.foreign").copy(userId = 1)
+            val other = app("example.game").copy(virtualUid = 10003)
+            listOf(original, clone, foreign).forEach { writer.upsert(it) }
+            val state = GmsPackageState(reader.list(), GmsProfile(), registry = reader).forCaller(clone)
+            assertEquals(listOf(clone), state.visibleApps)
+            writer.upsert(other)
+            assertEquals(other, state.installed(other.packageName))
+            val newer = other.copy(versionCode = 355)
+            writer.upsert(newer)
+            assertEquals(newer, state.installed(other.packageName))
+            assertEquals(clone, state.installed(clone.packageName))
+            val valid = file.readText()
+            file.writeText("{")
+            assertTrue(runCatching { writer.upsert(app("example.bad")) }.isFailure)
+            assertEquals(newer, state.installed(other.packageName))
+            file.writeText(valid)
+            writer.remove(other.packageName)
+            assertEquals(null, state.installed(other.packageName))
+            val selfUpdate = clone.copy(installedAt = clone.installedAt + 1, versionCode = 999)
+            writer.upsert(selfUpdate)
+            assertEquals(listOf(selfUpdate), state.visibleApps)
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun `running caller replaces stale own record without dropping other instances`() {
         val running = app("com.android.vending").copy(instanceId = 2, apkPath = "/running/base.apk")
         val stale = running.copy(apkPath = "/stale/base.apk")
