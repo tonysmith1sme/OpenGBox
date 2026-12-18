@@ -28,8 +28,7 @@ import java.util.concurrent.TimeUnit
  *   ← 调用方拿到指向 :g5 的 IBinder，直接 transact 即可
  * ```
  *
- * 每条消息的参数都是 4 个字符串 + 一个 Intent URI，全部用 `Parcel` 的公开 API 写，
- * 不依赖任何隐藏 AIDL。
+ * 路由身份和连接令牌独立于业务 Intent；请求方、Broker 与槽位进程随 APK 一同升级。
  */
 object CrossProcProtocol {
 
@@ -65,9 +64,28 @@ object CrossProcProtocol {
         val className: String?,
         val intentUri: String?,
         val intent: Intent? = null,
-        val processName: String? = intent?.getStringExtra("opengbox.guestProcess"),
+        val processName: String? = null,
         val bindingToken: IBinder? = null,
-    )
+        val targetUserId: Int = 0,
+        val targetInstanceId: Int = 1,
+    ) {
+        init {
+            require(targetUserId >= 0 && targetInstanceId > 0)
+            require(intent?.component?.packageName?.let { it == targetPackage } != false)
+            require(intent?.`package`?.let { it == targetPackage } != false)
+        }
+
+        fun target(engine: com.tony.opengbox.core.ContainerEngine) =
+            engine.registry.find(targetPackage, targetInstanceId)?.takeIf {
+                it.userId == targetUserId && it.userId == engine.settings.currentUserId
+            }
+
+        fun slotKey(app: com.tony.opengbox.core.engine.model.InstalledApp): String {
+            require(app.userId == targetUserId && app.instanceId == targetInstanceId && app.packageName == targetPackage)
+            return if (processName == null || processName == targetPackage) app.processKey
+            else "${app.processKey}@process:$processName"
+        }
+    }
 
     fun writeRequest(data: Parcel, descriptor: String, code: Int, request: Request) {
         data.writeInterfaceToken(descriptor)
@@ -75,9 +93,11 @@ object CrossProcProtocol {
     }
 
     fun writePayload(data: Parcel, request: Request) {
-        data.writeInt(5) // protocol version; all in-app endpoints upgrade together
+        data.writeInt(6) // protocol version; all in-app endpoints upgrade together
         data.writeString(request.callerPackage)
         data.writeString(request.targetPackage)
+        data.writeInt(request.targetUserId)
+        data.writeInt(request.targetInstanceId)
         data.writeString(request.className)
         data.writeStrongBinder(request.bindingToken)
         data.writeString(request.processName)
@@ -85,14 +105,16 @@ object CrossProcProtocol {
     }
 
     fun readRequest(data: Parcel): Request {
-        require(data.readInt() == 5) { "Unsupported cross-process request version" }
+        require(data.readInt() == 6) { "Unsupported cross-process request version" }
         val caller = data.readString().orEmpty()
         val target = data.readString().orEmpty()
+        val user = data.readInt()
+        val instance = data.readInt()
         val className = data.readString()
         val bindingToken = data.readStrongBinder()
         val processName = data.readString()
         val intent = data.readTypedObject(Intent.CREATOR)
-        return Request(caller, target, className, null, intent, processName, bindingToken)
+        return Request(caller, target, className, null, intent, processName, bindingToken, user, instance)
     }
 
     /** 把 Intent 序列化成可跨进程传输的形式（失败返回 null，由调用方降级）。 */

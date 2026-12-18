@@ -162,13 +162,19 @@ class CrossProcIntentContractTest {
         val parcel = Parcel.obtain()
         try {
             val notifier = android.os.Binder()
-            CrossProcProtocol.writePayload(parcel, CrossProcProtocol.Request("caller", "target", "Worker", null, original, "fixture:worker"))
+            CrossProcProtocol.writePayload(parcel, CrossProcProtocol.Request(
+                "caller", "target", "Worker", null, original, "fixture:worker", notifier,
+                targetUserId = 7, targetInstanceId = 3,
+            ))
             parcel.writeStrongBinder(notifier)
             parcel.setDataPosition(0)
             val request = CrossProcProtocol.readRequest(parcel)
             assertEquals("caller", request.callerPackage)
             assertEquals("target", request.targetPackage)
             assertEquals("fixture:worker", request.processName)
+            assertEquals(7, request.targetUserId)
+            assertEquals(3, request.targetInstanceId)
+            assertSame(notifier, request.bindingToken)
             val copy = requireNotNull(request.intent)
             assertSame(notifier, parcel.readStrongBinder())
             assertEquals("preserved", copy.getBundleExtra("nested")!!.getString("value"))

@@ -22,7 +22,7 @@ abstract class SlotServiceBase : android.app.Service() {
         // Play Store 调任何 GMS 服务都退化成 "API is not available"。
         runCatching { engine.installFrameworkHooks() }
             .onFailure { Logger.i("slot service: 框架 Hook 安装失败 ${it.javaClass.simpleName}: ${it.message}") }
-        return ProcessAgent(engine.services) { Logger.i("agent: $it") }
+        return ProcessAgent(engine, javaClass.name) { Logger.i("agent: $it") }
     }
 
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {

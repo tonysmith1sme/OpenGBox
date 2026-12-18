@@ -504,22 +504,23 @@ class GuestServiceHost(
     fun bindAndGet(intent: Intent, callerPackage: String): IBinder? =
         bindResolved(intent, callerPackage)?.binder
 
-    fun bindResolved(intent: Intent, callerPackage: String): RemoteBinding? {
+    fun bindResolved(intent: Intent, callerPackage: String, target: InstalledApp? = null): RemoteBinding? {
         // Never hold the host monitor on a Binder thread while waiting for main.
         // Guest Application/providers can synchronously start another service.
         if (Looper.myLooper() !== Looper.getMainLooper()) {
             val task = java.util.concurrent.FutureTask<RemoteBinding?> {
-                bindResolved(intent, callerPackage)
+                bindResolved(intent, callerPackage, target)
             }
             if (!android.os.Handler(Looper.getMainLooper()).post(task)) return null
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: run {
+        val resolved = resolve(intent, callerPackage, callerInstanceId = target?.instanceId ?: 1) ?: run {
             log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
             return null
         }
-        val r = ensureRunning(resolved, intent) ?: return null
+        if (target != null && target.packageName != resolved.packageName) return null
+        val r = ensureRunning(resolved, intent, target) ?: return null
         val group = bindGuest(r, intent)
         val binder = group.binder ?: run {
             runCatching { r.bindings.release(r.service, group) }
@@ -537,21 +538,17 @@ class GuestServiceHost(
 
 
     /** 跨进程 startService：只起不回调。 */
-    fun startAndForget(intent: Intent, callerPackage: String): Boolean {
+    fun startAndForget(intent: Intent, callerPackage: String, target: InstalledApp? = null): Boolean {
         if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val task = java.util.concurrent.FutureTask<Boolean> { startAndForget(intent, callerPackage) }
+            val task = java.util.concurrent.FutureTask<Boolean> { startAndForget(intent, callerPackage, target) }
             if (!main.post(task)) return false
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolve(intent, callerPackage, callerInstanceId = 1) ?: return false
-        val r = ensureRunning(resolved, intent) ?: return false
-        r.started = true
-        registry.onStart(r.instance.app.instanceKey, r.component.className)
-        val startId = nextStartId++
-        r.lastStartId = startId
-        runCatching { r.service.onStartCommand(intent.apply { setExtrasClassLoader(r.instance.loader) }, 0, startId) }
-            .onFailure { log("service onStartCommand 异常 ${it.javaClass.simpleName}: ${it.message}") }
+        val resolved = resolve(intent, callerPackage, target?.instanceId ?: 1) ?: return false
+        if (target != null && target.packageName != resolved.packageName) return false
+        val r = ensureRunning(resolved, intent, target) ?: return false
+        deliverStart(r, intent)
         true
         }
     }
@@ -606,7 +603,10 @@ class GuestServiceHost(
         log("service 停止：${r.component.flattenToShortString()}")
     }
 
-    private fun ensureRunning(component: ComponentName, intent: Intent = Intent(), target: InstalledApp? = null): Running? {
+    private fun ensureRunning(
+        component: ComponentName, intent: Intent = Intent(),
+        target: InstalledApp? = GuestAppRuntime.processApp?.takeIf { it.packageName == component.packageName },
+    ): Running? {
         running[key(component)]?.let { existing ->
             if (target != null && (existing.instance.app.instanceKey != target.instanceKey ||
                     existing.instance.app.userId != target.userId)) return null
@@ -887,7 +887,8 @@ class GuestServiceHost(
     /** 真正干活的部分：必须在主线程调用。 */
     private fun ensureRunningOnMain(component: ComponentName, intent: Intent, target: InstalledApp? = null): Running? {
         running[key(component)]?.let { return it }
-        val app = target ?: engine.registry.find(component.packageName) ?: run {
+        val owner = GuestAppRuntime.processApp?.takeIf { it.packageName == component.packageName }
+        val app = target ?: owner ?: engine.registry.find(component.packageName) ?: run {
             log("service 目标不在容器库：${component.packageName}")
             return null
         }

@@ -19,9 +19,11 @@ import com.tony.opengbox.core.engine.proxy.*
  * 于是调用方拿到的是**指向 `:gN` 的合法跨进程 Binder**。
  */
 class ProcessAgent(
-    private val guestServices: GuestServiceHost,
+    private val engine: com.tony.opengbox.core.ContainerEngine,
+    private val slotClass: String,
     private val log: (String) -> Unit = {},
 ) : DescriptorBinder(CrossProcProtocol.AGENT_DESCRIPTOR) {
+    private val guestServices get() = engine.services
 
     private class BindingState {
         var death: IBinder.DeathRecipient? = null
@@ -60,8 +62,12 @@ class ProcessAgent(
             intent.setClassName(request.targetPackage, request.className)
         }
 
-        com.tony.opengbox.core.engine.client.GuestAppRuntime.requestedProcessName =
-            request.processName
+        val target = requireNotNull(request.target(engine)) { "Stale service destination" }
+        val index = requireNotNull(engine.processSlots.indexOf(request.slotKey(target)))
+        require(slotClass == SlotProcesses.serviceClassName(index)) { "Wrong service process" }
+        if (code == CrossProcProtocol.CODE_BIND || code == CrossProcProtocol.CODE_START) {
+            com.tony.opengbox.core.engine.client.GuestAppRuntime.requestedProcessName = request.processName
+        }
 
         when (code) {
             CrossProcProtocol.CODE_BIND -> {
@@ -74,7 +80,7 @@ class ProcessAgent(
                     }
                     state.death = death
                     token.linkToDeath(death, 0)
-                    val result = guestServices.bindResolved(intent, request.callerPackage)
+                    val result = guestServices.bindResolved(intent, request.callerPackage, target)
                     val canceled = synchronized(state) {
                         if (!state.canceled) state.binding = result
                         state.canceled
@@ -102,7 +108,7 @@ class ProcessAgent(
             }
 
             CrossProcProtocol.CODE_START -> {
-                val ok = guestServices.startAndForget(intent, request.callerPackage)
+                val ok = guestServices.startAndForget(intent, request.callerPackage, target)
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
                 return true

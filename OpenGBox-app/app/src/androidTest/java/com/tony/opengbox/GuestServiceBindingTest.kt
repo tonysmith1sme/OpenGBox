@@ -45,9 +45,10 @@ class GuestServiceBindingTest {
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
 
-    private fun bind(connection: Connection, action: String): IBinder {
+    private fun bind(connection: Connection, action: String, instance: Int = 1): IBinder {
         val intent = Intent(action).setComponent(worker).putExtra("reply", callback)
-        assertTrue(client.bind(intent, connection, context.packageName, pkg))
+            .putExtra("opengbox.guestProcess", "business.payload")
+        assertTrue(client.bind(intent, connection, context.packageName, pkg, instance))
         return requireNotNull(connection.connected.poll(25, TimeUnit.SECONDS)) { "No binder for $action" }
     }
 
@@ -56,6 +57,44 @@ class GuestServiceBindingTest {
         assertEquals(event, data.getString("event"))
         assertEquals(action, data.getString("action"))
         return data
+    }
+
+    @Test fun twoInstancesOwnDistinctBindersAndPrivateDirectories() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg, 1))
+        val instance = engine.registry.allocateInstanceId(pkg)
+        check(!engine.paths.appDir(original.userId, pkg, instance).exists())
+        check(!engine.paths.dataDir(original.userId, pkg, instance).exists())
+        val outcome = kotlinx.coroutines.runBlocking { engine.installer.createInstance(original, original.userId) }
+        val copy = (outcome as com.tony.opengbox.core.installer.InstallOutcome.Success).app
+        check(copy.instanceId == instance && instance != original.instanceId)
+        val one = Connection()
+        val two = Connection()
+        try {
+            val first = bind(one, "original")
+            val firstDir = expect("bind", "original").getString("directory")
+            val second = bind(two, "copy", instance)
+            val copyDir = expect("bind", "copy").getString("directory")
+            assertNotEquals(first, second)
+            assertNotEquals(firstDir, copyDir)
+            assertEquals(java.io.File(engine.paths.dataDir(copy.userId, pkg, instance), "files").absolutePath, copyDir)
+            assertNotEquals(engine.processSlots.indexOf(original.processKey), engine.processSlots.indexOf(copy.processKey))
+            assertNull(engine.processSlots.indexOf("${copy.processKey}@process:business.payload"))
+            assertTrue(client.unbind(two))
+            expect("unbind", "copy")
+            assertEquals(copyDir, expect("destroy").getString("directory"))
+            assertTrue(first.pingBinder())
+            assertTrue(client.unbind(one))
+            expect("unbind", "original")
+            assertEquals(firstDir, expect("destroy").getString("directory"))
+        } finally {
+            client.unbind(one)
+            client.unbind(two)
+            if (engine.registry.find(pkg, instance) == copy) {
+                kotlinx.coroutines.runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) }
+                engine.processSlots.release(copy.processKey)
+            }
+        }
     }
 
     @Test fun separateFiltersRebindWithoutRecreatingTheService() {

@@ -23,7 +23,6 @@ import com.tony.opengbox.core.engine.logger.Logger
  */
 class CrossProcessBroker(
     private val context: Context,
-    private val slotOf: (String) -> Int? = { null },
     private val log: (String) -> Unit = {},
 ) : DescriptorBinder(CrossProcProtocol.BROKER_DESCRIPTOR) {
 
@@ -44,12 +43,16 @@ class CrossProcessBroker(
 
         data.enforceInterface(CrossProcProtocol.BROKER_DESCRIPTOR)
         val request = CrossProcProtocol.readRequest(data)
-        // 用与启动时同一张分配表，保证连的是"这个实例分配到的进程"
-        val requestedProcess = request.processName
-        val processIndex = if (requestedProcess != null) {
-            com.tony.opengbox.core.ContainerEngine.get(context).processSlots
-                .assign("${request.targetPackage}@process:$requestedProcess").index
-        } else processIndexFor(request.targetPackage)
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val target = request.target(engine)
+        if (target == null) {
+            reply?.writeNoException()
+            reply?.writeInt(0)
+            return true
+        }
+        val processIndex = engine.processSlots.assign(
+            request.slotKey(target), SlotProcesses.indexForInstance(target.instanceId),
+        ).index
         log("broker code=$code ${request.callerPackage} → ${request.targetPackage} (:g$processIndex)")
 
         // 死亡观察登记（携带调用方进程里的回调 binder）
@@ -179,18 +182,6 @@ class CrossProcessBroker(
         return binder
     }
 
-    /** 目标包对应的进程下标（与 ContainerRuntime 启动时用的分配一致）。 */
-    private fun processIndexFor(packageName: String): Int = runCatching {
-        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
-        val app = engine.registry.find(packageName)
-        if (app != null) {
-            engine.processSlots
-                .assign(app.processKey, SlotProcesses.indexForInstance(app.instanceId))
-                .index
-        } else {
-            SlotProcesses.indexForSlot(slotOf(packageName) ?: 1)
-        }
-    }.getOrDefault(1)
 
     private fun watchAgent(processIndex: Int, binder: IBinder): Boolean {
         // Called with agents monitor held; death dispatch cannot observe a
@@ -265,9 +256,6 @@ class ContainerBrokerService : Service() {
         Logger.i("broker service bound (main process)")
         return CrossProcessBroker(
             context = ctx,
-            slotOf = { pkg ->
-                runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx).registry.find(pkg)?.slot }.getOrNull()
-            },
             log = { Logger.i("broker: $it") },
         ).also { broker = it }
     }

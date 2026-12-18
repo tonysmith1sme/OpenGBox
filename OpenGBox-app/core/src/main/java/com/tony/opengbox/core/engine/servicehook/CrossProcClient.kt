@@ -51,7 +51,12 @@ class CrossProcClient(
 
     private val bindings = Collections.synchronizedMap(HashMap<ServiceConnection, Binding>())
 
-    fun bind(intent: Intent, conn: ServiceConnection?, callerPackage: String, targetPackage: String): Boolean {
+    private val currentUser get() = com.tony.opengbox.core.ContainerEngine.get(context).settings.currentUserId
+
+    fun bind(
+        intent: Intent, conn: ServiceConnection?, callerPackage: String, targetPackage: String,
+        targetInstanceId: Int = 1, targetUserId: Int = currentUser, processName: String? = null,
+    ): Boolean {
         lateinit var binding: Binding
         val notifier = DeathNotifierBinder { _, _ -> notifyDisconnectedOf(binding) }
         val request = CrossProcProtocol.Request(
@@ -61,6 +66,9 @@ class CrossProcClient(
             intentUri = null,
             intent = Intent(intent),
             bindingToken = notifier,
+            targetUserId = targetUserId,
+            targetInstanceId = targetInstanceId,
+            processName = processName,
         )
         val component = ComponentName(targetPackage, intent.component?.className ?: "")
         binding = Binding(request, component, notifier)
@@ -130,7 +138,10 @@ class CrossProcClient(
         return true
     }
 
-    fun start(intent: Intent, callerPackage: String, targetPackage: String): Boolean {
+    fun start(
+        intent: Intent, callerPackage: String, targetPackage: String,
+        targetInstanceId: Int = 1, targetUserId: Int = currentUser, processName: String? = null,
+    ): Boolean {
         val snapshot = Intent(intent)
         val className = intent.component?.className
         io.execute {
@@ -142,7 +153,9 @@ class CrossProcClient(
                 CrossProcProtocol.CODE_START,
             ) { data ->
                 CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
-                    callerPackage, targetPackage, className, null, snapshot))
+                    callerPackage, targetPackage, className, null, snapshot, processName,
+                    targetUserId = targetUserId, targetInstanceId = targetInstanceId,
+                ))
             }
             log("crossproc: start $targetPackage/$className")
         }

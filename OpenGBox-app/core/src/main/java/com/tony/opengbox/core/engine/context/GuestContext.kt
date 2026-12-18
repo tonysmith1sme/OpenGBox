@@ -457,15 +457,14 @@ class GuestContext(
         val component = service.component ?: return false
         if (component.packageName != guestPackage) return false
         val info = runCatching {
-            val installed = com.tony.opengbox.core.ContainerEngine.get(baseContext).registry.find(guestPackage)
+            val installed = com.tony.opengbox.core.ContainerEngine.get(baseContext).registry.find(guestPackage, instanceId)
                 ?: return false
             baseContext.packageManager.getPackageArchiveInfo(installed.apkPath, PackageManager.GET_SERVICES)
                 ?.services?.firstOrNull { it.name == component.className }
         }.getOrNull() ?: return false
         val process = info.processName ?: return false
         if (process == guestPackage || process == android.app.Application.getProcessName()) return false
-        val routed = Intent(service).putExtra("opengbox.guestProcess", process)
-        return crossProc().bind(routed, conn, guestPackage, guestPackage)
+        return crossProc().bind(service, conn, guestPackage, guestPackage, instanceId, processName = process)
     }
     private fun interceptFdlEndpoint(service: Intent, conn: ServiceConnection): Boolean {
         // 判据不能只看 action：gRPC 的 binder 通道有时只 setComponent 不设 action，
