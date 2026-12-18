@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.extension.access
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.pm.ServiceInfo
@@ -148,8 +149,7 @@ class GuestAccessibilityHost(
     }
 
     private fun findServiceInfo(entry: AccessibilityRegistry.Entry): ServiceInfo? = runCatching {
-        context.packageManager
-            .getPackageArchiveInfo(entry.app.apkPath, android.content.pm.PackageManager.GET_SERVICES)
+        GuestApkFiles.packageInfo(context.packageManager, entry.app, android.content.pm.PackageManager.GET_SERVICES)
             ?.services?.firstOrNull { it.name == entry.className }
     }.getOrNull()
 }

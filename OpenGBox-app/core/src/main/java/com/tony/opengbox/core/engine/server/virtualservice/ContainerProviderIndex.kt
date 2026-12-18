@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.Context
 import android.content.pm.ProviderInfo
 
@@ -43,8 +44,7 @@ object ContainerProviderIndex {
         var found: ProviderInfo? = null
         for (app in apps) {
             val providers = runCatching {
-                ctx.packageManager.getPackageArchiveInfo(
-                    app.apkPath,
+                GuestApkFiles.packageInfo(ctx.packageManager, app,
                     android.content.pm.PackageManager.GET_PROVIDERS,
                 )?.providers?.toList().orEmpty()
             }.getOrDefault(emptyList())

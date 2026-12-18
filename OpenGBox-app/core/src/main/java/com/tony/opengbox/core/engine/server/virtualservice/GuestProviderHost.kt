@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.ContentProvider
 import android.content.Context
 import android.content.pm.PackageManager
@@ -197,8 +198,7 @@ class GuestProviderHost(
 
     private fun archiveProviders(app: InstalledApp): List<ProviderInfo> = runCatching {
         val pm = hostContext.packageManager
-        val pi = pm.getPackageArchiveInfo(
-            app.apkPath,
+        val pi = GuestApkFiles.packageInfo(pm, app,
             PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA,
         ) ?: return emptyList()
         pi.applicationInfo?.apply {

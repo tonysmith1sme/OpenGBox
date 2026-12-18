@@ -2,14 +2,17 @@ package com.tony.opengbox
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.installer.InstallOutcome
 import com.tony.opengbox.core.installer.IsolatedPackageInstaller
@@ -103,6 +106,71 @@ class SplitInstallTest {
             reply.cancel()
             context.unregisterReceiver(receiver)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun featureComponentsAreRefreshedInTheSamePackageManager() = withImported { app ->
+        val live = engine.gmsPackageState()
+        val pm: PackageManager = GuestPackageManager(context.packageManager, live.forCaller(app))
+        val external = GuestPackageManager(context.packageManager, live)
+        fun name(entry: String) = ComponentName(pkg, "$pkg.$entry")
+        fun matches() = pm.queryIntentActivities(Intent("fixture.MAPS").setPackage(pkg),
+            PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.name }
+        fun absent(entry: String) {
+            try {
+                pm.getActivityInfo(name(entry), 0)
+                fail("Unexpected activity $entry")
+            } catch (_: PackageManager.NameNotFoundException) { }
+        }
+        val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+            PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
+        val framework = context.packageManager.getPackageInfo(pkg, flags)
+        val cluster = requireNotNull(context.packageManager.getPackageArchiveInfo(File(app.apkPath).parent!!, flags))
+        assertEquals(framework.activities.orEmpty().map { it.name }.toSet(), cluster.activities.orEmpty().map { it.name }.toSet())
+        val info = pm.getPackageInfo(pkg, flags)
+        assertEquals(framework.activities.orEmpty().map { it.name }.toSet(), info.activities.orEmpty().map { it.name }.toSet())
+        assertEquals(setOf("maps"), info.splitNames.orEmpty().toSet())
+        assertEquals("maps", pm.getActivityInfo(name("MapsEntry"), 0).splitName)
+        assertEquals("$pkg:maps", pm.getServiceInfo(name("MapsService"), 0).processName)
+        assertEquals("$pkg:maps", pm.getReceiverInfo(name("MapsReceiver"), 0).processName)
+        assertEquals("$pkg.maps", pm.getProviderInfo(name("MapsProvider"), 0).authority)
+        assertEquals(listOf("$pkg.MapsEntry"), matches())
+        val service = Intent("fixture.SERVICE").setPackage(pkg)
+        assertEquals("$pkg.MapsService", pm.queryIntentServices(service, 0).single().serviceInfo.name)
+        assertTrue(external.queryIntentServices(service, 0).isEmpty())
+        val receiver = Intent("fixture.RECEIVER").setPackage(pkg)
+        assertEquals("$pkg.MapsReceiver", pm.queryBroadcastReceivers(receiver, 0).single().activityInfo.name)
+        assertTrue(external.queryBroadcastReceivers(receiver, 0).isEmpty())
+        absent("CameraEntry")
+        val stray = File(File(app.apkPath).parentFile, "unregistered-$token.apk")
+        check(!stray.exists())
+        try {
+            part("camera").copyTo(stray)
+            val newView: PackageManager = GuestPackageManager(context.packageManager, live.forCaller(app))
+            assertTrue(newView.getPackageInfo(pkg, flags).activities.orEmpty().none {
+                it.name == "$pkg.CameraEntry"
+            })
+            assertTrue(pm.queryIntentActivities(Intent().setComponent(name("CameraEntry")), 0).isEmpty())
+        } finally {
+            check(stray.delete())
+        }
+        change(listOf("camera", "texts"))
+        assertEquals("camera", pm.getActivityInfo(name("CameraEntry"), 0).splitName)
+        val expanded = pm.getPackageInfo(pkg, flags)
+        assertArrayEquals(expanded.applicationInfo!!.splitNames, expanded.splitNames)
+        assertArrayEquals(installed().splits.toTypedArray(), expanded.applicationInfo!!.splitSourceDirs)
+        change(listOf("maps2"))
+        absent("MapsEntry")
+        assertEquals("maps", pm.getActivityInfo(name("ReplacementEntry"), 0).splitName)
+        assertEquals(listOf("$pkg.ReplacementEntry"), matches())
+        change(emptyList(), listOf("maps", "config.texts"))
+        absent("ReplacementEntry")
+        assertTrue(matches().isEmpty())
+        assertTrue(pm.queryIntentServices(service, 0).isEmpty())
+        assertTrue(pm.queryBroadcastReceivers(receiver, 0).isEmpty())
+        val after = pm.getPackageInfo(pkg, flags)
+        assertEquals(setOf("camera"), after.splitNames.orEmpty().toSet())
+        assertTrue(after.providers.isNullOrEmpty())
     }
 
     @Test fun importAddReplaceAndRemoveModulesWithoutReplacingTheBase() = withImported { app ->

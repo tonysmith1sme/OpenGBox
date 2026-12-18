@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.app.Notification
 import android.app.Service
 import android.content.ComponentName
@@ -1250,13 +1251,12 @@ class GuestServiceHost(
     }
 
     private fun archiveServices(app: InstalledApp): List<ServiceInfo>? = runCatching {
-        hostContext.packageManager
-            .getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
+        GuestApkFiles.packageInfo(hostContext.packageManager, app, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
             ?.services?.toList()
     }.getOrNull()
 
     private fun findServiceInfo(app: InstalledApp, className: String): ServiceInfo? = runCatching {
-        val pi = hostContext.packageManager.getPackageArchiveInfo(app.apkPath, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
+        val pi = GuestApkFiles.packageInfo(hostContext.packageManager, app, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
             ?: return null
         pi.applicationInfo?.apply {
             sourceDir = app.apkPath

@@ -38,6 +38,16 @@ function New-TestApk([string]$File, [string]$Split, [int]$Version, [string]$Sign
         elseif ($Split) { 'split="' + $Split + '" android:isFeatureSplit="true"' } else { "" }
     $activity = if (-not $Split) {
         '<activity android:name="android.app.Activity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>'
+    } elseif ($Split -eq "maps") {
+        $entry = if ($File -eq "maps2") { "ReplacementEntry" } else { "MapsEntry" }
+        @"
+        <activity android:name=".$entry" android:exported="true"><intent-filter><action android:name="fixture.MAPS"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
+        <service android:name=".MapsService" android:exported="false" android:process=":maps"><intent-filter><action android:name="fixture.SERVICE"/></intent-filter></service>
+        <receiver android:name=".MapsReceiver" android:exported="false" android:process=":maps"><intent-filter><action android:name="fixture.RECEIVER"/></intent-filter></receiver>
+        <provider android:name=".MapsProvider" android:authorities="$fixture.maps" android:exported="false"/>
+"@
+    } elseif ($Split -eq "camera") {
+        '<activity android:name=".CameraEntry" android:exported="false"/>'
     } else { "" }
     $manifest = @"
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$fixture" android:versionCode="$Version" android:versionName="$Version" $attrs>

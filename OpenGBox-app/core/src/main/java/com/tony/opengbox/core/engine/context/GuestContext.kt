@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.context
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -600,7 +601,7 @@ class GuestContext(
         val info = runCatching {
             val installed = com.tony.opengbox.core.ContainerEngine.get(baseContext).registry.find(guestPackage, instanceId)
                 ?: return false
-            baseContext.packageManager.getPackageArchiveInfo(installed.apkPath, PackageManager.GET_SERVICES)
+            GuestApkFiles.packageInfo(baseContext.packageManager, installed, PackageManager.GET_SERVICES)
                 ?.services?.firstOrNull { it.name == component.className }
         }.getOrNull() ?: return false
         val process = info.processName ?: return false

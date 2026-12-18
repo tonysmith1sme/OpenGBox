@@ -2,6 +2,7 @@ package com.tony.opengbox.core.engine.gms.compat
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import com.tony.opengbox.core.engine.model.GmsProfile
 import com.tony.opengbox.core.engine.model.InstalledApp
 
@@ -94,7 +95,7 @@ object GmsPackageSynthesizer {
             if (app.splits.isNotEmpty()) {
                 splitSourceDirs = app.splits.toTypedArray()
                 splitPublicSourceDirs = splitSourceDirs
-                splitNames = com.tony.opengbox.core.engine.client.GuestApkFiles.splitNames(app).toTypedArray()
+                splitNames = GuestApkFiles.splitNames(app).toTypedArray()
             }
             dataDir = ""
             targetSdkVersion = app.targetSdk
@@ -180,8 +181,11 @@ object GmsResolver {
     ): PackageInfo {
         synthesize(state, name)?.let { info ->
             state.installed(name)?.let { app ->
-                val archive = runCatching { base.getPackageArchiveInfo(app.apkPath, flags and 0x00400000.inv()) }.getOrNull()
+                val archive = runCatching { GuestApkFiles.packageInfo(base, app, flags and 0x00400000.inv()) }.getOrNull()
                 archive?.let {
+                    info.splitNames = it.splitNames
+                    info.splitRevisionCodes = it.splitRevisionCodes
+                    info.baseRevisionCode = it.baseRevisionCode
                     info.signatures = it.signatures
                     info.signingInfo = it.signingInfo
                     info.activities = it.activities
@@ -220,7 +224,9 @@ object GmsResolver {
         val info = synthesize(state, name)?.applicationInfo
             ?: base.getApplicationInfo(name, flags and 0x00400000.inv())
         state.installed(name)?.let { app ->
-            val archive = runCatching { base.getPackageArchiveInfo(app.apkPath, flags or android.content.pm.PackageManager.GET_META_DATA) }.getOrNull()
+            val archive = runCatching {
+                GuestApkFiles.packageInfo(base, app, flags or android.content.pm.PackageManager.GET_META_DATA)
+            }.getOrNull()
             archive?.applicationInfo?.let { original ->
                 info.metaData = original.metaData
                 info.className = original.className
@@ -308,10 +314,7 @@ object GmsResolver {
         val out = ArrayList<android.content.pm.ResolveInfo>()
         apps.forEach { app ->
             val archive = runCatching {
-                base.getPackageArchiveInfo(
-                    app.apkPath,
-                    android.content.pm.PackageManager.GET_SERVICES,
-                )
+                GuestApkFiles.packageInfo(base, app, android.content.pm.PackageManager.GET_SERVICES)
             }.getOrNull() ?: return@forEach
             archive.services?.forEach { svc ->
                 val filters: List<android.content.IntentFilter> = runCatching {

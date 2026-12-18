@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
@@ -259,7 +260,7 @@ class GuestActivityHost(private val host: Activity) {
             }
             val intent = envelope?.let { GuestIntentEnvelope.restore(it, instance.loader).setComponent(cn) }
                 ?: buildGuestIntent(cn, originalIntentUri).apply { setExtrasClassLoader(instance.loader) }
-            val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
+            val info = findActivityInfo(app, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
                 name = cn.className
             }
@@ -309,7 +310,7 @@ class GuestActivityHost(private val host: Activity) {
             // manifest 里没给该组件写 theme 时回退到 application 级的 theme。
             val themeRes = info.theme.takeIf { it != 0 }
                 ?: runCatching {
-                    host.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+                    GuestApkFiles.packageInfo(host.packageManager, app, 0)
                         ?.applicationInfo?.theme
                 }.getOrNull()?.takeIf { it != 0 }
                 ?: 0
@@ -812,12 +813,12 @@ class GuestActivityHost(private val host: Activity) {
     }
 
     @Suppress("DEPRECATION")
-    private fun findActivityInfo(apk: File, cn: ComponentName): ActivityInfo? {
+    private fun findActivityInfo(app: InstalledApp, cn: ComponentName): ActivityInfo? {
         val pm = host.packageManager
-        val pi = pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES) ?: return null
+        val pi = GuestApkFiles.packageInfo(pm, app, PackageManager.GET_ACTIVITIES) ?: return null
         pi.applicationInfo?.apply {
-            sourceDir = apk.absolutePath
-            publicSourceDir = apk.absolutePath
+            sourceDir = app.apkPath
+            publicSourceDir = app.apkPath
         }
         return pi.activities?.firstOrNull { it.name == cn.className }
     }

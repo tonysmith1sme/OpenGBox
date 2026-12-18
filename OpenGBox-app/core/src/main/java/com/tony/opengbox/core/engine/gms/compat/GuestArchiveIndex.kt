@@ -3,21 +3,18 @@ package com.tony.opengbox.core.engine.gms.compat
 import android.content.pm.*
 import android.os.Parcel
 import android.os.Parcelable
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import com.tony.opengbox.core.engine.model.InstalledApp
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.attribute.BasicFileAttributes
 
 /**
- * Per PackageManager, keep immutable snapshots of the base archive. Parsing an
+ * Per PackageManager, keep immutable snapshots of an APK set. Parsing an
  * entire APK for each ActivityInfo request turns a component scan quadratic.
  * Only the requested component crosses the cache boundary, as a parcel copy.
  * Enabled overrides and caller identity are applied to the copy by the caller.
  */
 internal class GuestArchiveIndex {
     private data class Key(
-        val owner: String, val installedAt: Long, val path: String, val id: Any?,
-        val size: Long, val modified: Long, val flags: Int,
+        val owner: String, val installedAt: Long, val files: List<GuestApkFiles.Stamp>, val flags: Int,
     )
     private class Entries(info: PackageInfo) {
         val activities = info.activities.orEmpty().associateBy { it.name }
@@ -31,12 +28,8 @@ internal class GuestArchiveIndex {
     private val archives = Recent<Entries>()
     private val applications = Recent<ApplicationInfo>()
 
-    private fun key(app: InstalledApp, flags: Int): Key? = try {
-        val file = File(app.apkPath)
-        val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
-        Key(app.processKey, app.installedAt, app.apkPath, attrs.fileKey(),
-            attrs.size(), attrs.lastModifiedTime().toMillis(), flags)
-    } catch (_: java.io.IOException) { null }
+    private fun key(app: InstalledApp, flags: Int): Key? =
+        GuestApkFiles.stamps(app)?.let { Key(app.processKey, app.installedAt, it, flags) }
 
     private fun <T : Parcelable> copy(value: T, creator: Parcelable.Creator<T>): T {
         val parcel = Parcel.obtain()
@@ -64,7 +57,7 @@ internal class GuestArchiveIndex {
         val options = flags or kind or PackageManager.MATCH_DISABLED_COMPONENTS
         val key = key(app, options)
         val index = key?.let { synchronized(archives) { archives[it] } }
-            ?: base.getPackageArchiveInfo(app.apkPath, options)?.let { info ->
+            ?: GuestApkFiles.packageInfo(base, app, options)?.let { info ->
                 Entries(info).also { if (key != null) synchronized(archives) { archives[key] = it } }
             }
         return when (kind) {

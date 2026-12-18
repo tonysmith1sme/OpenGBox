@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.systemservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -87,7 +88,7 @@ internal object PendingIntentProxy {
         require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
         if (process != null) {
             val component = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_COMPONENT))
-            val archive = context.packageManager.getPackageArchiveInfo(app.apkPath,
+            val archive = GuestApkFiles.packageInfo(context.packageManager, app,
                 android.content.pm.PackageManager.GET_RECEIVERS)
             require(archive?.receivers?.any {
                 it.name == component && it.packageName == pkg && it.processName == process

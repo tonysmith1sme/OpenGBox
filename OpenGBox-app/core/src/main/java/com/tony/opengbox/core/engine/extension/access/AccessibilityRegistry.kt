@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.extension.access
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -79,8 +80,7 @@ class AccessibilityRegistry(private val context: Context) {
 
     fun scan(app: InstalledApp): List<Entry> {
         val infos = runCatching {
-            context.packageManager.getPackageArchiveInfo(
-                app.apkPath,
+            GuestApkFiles.packageInfo(context.packageManager, app,
                 PackageManager.GET_SERVICES or PackageManager.GET_META_DATA,
             )?.services?.toList().orEmpty()
         }.getOrDefault(emptyList())

@@ -6,13 +6,12 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
-import android.content.res.Resources
-import android.content.res.XmlResourceParser
 import android.os.Build
 import android.os.PatternMatcher
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import com.tony.opengbox.core.engine.model.InstalledApp
+import com.tony.opengbox.core.installer.BinaryManifestXml
 import java.io.File
-import org.xmlpull.v1.XmlPullParser
 
 /** Resolve intents addressed to an installed container package. Android's
  * archive PackageInfo omits intent filters. Keep the parsed filters private
@@ -20,9 +19,8 @@ import org.xmlpull.v1.XmlPullParser
 internal object GuestManifestQuery {
     enum class Kind { ACTIVITY, RECEIVER, SERVICE }
     private data class Entry(val kind: Kind, val name: String, val filter: IntentFilter)
-    private data class Key(val owner: String, val version: Long, val installed: Long, val paths: List<Triple<String, Long, Long>>)
+    private data class Key(val owner: String, val version: Long, val installed: Long, val paths: List<GuestApkFiles.Stamp>)
     private data class Hit(val name: String, val filter: IntentFilter?, val match: Int, val default: Boolean)
-    private const val ANDROID = "http://schemas.android.com/apk/res/android"
     private val manifests = object : LinkedHashMap<Key, List<Entry>>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, List<Entry>>?) = size > 24
     }
@@ -73,62 +71,58 @@ internal object GuestManifestQuery {
     }
 
     private fun entries(base: PackageManager, app: InstalledApp): List<Entry> {
-        val files = (listOf(app.apkPath) + app.splits).map { File(it) }
-        val key = Key(app.processKey, app.versionCode, app.installedAt,
-            files.map { Triple(it.absolutePath, it.length(), it.lastModified()) })
+        val stamps = GuestApkFiles.stamps(app) ?: return emptyList()
+        val files = stamps.map { File(it.path) }
+        val key = Key(app.processKey, app.versionCode, app.installedAt, stamps)
         synchronized(manifests) { manifests[key]?.let { return it } }
+        val resources by lazy {
+            base.getResourcesForApplication(ApplicationInfo().apply {
+                packageName = app.packageName
+                sourceDir = app.apkPath
+                publicSourceDir = sourceDir
+                splitSourceDirs = app.splits.toTypedArray()
+                splitPublicSourceDirs = splitSourceDirs
+            })
+        }
         var complete = true
         val all = files.flatMap { file ->
             try {
-                val info = ApplicationInfo().apply {
-                    packageName = app.packageName
-                    sourceDir = file.absolutePath
-                    publicSourceDir = sourceDir
-                }
-                val res = base.getResourcesForApplication(info)
-                res.assets.openXmlResourceParser("AndroidManifest.xml").use { parse(res, it, app.packageName) }
+                parse(file, app.packageName) { id -> resources.getString(id) }
             } catch (_: Exception) {
                 complete = false
                 emptyList()
             }
         }
-        if (complete) synchronized(manifests) { manifests[key] = all }
+        if (complete && GuestApkFiles.stamps(app) == stamps) synchronized(manifests) { manifests[key] = all }
         return all
     }
 
-    private fun parse(resources: Resources, parser: XmlResourceParser, pkg: String): List<Entry> {
+    private fun parse(file: File, pkg: String, resolve: (Int) -> String): List<Entry> {
         val result = mutableListOf<Entry>()
         var kind: Kind? = null
         var application = false
         var name: String? = null
         var filter: IntentFilter? = null
-        fun attr(key: String): String? {
-            val raw = parser.getAttributeValue(ANDROID, key) ?: return null
-            val id = parser.getAttributeResourceValue(ANDROID, key, 0)
-            return if (id == 0) raw else resources.getString(id)
-        }
-        while (true) {
-            val event = parser.next()
-            if (event == XmlPullParser.END_DOCUMENT) break
-            val tag = parser.name
-            val depth = parser.depth
-            if (event == XmlPullParser.END_TAG) {
+        BinaryManifestXml.visit(file) { start, depth, tag, attrs ->
+            fun attr(key: String): String? = attrs.android(key, resolve)
+            if (!start) {
                 when (depth) {
                     2 -> application = false
                     3 -> { kind = null; name = null }
                     4 -> {
                         val entry = filter
-                        if (kind != null && name != null && entry != null && entry.countActions() > 0) {
-                            result.add(Entry(kind, name, entry))
+                        val type = kind
+                        val component = name
+                        if (type != null && component != null && entry != null && entry.countActions() > 0) {
+                            result.add(Entry(type, component, entry))
                         }
                         filter = null
                     }
                 }
-                continue
+                return@visit
             }
-            if (event != XmlPullParser.START_TAG) continue
             when {
-                depth == 1 -> require(tag == "manifest" && parser.getAttributeValue(null, "package") == pkg)
+                depth == 1 -> require(tag == "manifest" && attrs.plain("package") == pkg)
                 depth == 2 -> application = tag == "application"
                 depth == 3 && application -> {
                     kind = when (tag) {
@@ -146,10 +140,10 @@ internal object GuestManifestQuery {
                     }
                 }
                 depth == 4 && kind != null && tag == "intent-filter" -> {
-                    filter = IntentFilter().apply { priority = parser.getAttributeIntValue(ANDROID, "priority", 0) }
+                    filter = IntentFilter().apply { priority = attr("priority")?.toIntOrNull() ?: 0 }
                 }
                 depth == 5 -> {
-                    val active = filter ?: continue
+                    val active = filter ?: return@visit
                     // Never turn malformed data constraints into an action-only match.
                     try {
                         when (tag) {

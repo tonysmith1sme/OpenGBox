@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.Context
 import android.content.pm.ProviderInfo
 import com.tony.opengbox.core.engine.client.GuestAppRuntime
@@ -156,8 +157,7 @@ object CrossAppProviderBootstrap {
     }
 
     private fun providers(app: InstalledApp, hostContext: Context): List<ProviderInfo> = runCatching {
-        hostContext.packageManager
-            .getPackageArchiveInfo(app.apkPath, android.content.pm.PackageManager.GET_PROVIDERS)
+        GuestApkFiles.packageInfo(hostContext.packageManager, app, android.content.pm.PackageManager.GET_PROVIDERS)
             ?.providers?.toList().orEmpty()
     }.getOrDefault(emptyList())
 
@@ -205,7 +205,7 @@ object CrossAppProviderBootstrap {
     private fun loaderFor(app: InstalledApp, apk: File, storage: GuestStorage): ClassLoader {
         val cached = loaders[app.packageName]
         if (cached != null && cached.first == apk.absolutePath) return cached.second
-        val apks = com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(app)
+        val apks = GuestApkFiles.requireComplete(app)
         val loader = GuestLoader.create(
             apks = apks,
             optDir = File(storage.base, "odex"),

@@ -1,5 +1,6 @@
 package com.tony.opengbox.core.engine.application
 
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
@@ -188,8 +189,7 @@ class InstrumentationProxy(
             // 3) PM 应答层。
             val fromArchive = runCatching {
                 val pm = hostContext.packageManager
-                val pi = pm.getPackageArchiveInfo(
-                    instance.apk.absolutePath,
+                val pi = GuestApkFiles.packageInfo(pm, instance.app,
                     android.content.pm.PackageManager.GET_ACTIVITIES,
                 )
                 val act = pi?.activities?.firstOrNull { it.name == activity.javaClass.name }
