@@ -163,7 +163,7 @@ class PendingGuestActivity : Activity() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
                             Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS), flags,
                 )
-                "broadcast", "async" -> PendingIntent.getBroadcast(
+                "broadcast", "async", "alarm", "alarmCancel" -> PendingIntent.getBroadcast(
                     this, request, callback.setClass(this, PendingGuestReceiver::class.java)
                         .putExtra("async", kind == "async"), flags,
                 )
@@ -180,6 +180,12 @@ class PendingGuestActivity : Activity() {
                 check(owner.substringBefore('#') == "com.tony.opengbox.probe")
                 check((owner.substringAfter('#', "0").toIntOrNull() ?: 0) > 1)
                 check(java.io.File(directory, "cold-$request").delete())
+            }
+            if (kind == "alarm" || kind == "alarmCancel") {
+                val alarms = applicationContext.getSystemService(android.app.AlarmManager::class.java)
+                // Inexact, non-wakeup, no special access. Android chooses the actual dispatch time.
+                alarms.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 3000L, token)
+                if (kind == "alarmCancel") alarms.cancel(token)
             }
             reply.send(1, Bundle().apply {
                 putParcelable("token", token)

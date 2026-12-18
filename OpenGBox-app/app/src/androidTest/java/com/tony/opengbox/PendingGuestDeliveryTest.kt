@@ -172,7 +172,43 @@ class PendingGuestDeliveryTest {
         send("launch")
     }
 
-    private data class HeldToken(val token: PendingIntent, val results: LinkedBlockingQueue<Pair<Int, Bundle>>)
+    private data class HeldToken(
+        val token: PendingIntent, val results: LinkedBlockingQueue<Pair<Int, Bundle>>, val creatorPid: Int,
+    )
+
+    @Test fun cancellingAnAlarmDoesNotLoseTheOtherCopysColdBroadcast() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        val request = java.util.Random().nextInt(Int.MAX_VALUE)
+        val manager = context.getSystemService(android.app.AlarmManager::class.java)
+        withProbeCopy(engine, original) { copy ->
+            val held = mutableListOf<HeldToken>()
+            try {
+                send("alarm", immutable = true, instance = copy.instanceId, cold = true, request = request,
+                    capture = { held += it })
+                send("alarmCancel", immutable = true, request = request, capture = { held += it })
+                val fired = held.first()
+                val cancelled = held.last()
+                assertNotEquals(fired.token, cancelled.token)
+                val received = requireNotNull(fired.results.poll(90, TimeUnit.SECONDS)) { "No AlarmManager delivery" }
+                assertEquals(received.second.getString("error"), 2, received.first)
+                with(received.second) {
+                    assertEquals("broadcast", getString("kind"))
+                    assertEquals("$pkg.PendingGuestReceiver", getString("component"))
+                    assertEquals("fixture://pending/$request", getString("data"))
+                    assertEquals("creator", getString("fixed"))
+                    assertFalse(getBoolean("hostExtras"))
+                    assertNotEquals(fired.creatorPid, getInt("pid"))
+                    assertEquals(java.io.File(engine.paths.dataDir(copy.userId, pkg, copy.instanceId), "files").absolutePath,
+                        getString("directory"))
+                }
+                assertNull(cancelled.results.poll(1500, TimeUnit.MILLISECONDS))
+                assertTrue(fired.results.isEmpty())
+            } finally {
+                held.forEach { manager.cancel(it.token); it.token.cancel() }
+            }
+        }
+    }
 
     @Test fun reusingAnInstanceNumberDoesNotReviveItsOldToken() {
         val engine = ContainerEngine.get(context)
@@ -394,7 +430,7 @@ class PendingGuestDeliveryTest {
         }
         assertEquals(created.second.getString("error"), 1, created.first)
         val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
-        if (capture != null) return capture(HeldToken(token, results))
+        var retained = false
         try {
             if (cold) {
                 val lifetime = requireNotNull(created.second.getBinder("lifetime"))
@@ -408,6 +444,11 @@ class PendingGuestDeliveryTest {
                 assertFalse(lifetime.isBinderAlive)
                 assertEquals(index, engine.processSlots.indexOf(app.processKey))
                 assertTrue(results.isEmpty())
+            }
+            if (capture != null) {
+                capture(HeldToken(token, results, created.second.getInt("creatorPid")))
+                retained = true
+                return
             }
             val fill = Intent("fixture.SENT").putExtra("fixed", "sender").putExtra("status", 17)
             if (kind.startsWith("category")) fill.addCategory("fixture.ADDED")
@@ -468,7 +509,7 @@ class PendingGuestDeliveryTest {
                 assertFalse(getBoolean("hostExtras"))
             }
         } finally {
-            token.cancel()
+            if (!retained) token.cancel()
         }
     }
 }
