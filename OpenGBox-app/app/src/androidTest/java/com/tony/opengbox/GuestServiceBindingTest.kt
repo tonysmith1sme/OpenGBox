@@ -1,0 +1,82 @@
+package com.tony.opengbox
+
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.IBinder
+import android.os.ResultReceiver
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.servicehook.CrossProcClient
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class GuestServiceBindingTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val client = CrossProcClient.of(context)
+    private val pkg = "com.tony.opengbox.probe"
+    private val worker = ComponentName(pkg, "$pkg.BindingGuestService")
+    private val events = LinkedBlockingQueue<Bundle>()
+    private val callback = object : ResultReceiver(null) {
+        override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+            events.offer(requireNotNull(resultData))
+        }
+    }.asFrameworkReceiver()
+
+    @Before fun checkGuest() {
+        val app = ContainerEngine.get(context).registry.find(pkg)
+        val available = app != null && context.packageManager.getPackageArchiveInfo(
+            app.apkPath, android.content.pm.PackageManager.GET_SERVICES,
+        )?.services?.any { it.name == worker.className } == true
+        if (InstrumentationRegistry.getArguments().getString("requireGuest") == "true") {
+            assertTrue("Import current :probe-guest", available)
+        }
+        assumeTrue(available)
+    }
+
+    private class Connection : ServiceConnection {
+        val connected = LinkedBlockingQueue<IBinder>()
+        override fun onServiceConnected(name: ComponentName, service: IBinder) { connected.offer(service) }
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
+
+    private fun bind(connection: Connection, action: String): IBinder {
+        val intent = Intent(action).setComponent(worker).putExtra("reply", callback)
+        assertTrue(client.bind(intent, connection, context.packageName, pkg))
+        return requireNotNull(connection.connected.poll(25, TimeUnit.SECONDS)) { "No binder for $action" }
+    }
+
+    private fun expect(event: String, action: String? = null): Bundle {
+        val data = requireNotNull(events.poll(6, TimeUnit.SECONDS)) { "Missing $event for $action" }
+        assertEquals(event, data.getString("event"))
+        assertEquals(action, data.getString("action"))
+        return data
+    }
+
+    @Test fun onlyFinalUnbindReleasesSharedService() {
+        val one = Connection()
+        val two = Connection()
+        val three = Connection()
+        try {
+            val first = bind(one, "shared")
+            expect("bind", "shared")
+            assertEquals(first, bind(two, "shared"))
+            assertTrue(client.unbind(one))
+            assertFalse(client.unbind(one))
+            // The single client queue processes the first unbind before this bind.
+            assertEquals(first, bind(three, "shared"))
+            assertTrue(client.unbind(two))
+            assertTrue(client.unbind(three))
+            expect("unbind", "shared")
+            expect("destroy")
+            assertTrue(events.isEmpty())
+        } finally {
+            listOf(one, two, three).forEach { client.unbind(it) }
+        }
+    }
+}

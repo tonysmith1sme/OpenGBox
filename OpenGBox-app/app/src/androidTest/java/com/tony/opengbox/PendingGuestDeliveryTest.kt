@@ -46,14 +46,7 @@ class PendingGuestDeliveryTest {
                 results.offer(resultCode to (resultData ?: Bundle.EMPTY))
             }
         }
-        // The test APK's anonymous subclass is intentionally invisible to the
-        // guest loader. Give the guest a framework ResultReceiver binder proxy.
-        val parcel = android.os.Parcel.obtain()
-        val reply = try {
-            receiver.writeToParcel(parcel, 0)
-            parcel.setDataPosition(0)
-            ResultReceiver.CREATOR.createFromParcel(parcel)
-        } finally { parcel.recycle() }
+        val reply = receiver.asFrameworkReceiver()
         val request = java.util.Random().nextInt(Int.MAX_VALUE)
         val guest = Intent().setClassName(pkg, cls).putExtra("reply", reply)
             .putExtra("request", request).putExtra("kind", kind).putExtra("immutable", immutable)
@@ -94,4 +87,14 @@ class PendingGuestDeliveryTest {
             token.cancel()
         }
     }
+}
+
+/** Do not make the guest loader resolve a class from the instrumentation APK. */
+internal fun ResultReceiver.asFrameworkReceiver(): ResultReceiver {
+    val parcel = android.os.Parcel.obtain()
+    return try {
+        writeToParcel(parcel, 0)
+        parcel.setDataPosition(0)
+        ResultReceiver.CREATOR.createFromParcel(parcel)
+    } finally { parcel.recycle() }
 }
