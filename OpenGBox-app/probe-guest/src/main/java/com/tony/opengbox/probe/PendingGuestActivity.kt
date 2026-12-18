@@ -11,6 +11,27 @@ import android.os.ResultReceiver
 
 /** Fixture created inside the guest, triggered by an external holder of its token. */
 class PendingGuestActivity : Activity() {
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val reply = intent.reply() ?: return
+        try {
+            reply.send(9, Bundle().apply {
+                putInt("request", requestCode)
+                putInt("code", resultCode)
+                putBoolean("missing", data == null)
+                putString("payload", data?.getParcelableExtra<ScreenMarker>("result")?.value)
+                putString("clip", data?.clipData?.getItemAt(0)?.text?.toString())
+                putString("data", data?.dataString)
+                putString("type", data?.type)
+                putString("directory", applicationContext.filesDir.absolutePath)
+            })
+        } catch (e: Exception) {
+            reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
+        }
+        finish()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val reply = intent.reply() ?: return finish()
@@ -31,6 +52,19 @@ class PendingGuestActivity : Activity() {
             return
         }
         val request = intent.getIntExtra("request", 0)
+        if (kind?.startsWith("result") == true) {
+            if (savedInstanceState != null) return
+            try {
+                startActivityForResult(Intent(this, StateGuestActivity::class.java)
+                    .setData(android.net.Uri.parse("fixture://pending/$request"))
+                    .putExtra("return", kind)
+                    .putExtra("recreate", kind == "resultRecreate"), 0x7b21)
+            } catch (e: Exception) {
+                reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
+                finish()
+            }
+            return
+        }
         val flags = (if (intent.getBooleanExtra("immutable", false)) PendingIntent.FLAG_IMMUTABLE
             else if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or
             PendingIntent.FLAG_UPDATE_CURRENT

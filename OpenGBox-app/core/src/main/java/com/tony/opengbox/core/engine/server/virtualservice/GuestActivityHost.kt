@@ -90,6 +90,9 @@ class GuestActivityHost(private val host: Activity) {
      */
     fun dispatchResult(guestRequestCode: Int, resultCode: Int, data: android.content.Intent?): Boolean {
         val activity = guest ?: return false
+        // ActivityThread prepared this Intent for ProxyActivity, whose class
+        // loader cannot resolve parcelables defined only by the guest APK.
+        data?.setExtrasClassLoader(activity.classLoader)
         val method = runCatching {
             android.app.Activity::class.java.getDeclaredMethod(
                 "onActivityResult",

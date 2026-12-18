@@ -55,6 +55,15 @@ class PendingGuestDeliveryTest {
     @Test fun applicationContextLaunchesAStack() = send("screenContextStack")
     @Test fun activityLaunchesAStack() = send("screenActivityStack")
     @Test fun oneShotPendingStackReturnsThroughBothActivities() = send("screenPendingStack")
+    @Test fun activityResultReturnsAParcelableAndClip() = send("resultOk")
+    @Test fun cancellationReturnsNoInventedData() = send("resultCancelled")
+    @Test fun activityResultSurvivesChildRecreation() = send("resultRecreate")
+    @Test fun activityResultGoesToTheOriginatingClone() {
+        val engine = ContainerEngine.get(context)
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) {
+            send("resultOk", instance = it.instanceId)
+        }
+    }
     @Test fun mutableTokenAcceptsItsFirstRealCategory() = send("category")
     @Test fun immutableTokenIgnoresNewCategories() = send("category", immutable = true)
     @Test fun creatorCategoriesRequireExplicitReplacement() {
@@ -135,7 +144,8 @@ class PendingGuestDeliveryTest {
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            if (!kind.startsWith("result")) addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
             putExtra(ProxyActivity.EXTRA_PACKAGE, pkg)
             putExtra(ProxyActivity.EXTRA_COMPONENT, cls)
             putExtra(ProxyActivity.EXTRA_SLOT, index)
@@ -143,6 +153,25 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        if (kind.startsWith("result")) {
+            assertEquals(created.second.getString("error"), 9, created.first)
+            with(created.second) {
+                assertEquals(0x7b21, getInt("request"))
+                assertEquals(java.io.File(engine.paths.dataDir(app.userId, pkg, instance), "files").absolutePath,
+                    getString("directory"))
+                if (kind == "resultCancelled") {
+                    assertEquals(android.app.Activity.RESULT_CANCELED, getInt("code"))
+                    assertTrue(getBoolean("missing"))
+                } else {
+                    assertEquals(android.app.Activity.RESULT_OK, getInt("code"))
+                    assertEquals(if (kind == "resultRecreate") "saved-$request" else "result-$request", getString("payload"))
+                    assertEquals("picked-$request", getString("clip"))
+                    assertEquals("fixture://result/$request", getString("data"))
+                    assertEquals("text/plain", getString("type"))
+                }
+            }
+            return
+        }
         if (kind.startsWith("screen")) {
             if (kind.endsWith("Missing")) {
                 assertEquals(created.second.getString("error"), 7, created.first)

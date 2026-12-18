@@ -66,6 +66,18 @@ class StateGuestActivity : Activity() {
             if (testRecreation && lastRecreated != marker && created == null) {
                 lastRecreated = marker
                 recreate()
+            } else if (intent.hasExtra("return")) {
+                if (intent.getStringExtra("return") == "resultCancelled") {
+                    setResult(RESULT_CANCELED)
+                } else {
+                    val request = intent.data?.lastPathSegment
+                    setResult(RESULT_OK, android.content.Intent().apply {
+                        setDataAndType(android.net.Uri.parse("fixture://result/$request"), "text/plain")
+                        clipData = android.content.ClipData.newPlainText("result", "picked-$request")
+                        putExtra("result", ScreenMarker(restored ?: "result-$request"))
+                    })
+                }
+                finish()
             } else {
                 intent.report(if (testRecreation) "recreate" else "activity", details = Bundle().apply {
                     putString("created", created)
