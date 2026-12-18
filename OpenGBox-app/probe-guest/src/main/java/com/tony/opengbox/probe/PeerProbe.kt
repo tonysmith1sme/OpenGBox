@@ -94,12 +94,30 @@ class PeerProbe : Activity() {
                 } catch (_: IllegalArgumentException) { null }
                   catch (_: SecurityException) { null }
             }
+            if (intent.getBooleanExtra("worker", false)) {
+                val result = requireNotNull(read("worker"))
+                val alias = requireNotNull(read("workerAlias"))
+                result.putInt("alias", alias.getInt("instance"))
+                result.putInt("callerPid", android.os.Process.myPid())
+                val items = arrayListOf<String>()
+                val uri = Uri.parse("content://$peer.worker/items")
+                requireNotNull(applicationContext.contentResolver.query(uri, null, null, null, null)).use {
+                    while (it.moveToNext()) {
+                        check(it.getInt(1) == result.getInt("pid"))
+                        items.add(it.getString(0))
+                    }
+                }
+                result.putStringArrayList("items", items)
+                reply.send(1, result)
+                finish()
+                return
+            }
             val first = requireNotNull(read("public"))
             val alias = requireNotNull(read("alias"))
             reply.send(1, Bundle().apply {
                 putBundle("first", first)
                 putInt("alias", alias.getInt("instance"))
-                for (key in listOf("private", "disabled", "protected", "paths", "worker")) {
+                for (key in listOf("private", "disabled", "protected", "paths")) {
                     putBoolean(key, read(key) != null)
                 }
             })

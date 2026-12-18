@@ -39,7 +39,7 @@ class AmHook(
      * Play Store 读 GServices（`com.google.android.gsf.gservices`）时，provider 在
      * microG 的 slot 进程里，本进程的注册表查不到 —— 这个回调负责把它建到当前进程。
      */
-    private val externalProvider: ((String) -> Boolean)? = null,
+    private val externalProvider: ((String) -> Any?)? = null,
     /**
      * 系统 `settings` 的容器替身：返回 `ContentProviderHolder`，null 表示不接管。
      *
@@ -612,7 +612,8 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             // 值存在容器自己的存储里，不污染宿主。
             val settingsAuthority = contentProviderAuthority(method, args)
             // A private host endpoint must never be resolved by a guest APK.
-            if (settingsAuthority == "$hostPackage.guestalarms") return null
+            if (settingsAuthority == "$hostPackage.guestalarms" ||
+                settingsAuthority?.startsWith("$hostPackage.stub.p") == true) return null
             if (settingsAuthority == "settings") {
                 val overlay = settingsHolder?.invoke()
                 if (overlay != null) {
@@ -634,11 +635,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             // 本进程没有 → 可能属于另一个容器应用（例如 Play Store 要读 microG 的
             // com.google.android.gsf.gservices）。按需把属主应用的 provider 建到本进程。
             if (holder == null && authority != null) {
-                val booted = externalProvider?.invoke(authority) == true
-                if (booted) {
-                    holder = com.tony.opengbox.core.engine.server.virtualservice
-                        .GuestProviderRegistry.holderFor(authority)
-                }
+                holder = externalProvider?.invoke(authority)
             }
             providerLookups++
             if (authority?.contains("gservices") == true) {

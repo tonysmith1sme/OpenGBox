@@ -331,10 +331,10 @@ class ContainerEngine private constructor(context: Context) {
             log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },
             // 前台服务 / stopSelf：guest 的 Service 没有系统 token，AM/ATMS 代理由此改投容器
             servicesProvider = { services },
-            // 跨应用 provider：authority 属于别的容器应用时，在请求方进程里按需建出来
+            // Resolve the exact provider, including a separately declared process.
             externalProvider = { authority ->
                 com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap
-                    .ensure(authority, appContext) {
+                    .acquire(authority, appContext) {
                         com.tony.opengbox.core.engine.logger.Logger.i("provider: $it")
                     }
             },

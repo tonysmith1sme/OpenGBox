@@ -100,55 +100,53 @@ object CrossAppProviderBootstrap {
         return GuestProviderRegistry.instanceFor(authority)
     }
 
-    /**
-     * @return 该 authority 是否已经可以应答（true 时调用方再取 [GuestProviderRegistry.holderFor]）
-     */
+    fun ensure(authority: String, hostContext: Context, log: (String) -> Unit = {}): Boolean {
+        prepare(authority, hostContext, log)
+        return GuestProviderRegistry.instanceFor(authority) != null
+    }
+
+    /** Do not hold the local bootstrap lock while calling a remote process. */
+    internal fun acquire(authority: String, host: Context, log: (String) -> Unit): Any? {
+        val remote = prepare(authority, host, log)
+        if (remote == null) return GuestProviderRegistry.holderFor(authority)
+        return try { GuestProviderPort.acquire(host, authority, remote.app, remote.provider) }
+        catch (e: Exception) {
+            log("Remote provider unavailable: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
     @Synchronized
-    fun ensure(
-        authority: String,
-        hostContext: Context,
-        log: (String) -> Unit = {},
-    ): Boolean {
-        if (GuestProviderRegistry.instanceFor(authority) != null) return true
+    private fun prepare(authority: String, host: Context, log: (String) -> Unit): Target? {
+        if (GuestProviderRegistry.instanceFor(authority) != null) return null
         if (GuestProviderRegistry.infoOf(authority) != null) {
-            return GuestProviderRegistry.warmUp(authority).isSuccess
+            GuestProviderRegistry.warmUp(authority)
+            return null
         }
         attempted.add(authority)
-        if (!inFlight.add(authority)) return false
+        if (!inFlight.add(authority)) return null
         try {
-            // 宿主合成的 provider（GBox 特有）：没有任何容器应用会声明它，
-            // 但 microG 每次启动都来查。见 [SyntheticHostProviders]。
-            if (SyntheticHostProviders.ensure(authority, hostContext, log)) return true
-
-            val engine = runCatching {
-                com.tony.opengbox.core.ContainerEngine.get(hostContext)
-            }.getOrNull() ?: return false
-
-            val target = runCatching { resolve(authority, engine, hostContext) }.getOrNull()
-            if (target == null) {
-                log("跨应用 provider：$authority 无可用目标")
-                return false
-            }
-            val owner = target.app
-            val created = runCatching { install(target, hostContext, log) }
-                .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
-                .getOrDefault(0)
-            log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
-            return GuestProviderRegistry.instanceFor(authority) != null
+            if (SyntheticHostProviders.ensure(authority, host, log)) return null
+            val target = runCatching { resolve(authority, ContainerEngine.get(host), host) }.getOrNull() ?: return null
+            val process = target.provider.processName
+            if (!process.isNullOrBlank() && process != target.app.packageName) return target
+            runCatching { install(target, host, log) }
+                .onFailure { log("Provider initialization failed: ${it.javaClass.simpleName}") }
+            return null
         } finally {
             inFlight.remove(authority)
         }
     }
 
-    private data class Target(val app: InstalledApp, val provider: ProviderInfo, val pm: GuestPackageManager)
+    internal data class Target(val app: InstalledApp, val provider: ProviderInfo, val pm: GuestPackageManager)
 
     private fun shareable(info: ProviderInfo, app: InstalledApp): Boolean =
-        info.packageName == app.packageName && (info.processName == null || info.processName == app.packageName) &&
+        info.packageName == app.packageName &&
             info.exported && info.readPermission.isNullOrEmpty() && info.writePermission.isNullOrEmpty() &&
             info.pathPermissions.isNullOrEmpty()
 
-    private fun resolve(authority: String, engine: ContainerEngine, host: Context): Target? {
-        val caller = GuestAppRuntime.processApp
+    internal fun resolve(authority: String, engine: ContainerEngine, host: Context,
+                         caller: InstalledApp? = GuestAppRuntime.processApp): Target? {
         val state = engine.gmsPackageState().let { if (caller != null) it.forCaller(caller) else it }
         val info = ContainerProviderIndex.declared(host.packageManager, state.visibleApps, authority) ?: return null
         val app = state.installed(info.packageName) ?: return null
@@ -161,7 +159,8 @@ object CrossAppProviderBootstrap {
         val pm = GuestPackageManager(host.packageManager, state.forCaller(app), app.virtualUid,
             engine.paths.componentStateDir(app.userId, app.instanceId))
         val current = pm.getProviderInfo(ComponentName(app.packageName, info.name), PackageManager.GET_META_DATA)
-        if (current.authority != info.authority || current.name != info.name || !shareable(current, app) ||
+        if (current.authority != info.authority || current.processName != info.processName ||
+            current.name != info.name || !shareable(current, app) ||
             !current.enabled || !current.applicationInfo.enabled || state.installed(app.packageName) != app) return null
         return Target(app, current, pm)
     }

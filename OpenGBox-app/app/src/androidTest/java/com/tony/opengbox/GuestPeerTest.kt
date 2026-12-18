@@ -52,7 +52,7 @@ class GuestPeerTest {
         }
     }
 
-    private fun request(caller: InstalledApp, kind: String? = null, allow: Boolean = true): Bundle {
+    private fun request(caller: InstalledApp, kind: String? = null, allow: Boolean = true, worker: Boolean = false): Bundle {
         val page = "$probe.PeerProbe"
         val index = engine.processSlots.assign(caller.processKey, caller.instanceId).index
         val replies = LinkedBlockingQueue<Pair<Int, Bundle>>()
@@ -63,6 +63,7 @@ class GuestPeerTest {
         }.asFrameworkReceiver()
         val original = Intent().setClassName(probe, page).putExtra("peer", token).putExtra("reply", reply)
         if (kind != null) original.putExtra("kind", kind)
+        if (worker) original.putExtra("worker", true)
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -124,6 +125,21 @@ class GuestPeerTest {
     @Test fun crossPackageBindingExchangesMessagesOnlyWithPublicServices() = verifyComponent("Endpoint")
     @Test fun explicitAndPackageScopedBroadcastsReachOnlyPublicReceivers() = verifyComponent("Receiver")
 
+    @Test fun secondaryProviderReturnsCallsAndCursorsFromItsDeclaredProcess() = withPeer { caller, app ->
+        val result = request(caller, worker = true)
+        val files = File(engine.paths.dataDir(0, peer, app.instanceId), "files")
+        assertEquals(peer, result.getString("owner"))
+        assertEquals(files.absolutePath, result.getString("path"))
+        assertEquals(1, result.getInt("starts"))
+        assertEquals(result.getInt("instance"), result.getInt("alias"))
+        assertNotEquals(result.getInt("callerPid"), result.getInt("pid"))
+        assertEquals(listOf("blue", "green"), result.getStringArrayList("items"))
+        if (android.os.Build.VERSION.SDK_INT >= 28) assertEquals("$peer:worker", result.getString("process"))
+        assertNotNull(engine.processSlots.indexOf(app.processKeyFor("$peer:worker")))
+        assertNull(engine.processSlots.indexOf(app.processKey))
+        assertEquals(listOf("started-Worker"), files.list().orEmpty().filter { it.startsWith("started-") })
+    }
+
     @Test fun onlyRequestedPublicProviderIsStartedAndAliasesShareOneInstance() = withPeer { caller, app ->
         val result = request(caller)
         val first = requireNotNull(result.getBundle("first"))
@@ -133,7 +149,7 @@ class GuestPeerTest {
         assertEquals(1, first.getInt("starts"))
         assertEquals(first.getInt("instance"), result.getInt("alias"))
         val started = files.list().orEmpty().filter { it.startsWith("started-") }.sorted()
-        val blocked = listOf("private", "disabled", "protected", "paths", "worker").filter { result.getBoolean(it) }
+        val blocked = listOf("private", "disabled", "protected", "paths").filter { result.getBoolean(it) }
         assertTrue("Unexpected read: $blocked, initialized: $started", blocked.isEmpty())
         assertEquals(listOf("started-Public"), started)
     }

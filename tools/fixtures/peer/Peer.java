@@ -30,6 +30,8 @@ public class Peer extends ContentProvider {
         result.putString("path", getContext().getFilesDir().getAbsolutePath());
         result.putInt("starts", starts);
         result.putInt("instance", System.identityHashCode(this));
+        result.putInt("pid", android.os.Process.myPid());
+        if (android.os.Build.VERSION.SDK_INT >= 28) result.putString("process", android.app.Application.getProcessName());
         return result;
     }
 
@@ -45,7 +47,15 @@ public class Peer extends ContentProvider {
     public static final class Protected extends Peer {}
     public static final class Separate extends Peer {}
     public static final class PathBound extends Peer {}
-    public static final class Worker extends Peer {}
+    public static final class Worker extends Peer {
+        @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
+            if (!"/items".equals(u.getPath())) throw new IllegalArgumentException();
+            android.database.MatrixCursor rows = new android.database.MatrixCursor(new String[]{"item", "pid"});
+            rows.addRow(new Object[]{"blue", android.os.Process.myPid()});
+            rows.addRow(new Object[]{"green", android.os.Process.myPid()});
+            return rows;
+        }
+    }
 
     private static void report(android.content.Context context, String name, android.os.ResultReceiver reply,
                                String marker) {

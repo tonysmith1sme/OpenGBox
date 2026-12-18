@@ -33,6 +33,7 @@
             <path-permission android:pathPrefix="/private" android:readPermission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
         </provider>
         <provider android:name="com.tony.opengbox.peer.Peer$Worker"
-            android:authorities="com.tony.opengbox.testset.peer.worker" android:process=":worker" android:exported="true" />
+            android:authorities="com.tony.opengbox.testset.peer.worker;com.tony.opengbox.testset.peer.workerAlias"
+            android:process=":worker" android:exported="true" />
     </application>
 </manifest>

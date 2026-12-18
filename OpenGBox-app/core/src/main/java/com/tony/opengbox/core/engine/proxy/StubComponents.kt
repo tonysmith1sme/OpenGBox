@@ -8,6 +8,8 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.IBinder
+import android.os.Bundle
+import com.tony.opengbox.core.engine.server.virtualservice.GuestProviderPort
 import com.tony.opengbox.core.engine.client.*
 
 /**
@@ -55,6 +57,10 @@ abstract class StubServiceBase : Service() {
 abstract class StubContentProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = StubDispatch.onStubProviderCreate(this)
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? =
+        if (method == GuestProviderPort.ACQUIRE) GuestProviderPort.serve(this, arg, extras)
+        else super.call(method, arg, extras)
 
     override fun query(
         uri: Uri,
