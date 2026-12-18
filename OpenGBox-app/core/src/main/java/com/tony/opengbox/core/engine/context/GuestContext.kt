@@ -228,6 +228,11 @@ class GuestContext(
 
     override fun getPackageManager(): PackageManager = packageManagerOverride ?: baseContext.packageManager
 
+    init {
+        (packageManagerOverride as? com.tony.opengbox.core.engine.gms.compat.GuestPackageManager)
+            ?.attachCaller(this)
+    }
+
     /**
      * 让容器里的系统 `Settings` **写入**不因权限被拒。
      *

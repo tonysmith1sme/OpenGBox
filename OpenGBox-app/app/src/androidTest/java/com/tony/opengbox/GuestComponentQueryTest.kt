@@ -47,6 +47,20 @@ class GuestComponentQueryTest {
         }
     }
 
+    @Test fun selectedAppLaunchesThroughItsOwnComponent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = requireNotNull(InstrumentationRegistry.getArguments().getString("guestPackage"))
+        val engine = ContainerEngine.get(context)
+        val app = requireNotNull(engine.registry.find(pkg))
+        val pm = GuestPackageManager(context.packageManager, engine.gmsPackageState())
+        val intent = requireNotNull(pm.getLaunchIntentForPackage(pkg)) { "No launcher for $pkg" }
+        assertEquals(pkg, intent.`package`)
+        val entry = requireNotNull(pm.resolveActivity(intent, 0)).activityInfo
+        assertEquals(app.apkPath, entry.applicationInfo.sourceDir)
+        assertTrue(entry.enabled && entry.exported)
+        assertEquals(ComponentName(pkg, entry.name), intent.component)
+    }
+
     @Test fun selectedSplitArchivesExposeMatchingIdentity() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pkg = requireNotNull(InstrumentationRegistry.getArguments().getString("guestPackage"))

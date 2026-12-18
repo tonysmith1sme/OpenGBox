@@ -15,6 +15,17 @@ class PendingGuestActivity : Activity() {
         super.onCreate(savedInstanceState)
         val reply = intent.reply() ?: return finish()
         val kind = intent.getStringExtra("kind")
+        if (kind == "launch" && android.os.Build.VERSION.SDK_INT >= 33) {
+            try {
+                LaunchProbeActivity.result = reply
+                val sender = packageManager.getLaunchIntentSenderForPackage(packageName)
+                reply.send(5, Bundle().apply { putParcelable("sender", sender) })
+            } catch (e: Exception) {
+                LaunchProbeActivity.result = null
+                reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
+            }
+            return
+        }
         if (kind == "install" || kind == "invalidInstall") {
             startInstallProbe(this, reply, kind == "install")
             return
@@ -62,6 +73,22 @@ class PendingGuestActivity : Activity() {
         } catch (e: Exception) {
             reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
         }
+    }
+}
+
+class LaunchProbeActivity : Activity() {
+    companion object { var result: ResultReceiver? = null }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val reply = result
+        result = null
+        reply?.send(6, Bundle().apply {
+            putString("component", intent.component?.className)
+            putString("action", intent.action)
+            putBoolean("info", intent.hasCategory(Intent.CATEGORY_INFO))
+            putBoolean("injected", intent.hasExtra("injected"))
+        })
+        finish()
     }
 }
 

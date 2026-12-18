@@ -35,6 +35,10 @@ class PendingGuestDeliveryTest {
     @Test fun directPackageBroadcast() = send("direct", true)
     @Test fun guestReceivesSuccessfulInstallResult() = send("install")
     @Test fun guestReceivesFailedInstallResult() = send("invalidInstall")
+    @Test fun guestLaunchSenderOpensInfoActivity() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)
+        send("launch")
+    }
 
     @Suppress("DEPRECATION")
     private fun send(kind: String, immutable: Boolean = false) {
@@ -71,6 +75,20 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        if (kind == "launch") {
+            assertEquals(created.second.getString("error"), 5, created.first)
+            val sender = requireNotNull(created.second.getParcelable<android.content.IntentSender>("sender"))
+            sender.sendIntent(context, 0, Intent().putExtra("injected", true), null, null)
+            val launched = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "Missing INFO activity" }
+            assertEquals(6, launched.first)
+            with(launched.second) {
+                assertEquals("$pkg.LaunchProbeActivity", getString("component"))
+                assertEquals(Intent.ACTION_MAIN, getString("action"))
+                assertTrue(getBoolean("info"))
+                assertFalse(getBoolean("injected"))
+            }
+            return
+        }
         if (kind == "install" || kind == "invalidInstall") {
             assertEquals(created.second.getString("error"), 3, created.first)
             val id = created.second.getInt("session")

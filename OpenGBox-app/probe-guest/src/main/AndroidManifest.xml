@@ -24,6 +24,19 @@
             </intent-filter>
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
+        <activity android:name=".LaunchProbeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+            </intent-filter>
+        </activity>
+        <activity-alias android:name=".TvEntry" android:targetActivity=".LaunchProbeActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <receiver android:name=".InstallStatusReceiver" android:exported="false" />
         <activity android:name=".StateGuestActivity" android:exported="false">
             <intent-filter android:priority="3">

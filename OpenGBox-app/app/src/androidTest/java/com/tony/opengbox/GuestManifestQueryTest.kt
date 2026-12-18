@@ -27,6 +27,32 @@ class GuestManifestQueryTest {
 
     @After fun cleanup() { scratch.deleteRecursively() }
 
+    @Test fun launchResolvesInfoThenLauncherAndKeepsLeanbackSeparate() {
+        val info = ComponentName(pkg, "$pkg.LaunchProbeActivity")
+        val tv = ComponentName(pkg, "$pkg.TvEntry")
+        val launch = requireNotNull(pm.getLaunchIntentForPackage(pkg))
+        assertEquals(info, launch.component)
+        assertTrue(launch.hasCategory(Intent.CATEGORY_INFO))
+        assertEquals(Intent.ACTION_MAIN, launch.action)
+        assertEquals(pkg, launch.`package`)
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, launch.flags)
+        val leanback = requireNotNull(pm.getLeanbackLaunchIntentForPackage(pkg))
+        assertEquals(tv, leanback.component)
+        assertTrue(leanback.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER))
+        val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        pm.setComponentEnabledSetting(tv, disabled, 0)
+        assertNull(pm.getLeanbackLaunchIntentForPackage(pkg))
+        pm.setComponentEnabledSetting(info, disabled, 0)
+        val fallback = requireNotNull(pm.getLaunchIntentForPackage(pkg))
+        assertTrue(fallback.hasCategory(Intent.CATEGORY_LAUNCHER))
+        assertEquals("$pkg.ComposeProbeActivity", fallback.component?.className)
+        pm.setComponentEnabledSetting(fallback.component!!, disabled, 0)
+        val last = requireNotNull(pm.getLaunchIntentForPackage(pkg))
+        assertEquals("$pkg.ProbeGuestActivity", last.component?.className)
+        pm.setComponentEnabledSetting(last.component!!, disabled, 0)
+        assertNull(pm.getLaunchIntentForPackage(pkg))
+    }
+
     @Test fun packageFiltersResolveEachKindWithNoSystemInstall() {
         val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER
         val resolved = pm.queryIntentActivities(target(), flags).single()
