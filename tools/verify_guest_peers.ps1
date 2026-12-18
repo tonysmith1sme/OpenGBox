@@ -53,7 +53,9 @@ try {
     if ($LASTEXITCODE) { throw "Java packaging failed" }
     & "$java\java.exe" -cp "$build\lib\d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $jar --output $dir "$dir\peer.jar"
     if ($LASTEXITCODE) { throw "Dex compilation failed" }
-    & "$build\aapt2.exe" link -I $jar --manifest "$dir\AndroidManifest.xml" -o "$dir\peer.apk"
+    & "$build\aapt2.exe" compile --dir "$source\res" -o "$dir\resources.zip"
+    if ($LASTEXITCODE) { throw "Resource compilation failed" }
+    & "$build\aapt2.exe" link -I $jar --manifest "$dir\AndroidManifest.xml" -o "$dir\peer.apk" "$dir\resources.zip"
     if ($LASTEXITCODE) { throw "Manifest packaging failed" }
     & "$java\jar.exe" uf "$dir\peer.apk" -C $dir classes.dex
     if ($LASTEXITCODE) { throw "Could not add peer code" }

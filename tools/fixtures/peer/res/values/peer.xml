@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_label">Peer Library</string>
+    <string name="page_label">Reading list</string>
+    <drawable name="app_icon">#ff1565c0</drawable>
+    <drawable name="page_icon">#ff2e7d32</drawable>
+</resources>

@@ -1,8 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.tony.opengbox.testset.peer" android:versionCode="1" android:versionName="1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-    <application android:label="OpenGBox peer fixture" android:allowBackup="false">
-        <activity android:name="com.tony.opengbox.peer.Peer$Page" android:exported="true" />
+    <application android:label="@string/app_label" android:allowBackup="false"
+        android:icon="@drawable/app_icon" android:banner="@drawable/app_icon" android:logo="@drawable/app_icon">
+        <meta-data android:name="fixture.catalog" android:resource="@xml/peer" />
+        <activity android:name="com.tony.opengbox.peer.Peer$Page" android:exported="true"
+            android:label="@string/page_label" android:icon="@drawable/page_icon"
+            android:banner="@drawable/page_icon" android:logo="@drawable/page_icon" />
         <activity android:name="com.tony.opengbox.peer.Peer$PrivatePage" android:exported="false" />
         <activity android:name="com.tony.opengbox.peer.Peer$ProtectedPage" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
         <activity android:name="com.tony.opengbox.peer.Peer$DisabledPage" android:exported="true" android:enabled="false" />

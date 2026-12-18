@@ -197,6 +197,8 @@ class ContainerEngine private constructor(context: Context) {
             containerApps = registry.list(),
             profile = gmsProfile(),
             registry = registry,
+            guestLocales = guestLocales,
+            displayResources = appContext.resources,
         )
 
     /** 当前容器的设备信息模板（默认 = 本机真实值）。 */

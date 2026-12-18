@@ -18,6 +18,9 @@ data class GmsPackageState(
     val callerInstanceId: Int = 1,
     private val registry: com.tony.opengbox.core.storage.AppRegistry? = null,
     private val running: InstalledApp? = null,
+    val guestLocales: com.tony.opengbox.core.storage.GuestLocaleStore? = null,
+    val displayResources: android.content.res.Resources? = null,
+    val fallbackLanguage: String = "",
 ) {
     private data class View(
         val source: List<InstalledApp>,
@@ -185,6 +188,9 @@ object GmsResolver {
             state.installed(name)?.let { app ->
                 val archive = runCatching { GuestApkFiles.packageInfo(base, app, flags and 0x00400000.inv()) }.getOrNull()
                 archive?.let {
+                    it.applicationInfo?.let { original ->
+                        info.applicationInfo?.let { target -> copyResourceIds(target, original) }
+                    }
                     info.splitNames = it.splitNames
                     info.splitRevisionCodes = it.splitRevisionCodes
                     info.baseRevisionCode = it.baseRevisionCode
@@ -232,6 +238,7 @@ object GmsResolver {
             archive?.applicationInfo?.let { original ->
                 info.metaData = original.metaData
                 info.className = original.className
+                copyResourceIds(info, original)
                 // NetworkSecurityConfigProvider reads this hidden resource id
                 // through ApplicationInfo; a synthesized zero loses the guest XML.
                 runCatching {
@@ -245,6 +252,16 @@ object GmsResolver {
         // 缺了直接抛 GooglePlayServicesMissingManifestValueException 把 Play Store 打死
         // （容器里 ApplicationInfo 是容器自己合成的，metaData 往往为空）。
         return ensureGmsVersion(ensureMetaData(info))
+    }
+
+    private fun copyResourceIds(target: ApplicationInfo, source: ApplicationInfo) {
+        target.icon = source.icon
+        target.banner = source.banner
+        target.logo = source.logo
+        target.labelRes = source.labelRes
+        target.nonLocalizedLabel = source.nonLocalizedLabel
+        target.theme = source.theme
+        target.descriptionRes = source.descriptionRes
     }
 
     private fun ensureMetaData(info: ApplicationInfo): ApplicationInfo {

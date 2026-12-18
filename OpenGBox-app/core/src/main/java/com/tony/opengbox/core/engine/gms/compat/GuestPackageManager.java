@@ -51,6 +51,7 @@ public final class GuestPackageManager extends PackageManager {
     }
     private final PackageManager base;
     private final GuestArchiveIndex archiveIndex = new GuestArchiveIndex();
+    private final GuestResourceIndex resources;
     private final GmsPackageState state;
 
     /**
@@ -75,6 +76,7 @@ public final class GuestPackageManager extends PackageManager {
                                boolean spoofSignatures) {
         this.base = base;
         this.state = state;
+        this.resources = new GuestResourceIndex(state);
         this.fakeUid = fakeUid;
         this.spoofSignatures = spoofSignatures;
     }
@@ -281,22 +283,26 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.graphics.drawable.Drawable getActivityBanner(android.content.ComponentName p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityBanner(p0);
+        android.content.pm.ActivityInfo page = state.installed(p0.getPackageName()) == null ? null : getActivityInfo(p0, 0);
+        return page != null ? page.loadBanner(this) : base.getActivityBanner(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getActivityBanner(android.content.Intent p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityBanner(p0);
+        android.content.pm.ActivityInfo page = guestActivity(p0);
+        return page != null ? page.loadBanner(this) : base.getActivityBanner(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getActivityIcon(android.content.ComponentName p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityIcon(p0);
+        android.content.pm.ActivityInfo page = state.installed(p0.getPackageName()) == null ? null : getActivityInfo(p0, 0);
+        return page != null ? page.loadIcon(this) : base.getActivityIcon(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getActivityIcon(android.content.Intent p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityIcon(p0);
+        android.content.pm.ActivityInfo page = guestActivity(p0);
+        return page != null ? page.loadIcon(this) : base.getActivityIcon(p0);
     }
 
     @Override
@@ -313,12 +319,14 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.graphics.drawable.Drawable getActivityLogo(android.content.ComponentName p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityLogo(p0);
+        android.content.pm.ActivityInfo page = state.installed(p0.getPackageName()) == null ? null : getActivityInfo(p0, 0);
+        return page != null ? page.loadLogo(this) : base.getActivityLogo(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getActivityLogo(android.content.Intent p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        return base.getActivityLogo(p0);
+        android.content.pm.ActivityInfo page = guestActivity(p0);
+        return page != null ? page.loadLogo(this) : base.getActivityLogo(p0);
     }
 
     @Override
@@ -328,11 +336,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.graphics.drawable.Drawable getApplicationBanner(android.content.pm.ApplicationInfo p0) {
+        if (state.installed(p0.packageName) != null) return p0.loadBanner(this);
         return base.getApplicationBanner(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getApplicationBanner(java.lang.String p0) throws android.content.pm.PackageManager.NameNotFoundException {
+        if (state.installed(p0) != null) return getApplicationInfo(p0, 0).loadBanner(this);
         return base.getApplicationBanner(p0);
     }
 
@@ -345,11 +355,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.graphics.drawable.Drawable getApplicationIcon(android.content.pm.ApplicationInfo p0) {
+        if (state.installed(p0.packageName) != null) return p0.loadIcon(this);
         return base.getApplicationIcon(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getApplicationIcon(java.lang.String p0) throws android.content.pm.PackageManager.NameNotFoundException {
+        if (state.installed(p0) != null) return getApplicationInfo(p0, 0).loadIcon(this);
         return base.getApplicationIcon(p0);
     }
 
@@ -362,16 +374,19 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.lang.CharSequence getApplicationLabel(android.content.pm.ApplicationInfo p0) {
+        if (state.installed(p0.packageName) != null) return p0.loadLabel(this);
         return base.getApplicationLabel(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getApplicationLogo(android.content.pm.ApplicationInfo p0) {
+        if (state.installed(p0.packageName) != null) return p0.loadLogo(this);
         return base.getApplicationLogo(p0);
     }
 
     @Override
     public android.graphics.drawable.Drawable getApplicationLogo(java.lang.String p0) throws android.content.pm.PackageManager.NameNotFoundException {
+        if (state.installed(p0) != null) return getApplicationInfo(p0, 0).loadLogo(this);
         return base.getApplicationLogo(p0);
     }
 
@@ -412,7 +427,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.graphics.drawable.Drawable getDrawable(java.lang.String p0, int p1, android.content.pm.ApplicationInfo p2) {
-        return base.getDrawable(p0, p1, p2);
+        if (state.installed(p0) == null) return base.getDrawable(p0, p1, p2);
+        if (p1 == 0) return null;
+        try {
+            return guestResourcesOf(p0).getDrawable(p1, null);
+        } catch (NameNotFoundException | android.content.res.Resources.NotFoundException ignored) {
+            return null;
+        }
     }
 
     @Override
@@ -624,49 +645,69 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.res.Resources getResourcesForActivity(android.content.ComponentName p0) throws android.content.pm.PackageManager.NameNotFoundException {
-        if (state.installed(p0.getPackageName()) != null) return getResourcesForApplication(p0.getPackageName());
+        if (state.installed(p0.getPackageName()) != null) {
+            getActivityInfo(p0, 0);
+            return guestResourcesOf(p0.getPackageName());
+        }
         return base.getResourcesForActivity(p0);
     }
 
     @Override
     public android.content.res.Resources getResourcesForApplication(android.content.pm.ApplicationInfo p0)
             throws android.content.pm.PackageManager.NameNotFoundException {
-        return guestResourcesOf(p0);
+        return state.installed(p0.packageName) == null ? base.getResourcesForApplication(p0) : guestResourcesOf(p0.packageName);
     }
 
     @Override
     public android.content.res.Resources getResourcesForApplication(java.lang.String p0)
             throws android.content.pm.PackageManager.NameNotFoundException {
-        return guestResourcesOf(getApplicationInfo(p0, 0));
+        return state.installed(p0) == null ? base.getResourcesForApplication(p0) : guestResourcesOf(p0);
     }
 
     /**
-     * 容器里的包在宿主 PMS 里不存在 —— 原样转发只会抛 `NameNotFoundException`，而调用方
-     * （Play Store 取图标的后台线程）拿到异常就把进程带走。这里用**容器 APK 自己**建一份
-     * Resources：新 AssetManager + `addAssetPath(sourceDir)`，配置/密度取系统。
-     *
-     * 这也是唯一能保证"资源 id 与 dex 里内联的 R 值对得上"的做法：宿主 Resources 的
-     * id 空间同为 0x7f，混用会读到主的同名条目。
+     * Use the registered APK set, not a caller's mutable sourceDir. Component
+     * and application resource IDs occupy the owner's namespace, even when a
+     * different build of that package is also installed on the device.
      */
-    private android.content.res.Resources guestResourcesOf(android.content.pm.ApplicationInfo info) {
-        if (info == null || info.sourceDir == null) return null;
-        try {
-            android.content.res.AssetManager am =
-                    android.content.res.AssetManager.class.getDeclaredConstructor().newInstance();
-            android.content.res.AssetManager.class
-                    .getMethod("addAssetPath", String.class)
-                    .invoke(am, info.sourceDir);
-            if (info.splitSourceDirs != null) {
-                for (String split : info.splitSourceDirs) {
-                    android.content.res.AssetManager.class.getMethod("addAssetPath", String.class).invoke(am, split);
-                }
-            }
-            android.content.res.Resources system = android.content.res.Resources.getSystem();
-            return new android.content.res.Resources(
-                    am, system.getDisplayMetrics(), system.getConfiguration());
-        } catch (Throwable t) {
-            return null;
+    private android.content.res.Resources guestResourcesOf(String pkg)
+            throws PackageManager.NameNotFoundException {
+        com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(pkg);
+        if (app == null) throw new PackageManager.NameNotFoundException(pkg);
+        return resources.resources(app);
+    }
+
+    private android.content.pm.ActivityInfo guestActivity(Intent intent) throws NameNotFoundException {
+        if (intent.getComponent() != null) {
+            return state.installed(intent.getComponent().getPackageName()) != null
+                    ? getActivityInfo(intent.getComponent(), 0) : null;
         }
+        ResolveInfo match = resolveActivity(intent, MATCH_DEFAULT_ONLY);
+        if (match != null && match.activityInfo != null && state.installed(match.activityInfo.packageName) != null) {
+            return match.activityInfo;
+        }
+        if (intent.getPackage() != null && state.installed(intent.getPackage()) != null) {
+            throw new NameNotFoundException(intent.getPackage());
+        }
+        return null;
+    }
+
+    // Android's PackageItemInfo.loadIcon calls these virtual methods. Some
+    // public SDK stubs omit their declarations, so do not use @Override.
+    public android.graphics.drawable.Drawable loadItemIcon(android.content.pm.PackageItemInfo item, ApplicationInfo app) {
+        if (state.installed(item.packageName) == null) return item.loadIcon(base);
+        return loadGuestIcon(item, app);
+    }
+
+    public android.graphics.drawable.Drawable loadUnbadgedItemIcon(android.content.pm.PackageItemInfo item, ApplicationInfo app) {
+        if (state.installed(item.packageName) == null) return item.loadUnbadgedIcon(base);
+        return loadGuestIcon(item, app);
+    }
+
+    private android.graphics.drawable.Drawable loadGuestIcon(android.content.pm.PackageItemInfo item, ApplicationInfo app) {
+        int id = item.icon != 0 ? item.icon : (app != null ? app.icon : 0);
+        android.graphics.drawable.Drawable icon = getDrawable(item.packageName, id, app);
+        if (icon == null && app != null && app.icon != id) icon = getDrawable(item.packageName, app.icon, app);
+        return icon != null ? icon : base.getDefaultActivityIcon();
     }
 
     @Override
@@ -698,7 +739,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.lang.CharSequence getText(java.lang.String p0, int p1, android.content.pm.ApplicationInfo p2) {
-        return base.getText(p0, p1, p2);
+        if (state.installed(p0) == null) return base.getText(p0, p1, p2);
+        if (p1 == 0) return null;
+        try {
+            return guestResourcesOf(p0).getText(p1);
+        } catch (NameNotFoundException | android.content.res.Resources.NotFoundException ignored) {
+            return null;
+        }
     }
 
     @Override
@@ -718,7 +765,13 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.res.XmlResourceParser getXml(java.lang.String p0, int p1, android.content.pm.ApplicationInfo p2) {
-        return base.getXml(p0, p1, p2);
+        if (state.installed(p0) == null) return base.getXml(p0, p1, p2);
+        if (p1 == 0) return null;
+        try {
+            return guestResourcesOf(p0).getXml(p1);
+        } catch (NameNotFoundException | android.content.res.Resources.NotFoundException ignored) {
+            return null;
+        }
     }
 
     @Override

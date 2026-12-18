@@ -148,6 +148,78 @@ class GuestPeerTest {
         if (kind == "Receiver") request(caller, "Notice")
     }
 
+    @Test fun iconsLabelsAndXmlFollowTheRegisteredApkAndItsLanguage() = withPeer { caller, app ->
+        val pm: android.content.pm.PackageManager = com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(
+            context.packageManager, engine.gmsPackageState().forCaller(caller),
+        )
+        val target = android.content.ComponentName(peer, "com.tony.opengbox.peer.Peer\$Page")
+        val intent = Intent().setComponent(target)
+        val blue = 0xff1565c0.toInt()
+        val green = 0xff2e7d32.toInt()
+        fun colorOf(icon: android.graphics.drawable.Drawable?): Int {
+            assertTrue("Expected color resource, found $icon", icon is android.graphics.drawable.ColorDrawable)
+            return (icon as android.graphics.drawable.ColorDrawable).color
+        }
+        val original = context.resources.configuration.locales.toLanguageTags()
+        val info = pm.getApplicationInfo(peer, android.content.pm.PackageManager.GET_META_DATA)
+        val page = pm.getActivityInfo(target, 0)
+        assertNotEquals(0, info.icon)
+        assertNotEquals(0, info.labelRes)
+        assertNotEquals(0, page.icon)
+        val listing = requireNotNull(pm.getPackageInfo(peer, 0).applicationInfo)
+        assertEquals(info.icon, listing.icon)
+        assertEquals(info.labelRes, listing.labelRes)
+        try {
+            engine.guestLocales.set(app, "en-US")
+            assertEquals(blue, colorOf(pm.getApplicationIcon(peer)))
+            assertEquals(blue, colorOf(pm.getApplicationIcon(info)))
+            assertEquals(blue, colorOf(info.loadIcon(pm)))
+            assertEquals(blue, colorOf(pm.getApplicationBanner(peer)))
+            assertEquals(blue, colorOf(pm.getApplicationLogo(info)))
+            assertEquals(green, colorOf(pm.getActivityIcon(intent)))
+            assertEquals(green, colorOf(pm.getActivityIcon(target)))
+            assertEquals(green, colorOf(page.loadIcon(pm)))
+            assertEquals(green, colorOf(pm.getActivityBanner(target)))
+            assertEquals(green, colorOf(pm.getActivityLogo(intent)))
+            assertEquals("Peer Library", pm.getApplicationLabel(info).toString())
+            assertEquals("Reading list", page.loadLabel(pm).toString())
+            val meta = info.metaData.getInt("fixture.catalog")
+            assertTrue(meta != 0)
+            requireNotNull(pm.getXml(peer, meta, null)).use { parser ->
+                var event = parser.next()
+                while (event == org.xmlpull.v1.XmlPullParser.START_DOCUMENT) event = parser.next()
+                assertEquals(org.xmlpull.v1.XmlPullParser.START_TAG, event)
+                assertEquals("fixture", parser.name)
+                assertEquals("peer-bookmarks", parser.getAttributeValue(null, "kind"))
+            }
+            val wrong = android.content.pm.ApplicationInfo(info).apply {
+                sourceDir = caller.apkPath
+                publicSourceDir = caller.apkPath
+            }
+            val english = pm.getResourcesForApplication(peer)
+            assertSame(english.assets, pm.getResourcesForApplication(wrong).assets)
+            assertEquals("Peer Library", pm.getText(peer, info.labelRes, wrong).toString())
+            assertEquals(blue, colorOf(pm.getDrawable(peer, info.icon, wrong)))
+            assertNull(pm.getXml(peer, 0, wrong))
+            assertNull(pm.getText(peer, 0, null))
+            assertNull(pm.getDrawable(peer, 0, wrong))
+            engine.guestLocales.set(app, "fr-FR")
+            val french = pm.getResourcesForActivity(target)
+            assertNotSame(english.assets, french.assets)
+            assertEquals("fr", french.configuration.locales[0].language)
+            assertEquals("Bibliothèque", pm.getApplicationLabel(info).toString())
+            assertEquals("À lire", page.loadLabel(pm).toString())
+            assertEquals("Peer Library", english.getString(info.labelRes))
+            assertEquals(original, context.resources.configuration.locales.toLanguageTags())
+            assertEquals(context.getString(android.R.string.ok),
+                pm.getResourcesForApplication("android").getString(android.R.string.ok))
+            try {
+                pm.getResourcesForActivity(android.content.ComponentName(peer, "$peer.Missing"))
+                fail("Missing guest activity returned resources")
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) { /* expected */ }
+        } finally { engine.guestLocales.set(app, "") }
+    }
+
     @Test fun crossPackagePagesRespectVisibility() = verifyComponent("Page")
     @Test fun startedAndBoundServiceSharesWorkerUntilStopAndFinalUnbind() = withPeer { caller, app ->
         request(caller, "Lifecycle")
