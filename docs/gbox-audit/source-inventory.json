@@ -5080,7 +5080,8 @@
     "sha256": "98348b5e992317fd5880d202578f833ae8f806e55601b63d3117fa6343fe8e4b",
     "bytes": 21715,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Package client methods for user-aware activity and service queries and install/uninstall configuration. Missing Maps speech resolution logs an observation at 373-386 and returns the original result. Server-side resolution still requires separate checks."
   },
   {
     "source": "p000/c2.java",
@@ -5997,7 +5998,8 @@
     "sha256": "9055cf76e01ab82de0b789e6baca427bf0aed341bb3995064a63c58674eaca05",
     "bytes": 6568,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Maps RemoteViews actions to rectangles and selects the largest intersection for host text and image clicks. Android 29+ RemoteResponse differs from the earlier PendingIntent field. Nested and overlapping custom views remain untested."
   },
   {
     "source": "p000/q3.java",
@@ -6061,7 +6063,8 @@
     "sha256": "f7faf23e1b5a8e790ad4e9e97ae7a8c3f097fb2553a133f17f276fd8e8c910b6",
     "bytes": 5334,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Channel fallback and host icon substitution before RemoteViews handling. Public and private notifications are separate inputs. OpenGBox currently relies on platform visibility and host layouts. Public version parity is open."
   },
   {
     "source": "p000/r3.java",
@@ -6082,7 +6085,8 @@
     "sha256": "bdac43048b2989c38a5ef8b780881fcb39bb222a562dcfa6cc0f2e23e3f51cb2",
     "bytes": 3035,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "API 26 channel creation, silent fallback and android.resource sound mapping. Resource-backed sounds need an explicit shared provider and device validation."
   },
   {
     "source": "p000/r6.java",
@@ -6124,7 +6128,8 @@
     "sha256": "6057b75b04a0d83467ae7063b4f0e40ca737f03e3430588312c983bd8d31c98d",
     "bytes": 13858,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected messaging and historic URI rewriting, person and bubble icons, image and text resource conversion, builder fallbacks. OpenGBox retains text, avoids forwarding private attachment URIs and does not support all custom media layouts."
   },
   {
     "source": "p000/s2.java",
@@ -6138,7 +6143,8 @@
     "sha256": "db71f024b0789706dcb0251690ff09c814c0d7024f9bc7d51adb099a83efea20",
     "bytes": 2964,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Processes ticker, normal, expanded and heads-up RemoteViews separately, with different click treatment for custom views. Real heads-up and expanded layouts need comparison."
   },
   {
     "source": "p000/s4.java",
@@ -6442,7 +6448,8 @@
     "sha256": "decf7ba88e122ce723bd5df14943c8ce74a5423b9b472bed0ccbb3d674263d41",
     "bytes": 9811,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "RemoteViews layout measurement, bitmap fallback and the null-view branches near 165-205. Maps has a named predicate, its use still needs a call site. Confirm on Android 13 with a custom navigation notification."
   },
   {
     "source": "p000/x0.java",
@@ -6624,7 +6631,8 @@
     "sha256": "2033989b0b737083cecea6d144eede66fb53b8c1cefdf3ffe407811c5134345e",
     "bytes": 1539,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Factory selects r1. Framework layout resource IDs separate standard and custom RemoteViews. Runtime resource variations on OEM devices remain open."
   },
   {
     "source": "p000/z8.java",
