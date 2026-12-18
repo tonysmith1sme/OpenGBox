@@ -96,7 +96,8 @@
     "sha256": "6ce597b2a1514b7d0e11f779bbdc502dec04357836c11449c17957ce904fdd11",
     "bytes": 23587,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected provider endpoint in the application client. Proxy 81–97 and dispatcher 375–379 agree on transaction 3, optional ProviderInfo and a returned Binder. Other transactions and fallbacks remain open."
   },
   {
     "source": "client/h.java",
@@ -110,7 +111,8 @@
     "sha256": "433ec584e47f09d50943c6c0ffd5630f1063344aed32e533965ed1a6b51d2eaf",
     "bytes": 174487,
     "decompileGaps": 3,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected provider acquisition in 1484–1515. Binds application and process, selects the first authority, acquires an unstable client, extracts its interface and releases the client. Obfuscated alternate branch and three JADX gaps remain open."
   },
   {
     "source": "client/hook/service/app/a.java",
@@ -3172,7 +3174,8 @@
     "sha256": "268d4d6d1a98fa476875b5f83c9a00b0ef59292c5df263d4fabacf04d61c260a",
     "bytes": 17474,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected dynamic receiver registration and grouped broadcast forwarding in 144–152, 213–259, 264–345. Indexed by Binder with death handling. Combines manifest and dynamic results, primes missing receiver processes and deduplicates destination packages. Permission and scheduling semantics remain open."
   },
   {
     "source": "server/virtualservice/am/d.java",
@@ -3302,7 +3305,8 @@
     "sha256": "f0c57f3238591590065f0a3579cc5ae0171c7ec0fb6afabb20303fb0d5ab0819",
     "bytes": 2020,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected receiver metadata class, extends IntentFilter and retains two constructor strings. The class name does not indicate an Activity animation. Diagnostic formatting and caller field interpretation remain open."
   },
   {
     "source": "server/virtualservice/am/t.java",
@@ -3316,7 +3320,8 @@
     "sha256": "ca0e2ae6585fef65b989a0f541f3783985ac5d546d9835207a67167b44b40f48",
     "bytes": 144017,
     "decompileGaps": 3,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected process-bound routing in 719–752, 904–921, 2948–2963 and 3195–3204. Provider acquisition uses the package and declared process. Service binding and start resolve metadata before initialization. Unbinding removes the connection mapping. Remaining lifecycle and JADX gaps still open."
   },
   {
     "source": "server/virtualservice/am/v.java",
@@ -3869,7 +3874,8 @@
     "sha256": "d2a33dae043a90752b6f8f2229909dd22c5b5ed1d336317c7a62704f2dab3a44",
     "bytes": 93862,
     "decompileGaps": 4,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected notification and registration in 1334–1358, 1427–1434 and 2157–2162. Collects matches under the observer tree lock and dispatches outside it. Remote exceptions trigger cleanup. Sync operations and four JADX gaps remain open."
   },
   {
     "source": "server/virtualservice/content/VSyncInfo.java",
@@ -5827,7 +5833,8 @@
     "sha256": "3294e8ce1856a467738318cc329a40a717021d2eaeb073ff3b0c33d6d4bae5ff",
     "bytes": 2136,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Provider and change-service dispatch adapter. Methods A, B and D route observer operations, F resolves provider info, z requests the provider connection and handles an unavailable client. Effective identity arguments still need review."
   },
   {
     "source": "p000/n3.java",
@@ -6148,7 +6155,8 @@
     "sha256": "6a735e14de4e0d747b19b98368617bc4fd460035f963ff03a92ecf71acef06cb",
     "bytes": 16355,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected authority normalization and enabled-provider resolution in 101–124. Method x at 347–374 reuses a live keyed ContentProviderClient or acquires and stores a replacement. Lifetime and cache eviction need full review."
   },
   {
     "source": "p000/s1.java",
