@@ -93,29 +93,37 @@ class AppInstaller(
             }
         }
 
-    /**
-     * 从宿主已安装应用导入（"克隆"）：把系统的 `base.apk` 复制进容器库。
-     * 与 GBox 的 `SDK().y("package:" + pkg, cfg)` 语义一致——容器自己保存一份 APK。
-     */
+    /** Only import the exact package still installed at the selected path.
+     * The platform has already selected its ABI, features and configurations. */
+    @Suppress("DEPRECATION")
     suspend fun importFromHost(
         hostApkPath: String?,
         userId: Int = installUserId,
+        expectedPackage: String? = null,
     ): InstallOutcome = withContext(Dispatchers.IO) {
-        if (hostApkPath.isNullOrBlank()) {
-            return@withContext InstallOutcome.Failure("无法读取该应用的安装包路径")
-        }
-        val src = File(hostApkPath)
-        if (!src.isFile) return@withContext InstallOutcome.Failure("安装包不可读：$hostApkPath")
-
-        val staged = File.createTempFile("import-", ".apk", paths.stagingDir(context))
-        try {
-            src.copyTo(staged, overwrite = true)
-            installFile(staged, userId)
-        } catch (t: Throwable) {
-            InstallOutcome.Failure(t.message ?: t.javaClass.simpleName)
-        } finally {
-            staged.delete()
-        }
+        if (hostApkPath.isNullOrBlank()) return@withContext InstallOutcome.Failure("无法读取该应用的安装包路径")
+        runCatching {
+            val source = File(hostApkPath).canonicalFile
+            val pkg = expectedPackage ?: requireNotNull(ManifestLauncher.resolve(source).packageName)
+            val pm = context.packageManager
+            fun installed(): List<File> {
+                val current = pm.getApplicationInfo(pkg, 0)
+                require(current.packageName == pkg && File(current.sourceDir).canonicalFile == source) {
+                    "设备上的安装包已变化，请刷新后重试"
+                }
+                return listOf(source) + current.splitSourceDirs.orEmpty().map { File(it).canonicalFile }
+            }
+            val files = installed()
+            require(files.distinct().size == files.size && files.all { it.isFile && it.canRead() }) {
+                "应用包含无法读取的分包"
+            }
+            val result = inspector.inspect(source)
+            if (result is InspectResult.Error) return@runCatching InstallOutcome.Failure(result.reason, -2)
+            val info = (result as InspectResult.Ok).info
+            require(info.packageName == pkg && installed() == files) { "读取期间设备应用已更新，请重试" }
+            // PackagePublication copies and checks the complete set before replacing the old version.
+            commit(info, source, files.drop(1), userId = userId)
+        }.getOrElse { InstallOutcome.Failure(it.message ?: "无法导入设备应用") }
     }
 
     /** Session payloads already identify base and selected configuration splits. */
@@ -129,6 +137,46 @@ class AppInstaller(
                 instanceId = instanceId, beforeRegistration = beforeRegistration)
         }
     }
+    internal suspend fun installPayload(
+        files: List<File>, packageName: String?, installer: String, userId: Int,
+        installerInstance: Int, inherit: Boolean, removed: Set<String>,
+        beforeRegistration: (InstalledApp) -> Unit,
+    ): InstallOutcome = withContext(Dispatchers.IO) {
+        runCatching {
+            require(userId == installUserId) { "当前用户与安装请求不一致" }
+            val incoming = files.map { SessionApkSet.Item(it) }
+            val pkg = packageName?.takeIf { it.isNotBlank() }
+                ?: requireNotNull(incoming.firstOrNull()?.manifest?.packageName) { "Missing session package" }
+            val instance = if (pkg == installer) installerInstance else 1
+            publication.exclusive {
+                val current = registry.find(pkg, instance)
+                val inherited = if (!inherit) null else {
+                    require(current != null && current.userId == userId) { "No installed version to inherit" }
+                    com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(current)
+                        .map { SessionApkSet.Item(it) }
+                }
+                val plan = SessionApkSet.plan(pkg, incoming, inherited, removed)
+                when (val result = inspector.inspect(plan.first())) {
+                    is InspectResult.Error -> InstallOutcome.Failure(result.reason, -2)
+                    is InspectResult.Ok -> {
+                        require(result.info.packageName == pkg)
+                        commitLocked(result.info, plan.first(), plan.drop(1), emptyList(),
+                            userId, instance, beforeRegistration)
+                    }
+                }
+            }
+        }.getOrElse(::failure)
+    }
+
+    private fun failure(error: Throwable): InstallOutcome.Failure = InstallOutcome.Failure(
+        error.message ?: "安装失败",
+        when (error) {
+            is ApkSetVerifier.Rejected -> error.status
+            is IllegalArgumentException -> -2
+            else -> -110
+        },
+    )
+
     private fun commit(
         info: ApkInfo,
         apk: File,
@@ -137,6 +185,15 @@ class AppInstaller(
         userId: Int,
         instanceId: Int = 1,
         beforeRegistration: (InstalledApp) -> Unit = {},
+    ): InstallOutcome = runCatching {
+        publication.exclusive {
+            commitLocked(info, apk, splits, obb, userId, instanceId, beforeRegistration)
+        }
+    }.getOrElse(::failure)
+
+    private fun PackagePublication.Scope.commitLocked(
+        info: ApkInfo, apk: File, splits: List<File>, obb: List<File>, userId: Int,
+        instanceId: Int, beforeRegistration: (InstalledApp) -> Unit,
     ): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统", -12)
@@ -150,45 +207,39 @@ class AppInstaller(
             return InstallOutcome.Failure(it, -2)
         }
         if (userId != installUserId) return InstallOutcome.Failure("当前用户与安装请求不一致")
-        return runCatching {
-            publication.exclusive {
-                val existing = registry.find(info.packageName, instanceId)
-                require(instanceId == 1 || existing != null) { "目标分身不存在" }
-                val desired = InstalledApp(
-                    packageName = info.packageName,
-                    label = info.label,
-                    versionName = info.versionName,
-                    versionCode = info.versionCode,
-                    userId = userId,
-                    virtualUid = existing?.virtualUid ?: registry.nextVirtualUid(),
-                    slot = existing?.slot ?: registry.allocateSlot(),
-                    abi = info.abi,
-                    minSdk = info.minSdk,
-                    targetSdk = info.targetSdk,
-                    installedAt = 0,
-                    apkPath = paths.apkFile(userId, info.packageName, instanceId).absolutePath,
-                    iconPath = null,
-                    launchComponent = info.launchComponent,
-                    signatures = info.signatures,
-                    sizeBytes = info.sizeBytes,
-                    splitNames = splitManifests.map { requireNotNull(it.splitName) },
-                    instanceId = instanceId,
-                    legacyPreferences = existing?.legacyPreferences ?: false,
-                )
-                val app = publish(desired, apk, splits, obb, icon = info.icon?.let { bitmap ->
-                    { file -> file.outputStream().use { out ->
-                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
-                        out.fd.sync()
-                    } }
-                }, register = { prepared ->
-                    beforeRegistration(prepared)
-                    registry.upsert(prepared)
-                })
-                InstallOutcome.Success(app, reinstalled = existing != null)
-            }
-        }.getOrElse {
-            InstallOutcome.Failure(it.message ?: "安装失败", (it as? ApkSetVerifier.Rejected)?.status ?: -110)
-        }
+        val existing = registry.find(info.packageName, instanceId)
+        require(instanceId == 1 || existing != null) { "目标分身不存在" }
+        val desired = InstalledApp(
+            packageName = info.packageName,
+            label = info.label,
+            versionName = info.versionName,
+            versionCode = info.versionCode,
+            userId = userId,
+            virtualUid = existing?.virtualUid ?: registry.nextVirtualUid(),
+            slot = existing?.slot ?: registry.allocateSlot(),
+            abi = info.abi,
+            minSdk = info.minSdk,
+            targetSdk = info.targetSdk,
+            installedAt = 0,
+            apkPath = paths.apkFile(userId, info.packageName, instanceId).absolutePath,
+            iconPath = null,
+            launchComponent = info.launchComponent,
+            signatures = info.signatures,
+            sizeBytes = info.sizeBytes,
+            splitNames = splitManifests.map { requireNotNull(it.splitName) },
+            instanceId = instanceId,
+            legacyPreferences = existing?.legacyPreferences ?: false,
+        )
+        val app = publish(desired, apk, splits, obb, icon = info.icon?.let { bitmap ->
+            { file -> file.outputStream().use { out ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+                out.fd.sync()
+            } }
+        }, register = { prepared ->
+            beforeRegistration(prepared)
+            registry.upsert(prepared)
+        })
+        return InstallOutcome.Success(app, reinstalled = existing != null)
     }
 
     suspend fun uninstall(

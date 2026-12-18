@@ -7,7 +7,7 @@ import java.io.File
 
 /** Inspect the actual staged bytes before replacing even one installed file.
  * Trust neither session filenames nor a guest-supplied package manager result. */
-internal object ApkSetVerifier {
+object ApkSetVerifier {
     class Rejected(val status: Int, message: String) : IllegalArgumentException(message)
 
     private fun signers(file: File): List<String> {
@@ -23,7 +23,12 @@ internal object ApkSetVerifier {
         return result.signerCertificates.map { ApkInspector.sha256(it.encoded) }.distinct().sorted()
     }
 
-    fun verify(desired: InstalledApp, existing: InstalledApp?, staged: List<File>): List<String> {
+    /** Read-only check of an installed set, without creating an install session. */
+    fun verifyInstalled(app: InstalledApp) {
+        verify(app, app, com.tony.opengbox.core.engine.client.GuestApkFiles.requireComplete(app))
+    }
+
+    internal fun verify(desired: InstalledApp, existing: InstalledApp?, staged: List<File>): List<String> {
         val pkg = desired.packageName
         val version = desired.versionCode
         ApkSetIdentity.validateBase(pkg, version, ManifestLauncher.resolve(staged.first()))?.let {

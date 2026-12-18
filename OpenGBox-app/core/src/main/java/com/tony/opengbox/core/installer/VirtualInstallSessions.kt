@@ -70,6 +70,18 @@ internal class VirtualInstallSessions(
         save(id, meta.put("clientProgress", client).put("progress", total))
         callback(id, "onSessionProgressChanged", total)
     }
+    private fun removeSplit(id: Int, name: String) = mutate(id) {
+        requireOpen(id)
+        SessionApkSet.requireName(name)
+        val meta = metadata(id)
+        require(meta.optInt("mode") == PackageInstaller.SessionParams.MODE_INHERIT_EXISTING) {
+            "Removing splits requires an inherit session"
+        }
+        val names = meta.optJSONArray("removedSplits") ?: org.json.JSONArray()
+        if ((0 until names.length()).none { names.getString(it) == name }) names.put(name)
+        save(id, meta.put("removedSplits", names))
+    }
+
     private fun requireOwner(id: Int) {
         val meta = metadata(id)
         check(meta.optInt("userId", 0) == userId &&
@@ -290,6 +302,12 @@ internal class VirtualInstallSessions(
                         response.writeNoException()
                         response.writeTypedObject(fd, Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
                     }
+                    7 -> {
+                        val name = requireNotNull(data.readString())
+                        require(data.dataAvail() == 0)
+                        removeSplit(id, name)
+                        response.writeNoException()
+                    }
                     8 -> { closeHandle(); response.writeNoException() }
                     10 -> { abandon(id); response.writeNoException() }
                     17 -> { response.writeNoException(); response.writeTypedObject<Parcelable>(null, 0) }
@@ -312,6 +330,7 @@ internal class VirtualInstallSessions(
                     require(offset >= 0)
                     openWriteBridge(id, file, offset)
                 }
+                "removeSplit" -> { removeSplit(id, values[0] as String); null }
                 "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
                 "openWriteAppMetadata" -> openWriteBridge(id, File(dir(id), "app.metadata"), 0)
                 "removeAppMetadata" -> mutate(id) { requireOpen(id); File(dir(id), "app.metadata").delete(); null }
@@ -463,24 +482,21 @@ internal class VirtualInstallSessions(
     private fun completeCommit(id: Int, sender: IntentSender, release: () -> Unit) {
         val outcome = runCatching {
             val stage = dir(id)
+            val meta = metadata(id)
+            val mode = meta.getInt("mode")
+            require(mode == PackageInstaller.SessionParams.MODE_FULL_INSTALL ||
+                mode == PackageInstaller.SessionParams.MODE_INHERIT_EXISTING) { "Unsupported install mode" }
+            val removed = meta.optJSONArray("removedSplits")?.let { names ->
+                (0 until names.length()).map { names.getString(it) }.toSet()
+            }.orEmpty()
             val files = stage.listFiles().orEmpty().filter { file ->
                 file.isFile && !SessionFileNames.isInternal(file.name) && file.name != "app.metadata" &&
-                    runCatching { java.util.zip.ZipFile(file).use { it.getEntry("AndroidManifest.xml") != null } }.getOrDefault(false)
-            }
-            require(files.isNotEmpty()) { "Session has no APK files" }
-            val packageName = metadata(id).optString("package")
-            val bases = files.filter { file ->
-                val manifest = ManifestLauncher.resolve(file)
-                !manifest.packageName.isNullOrBlank() && manifest.splitName.isNullOrEmpty()
-            }
-            require(bases.size == 1) { "Session must contain exactly one base APK" }
-            val base = bases.single()
-            val actualPackage = ManifestLauncher.resolve(base).packageName
-            require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
-            val targetInstance = if (actualPackage == installerPackage) instanceId else 1
+                    file.extension !in setOf("dm", "idsig")
+            }.sortedBy { it.name }
             kotlinx.coroutines.runBlocking {
-                ContainerEngine.get(context).installer.installSession(
-                    base, files.filter { it != base }, userId, targetInstance,
+                ContainerEngine.get(context).installer.installPayload(
+                    files, meta.optString("package"), installerPackage, userId, instanceId,
+                    mode == PackageInstaller.SessionParams.MODE_INHERIT_EXISTING, removed,
                 ) { app ->
                     save(id, metadata(id).put("package", app.packageName)
                         .put("targetInstance", app.instanceId).put("targetStamp", app.installedAt))

@@ -272,7 +272,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun importHost(app: com.tony.opengbox.core.installer.HostApp) {
         viewModelScope.launch {
             _state.value = _state.value.copy(installing = true, message = null)
-            when (val r = engine.installer.importFromHost(app.apkPath)) {
+            when (val r = engine.installer.importFromHost(app.apkPath, expectedPackage = app.packageName)) {
                 is InstallOutcome.Success -> {
                     refresh()
                     _state.value = _state.value.copy(

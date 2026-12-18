@@ -13,6 +13,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GuestComponentQueryTest {
+    @Test fun selectedInstallationIsConsistentWithItsRegisteredSigner() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = requireNotNull(InstrumentationRegistry.getArguments().getString("guestPackage"))
+        val app = requireNotNull(ContainerEngine.get(context).registry.find(pkg))
+        com.tony.opengbox.core.installer.ApkSetVerifier.verifyInstalled(app)
+    }
+
     @Test fun missingRegistrySnapshotStillResolvesRunningGuestThroughContext() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val engine = ContainerEngine.get(context)
