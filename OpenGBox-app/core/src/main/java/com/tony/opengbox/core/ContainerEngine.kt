@@ -492,7 +492,7 @@ class ContainerEngine private constructor(context: Context) {
         }.getOrNull() ?: return false
 
         val result = runCatching {
-            intentDispatcher.dispatch(pkg, app.apkPath, intent, instance.context.receivers)
+            intentDispatcher.dispatch(app, intent, instance.context.receivers)
         }.getOrNull() ?: return false
 
         com.tony.opengbox.core.engine.logger.Logger.i(

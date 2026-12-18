@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import com.tony.opengbox.core.engine.model.InstalledApp
+import com.tony.opengbox.core.engine.systemservice.ContainerIntentDispatcher
 import com.tony.opengbox.core.installer.InstallOutcome
 import com.tony.opengbox.core.installer.IsolatedPackageInstaller
 import java.io.File
@@ -113,6 +114,7 @@ class SplitInstallTest {
         val live = engine.gmsPackageState()
         val pm: PackageManager = GuestPackageManager(context.packageManager, live.forCaller(app))
         val external = GuestPackageManager(context.packageManager, live)
+        val dispatcher = ContainerIntentDispatcher(context, { engine.services })
         fun name(entry: String) = ComponentName(pkg, "$pkg.$entry")
         fun matches() = pm.queryIntentActivities(Intent("fixture.MAPS").setPackage(pkg),
             PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.name }
@@ -131,12 +133,25 @@ class SplitInstallTest {
         assertEquals(framework.activities.orEmpty().map { it.name }.toSet(), info.activities.orEmpty().map { it.name }.toSet())
         assertEquals(setOf("maps"), info.splitNames.orEmpty().toSet())
         assertEquals("maps", pm.getActivityInfo(name("MapsEntry"), 0).splitName)
+        assertEquals(ContainerIntentDispatcher.Kind.ACTIVITY, dispatcher.kindOf(app, ".MapsEntry"))
+        assertEquals(ContainerIntentDispatcher.Kind.SERVICE, dispatcher.kindOf(app, ".MapsService"))
+        assertEquals(ContainerIntentDispatcher.Kind.RECEIVER, dispatcher.kindOf(app, ".MapsReceiver"))
         assertEquals("$pkg:maps", pm.getServiceInfo(name("MapsService"), 0).processName)
         assertEquals("$pkg:maps", pm.getReceiverInfo(name("MapsReceiver"), 0).processName)
         assertEquals("$pkg.maps", pm.getProviderInfo(name("MapsProvider"), 0).authority)
+        val authority = "$pkg.maps"
+        val provider = requireNotNull(pm.resolveContentProvider(authority, 0))
+        assertEquals("$pkg.MapsProvider", provider.name)
+        provider.name = "caller-mutated"
+        assertEquals("$pkg.MapsProvider", pm.resolveContentProvider(authority, 0)?.name)
+        assertNull(external.resolveContentProvider(authority, 0))
+        assertNull(pm.resolveContentProvider("$pkg.camera", 0))
         assertEquals(listOf("$pkg.MapsEntry"), matches())
         val service = Intent("fixture.SERVICE").setPackage(pkg)
         assertEquals("$pkg.MapsService", pm.queryIntentServices(service, 0).single().serviceInfo.name)
+        assertEquals(name("MapsService"), engine.services.resolveForDispatch(service, pkg))
+        assertNull(engine.services.resolveForDispatch(Intent("fixture.OTHER").setPackage(pkg), pkg))
+        assertNull(engine.services.resolveForDispatch(service, context.packageName))
         assertTrue(external.queryIntentServices(service, 0).isEmpty())
         val receiver = Intent("fixture.RECEIVER").setPackage(pkg)
         assertEquals("$pkg.MapsReceiver", pm.queryBroadcastReceivers(receiver, 0).single().activityInfo.name)
@@ -157,6 +172,7 @@ class SplitInstallTest {
         change(listOf("camera", "texts"))
         assertEquals("camera", pm.getActivityInfo(name("CameraEntry"), 0).splitName)
         val expanded = pm.getPackageInfo(pkg, flags)
+        assertEquals("$pkg.CameraProvider", pm.resolveContentProvider("$pkg.camera", 0)?.name)
         assertArrayEquals(expanded.applicationInfo!!.splitNames, expanded.splitNames)
         assertArrayEquals(installed().splits.toTypedArray(), expanded.applicationInfo!!.splitSourceDirs)
         change(listOf("maps2"))
@@ -165,12 +181,21 @@ class SplitInstallTest {
         assertEquals(listOf("$pkg.ReplacementEntry"), matches())
         change(emptyList(), listOf("maps", "config.texts"))
         absent("ReplacementEntry")
+        assertEquals(ContainerIntentDispatcher.Kind.UNKNOWN, dispatcher.kindOf(installed(), ".MapsEntry"))
+        assertEquals(ContainerIntentDispatcher.Kind.UNKNOWN, dispatcher.kindOf(installed(), ".MapsService"))
         assertTrue(matches().isEmpty())
         assertTrue(pm.queryIntentServices(service, 0).isEmpty())
+        assertNull(engine.services.resolveForDispatch(service, pkg))
         assertTrue(pm.queryBroadcastReceivers(receiver, 0).isEmpty())
         val after = pm.getPackageInfo(pkg, flags)
         assertEquals(setOf("camera"), after.splitNames.orEmpty().toSet())
-        assertTrue(after.providers.isNullOrEmpty())
+        assertEquals(listOf("$pkg.CameraProvider"), after.providers.orEmpty().map { it.name })
+        assertNull(pm.resolveContentProvider(authority, 0))
+        if (Build.VERSION.SDK_INT >= 33) {
+            val typed = PackageManager.ComponentInfoFlags.of(0L)
+            assertNull(pm.resolveContentProvider(authority, typed))
+            assertEquals("$pkg.CameraProvider", pm.resolveContentProvider("$pkg.camera", typed)?.name)
+        }
     }
 
     @Test fun importAddReplaceAndRemoveModulesWithoutReplacingTheBase() = withImported { app ->

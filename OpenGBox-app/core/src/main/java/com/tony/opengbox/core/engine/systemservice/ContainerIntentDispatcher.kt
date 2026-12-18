@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import com.tony.opengbox.core.engine.client.GuestApkFiles
 import com.tony.opengbox.core.engine.context.GuestReceivers
+import com.tony.opengbox.core.engine.model.InstalledApp
 import com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost
 import java.io.File
 
@@ -37,19 +39,17 @@ class ContainerIntentDispatcher(
     data class Result(val kind: Kind, val handled: Boolean, val detail: String)
 
     fun dispatch(
-        packageName: String,
-        apkPath: String,
+        app: InstalledApp,
         intent: Intent,
         receivers: GuestReceivers?,
     ): Result {
-        val className = intent.component?.className
-            ?: intent.component?.shortClassName?.let { resolve(packageName, it) }
+        val className = intent.component?.takeIf { it.packageName == app.packageName }?.className
         if (className == null) return Result(Kind.UNKNOWN, false, "没有组件（隐式 Intent）")
 
-        val kind = kindOf(packageName, apkPath, className)
+        val kind = kindOf(app, className)
         return when (kind) {
             Kind.SERVICE -> {
-                val started = services()?.start(intent, packageName)
+                val started = services()?.start(intent, app.packageName, app.instanceId)
                 Result(
                     kind = kind,
                     handled = started != null,
@@ -73,16 +73,17 @@ class ContainerIntentDispatcher(
     }
 
     /** 当前组件类型。解析失败时按 UNKNOWN 处理，不会误判成 Service/Receiver。 */
-    fun kindOf(packageName: String, apkPath: String, className: String): Kind {
-        val table = loadComponents(apkPath)
-        return table[normalize(packageName, className)] ?: Kind.UNKNOWN
+    fun kindOf(app: InstalledApp, className: String): Kind {
+        val table = loadComponents(app)
+        return table[normalize(app.packageName, className)] ?: Kind.UNKNOWN
     }
 
-    private fun loadComponents(apkPath: String): Map<String, Kind> {
+    private fun loadComponents(app: InstalledApp): Map<String, Kind> {
+        val apkPath = app.apkPath
         val flags = PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
             PackageManager.GET_ACTIVITIES
         val info = runCatching {
-            hostContext.packageManager.getPackageArchiveInfo(apkPath, flags)
+            GuestApkFiles.packageInfo(hostContext.packageManager, app, flags)
         }.getOrNull() ?: run {
             log("组件表：解析失败（${File(apkPath).name}），按未知类型处理")
             return emptyMap()
@@ -98,6 +99,4 @@ class ContainerIntentDispatcher(
 
     private fun normalize(pkg: String, name: String): String =
         if (name.startsWith(".")) pkg + name else name
-
-    private fun resolve(pkg: String, shortName: String): String = normalize(pkg, shortName)
 }

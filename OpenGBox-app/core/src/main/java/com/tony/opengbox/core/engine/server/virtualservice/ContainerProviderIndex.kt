@@ -1,66 +1,71 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
-import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.Context
 import android.content.pm.ProviderInfo
+import android.content.pm.PackageManager
+import android.os.Parcel
+import com.tony.opengbox.core.engine.client.GuestApkFiles
+import com.tony.opengbox.core.engine.model.InstalledApp
 
-/**
- * 容器内 provider 的**包管理视图**：`authority → ProviderInfo`。
- *
- * 为什么需要：Play Store 的 GMS config 加载会先用 `PackageManager.resolveContentProvider`
- * 查 `com.google.android.gsf.gservices`，查不到就直接抛
- * ```
- * SecurityException: Failed to find provider … expected to find a valid ContentProvider
- * ```
- * —— 完全不走 ContentResolver，所以我们把 provider 建好也没用（实测：同一时刻
- * 我们自己的 `ContentResolver.call` 成功，它仍然报错）。
- *
- * 数据来源两级：
- * 1. `GuestProviderRegistry` 里**已创建**的 provider（最快）；
- * 2. 容器库里各应用 APK 清单声明的 provider（按需扫描并缓存）。
- */
+/** Lazily scan each visible installation at most once per registry snapshot.
+ * A negative result only applies to that exact package set and caller view. */
 object ContainerProviderIndex {
+    private class Index(private val apps: List<InstalledApp>) {
+        private val providers = LinkedHashMap<String, ProviderInfo>()
+        private var next = 0
 
-    private val cache = HashMap<String, ProviderInfo?>()
+        @Synchronized
+        fun find(pm: PackageManager, authority: String): ProviderInfo? {
+            while (providers[authority] == null && next < apps.size) {
+                val app = apps[next]
+                val archive = try {
+                    GuestApkFiles.packageInfo(pm, app, PackageManager.GET_PROVIDERS or
+                        PackageManager.MATCH_DISABLED_COMPONENTS)
+                } catch (_: Exception) { null }
+                next++
+                archive?.providers?.forEach { info ->
+                    info.authority?.split(';')?.forEach { name ->
+                        if (name.isNotBlank()) providers.putIfAbsent(name.trim(), info)
+                    }
+                }
+            }
+            val hit = providers[authority] ?: return null
+            val parcel = Parcel.obtain()
+            return try {
+                hit.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                ProviderInfo.CREATOR.createFromParcel(parcel)
+            } finally { parcel.recycle() }
+        }
 
-    @Volatile
-    private var hostContext: Context? = null
+        @Synchronized fun count() = providers.size
+    }
+
+    private val cache = object : LinkedHashMap<List<InstalledApp>, Index>(4, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<InstalledApp>, Index>?) = size > 4
+    }
+
+    @Volatile private var hostContext: Context? = null
 
     fun attach(context: Context) {
         hostContext = context
     }
 
-    /** @return 该 authority 在容器里的 ProviderInfo；没有则 null（调用方回落到宿主 PMS）。 */
+    fun declared(pm: PackageManager, apps: List<InstalledApp>, authority: String?): ProviderInfo? {
+        if (authority.isNullOrEmpty()) return null
+        val index = synchronized(cache) { cache.getOrPut(apps) { Index(apps) } }
+        return index.find(pm, authority)
+    }
+
+    /** Existing runtime instances and host-owned providers can be registered dynamically. */
     fun resolve(authority: String?): ProviderInfo? {
         if (authority.isNullOrEmpty()) return null
         GuestProviderRegistry.infoOf(authority)?.let { return it }
-        cache[authority]?.let { return it }
-        if (cache.containsKey(authority)) return null
-
         val ctx = hostContext ?: return null
-        val engine = runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx) }.getOrNull()
-            ?: return null
-        val apps = runCatching { engine.registry.list() }.getOrDefault(emptyList())
-        var found: ProviderInfo? = null
-        for (app in apps) {
-            val providers = runCatching {
-                GuestApkFiles.packageInfo(ctx.packageManager, app,
-                    android.content.pm.PackageManager.GET_PROVIDERS,
-                )?.providers?.toList().orEmpty()
-            }.getOrDefault(emptyList())
-            val hit = providers.firstOrNull { info ->
-                info.authority?.split(';')?.map { it.trim() }?.contains(authority) == true
-            }
-            if (hit != null) {
-                hit.packageName = app.packageName
-                found = hit
-                break
-            }
-        }
-        cache[authority] = found
-        return found
+        val engine = runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx) }.getOrNull() ?: return null
+        val apps = runCatching { engine.registry.list() }.getOrNull() ?: return null
+        return declared(ctx.packageManager, apps, authority)?.takeIf { it.enabled }
     }
 
-    /** 诊断用：已缓存的 authority 数。 */
-    fun cachedCount(): Int = synchronized(cache) { cache.size }
+    fun cachedCount(): Int = synchronized(cache) { cache.values.toList() }.sumOf { it.count() }
 }

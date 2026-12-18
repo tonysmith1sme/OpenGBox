@@ -47,7 +47,7 @@ function New-TestApk([string]$File, [string]$Split, [int]$Version, [string]$Sign
         <provider android:name=".MapsProvider" android:authorities="$fixture.maps" android:exported="false"/>
 "@
     } elseif ($Split -eq "camera") {
-        '<activity android:name=".CameraEntry" android:exported="false"/>'
+        '<activity android:name=".CameraEntry" android:exported="false"/><provider android:name=".CameraProvider" android:authorities="' + $fixture + '.camera" android:exported="false"/>'
     } else { "" }
     $manifest = @"
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$fixture" android:versionCode="$Version" android:versionName="$Version" $attrs>
