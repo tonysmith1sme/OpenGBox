@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.os.Bundle
 import android.os.ResultReceiver
 
@@ -23,6 +25,10 @@ class PendingGuestActivity : Activity() {
             .putExtra("fixed", "creator")
         try {
             val token = when (kind) {
+                "broadcast", "async" -> PendingIntent.getBroadcast(
+                    this, request, callback.setClass(this, PendingGuestReceiver::class.java)
+                        .putExtra("async", kind == "async"), flags,
+                )
                 "service" -> PendingIntent.getService(this, request, callback, flags)
                 "foreground" -> PendingIntent.getForegroundService(this, request, callback, flags)
                 else -> error("Unsupported fixture")
@@ -57,5 +63,18 @@ class PendingGuestService : Service() {
         intent?.report("service")
         stopSelf(startId)
         return START_NOT_STICKY
+    }
+}
+
+class PendingGuestReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        check(context.packageName == "com.tony.opengbox.probe")
+        if (intent.getBooleanExtra("async", false)) {
+            val pending = requireNotNull(goAsync())
+            android.os.Handler(context.mainLooper).post {
+                pending.finish()
+                intent.report("async", pending.resultCode)
+            }
+        } else intent.report("broadcast", resultCode)
     }
 }

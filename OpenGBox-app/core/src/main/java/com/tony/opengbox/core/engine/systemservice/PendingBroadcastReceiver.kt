@@ -1,0 +1,79 @@
+package com.tony.opengbox.core.engine.systemservice
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.ReceiverCallNotAllowedException
+import android.content.ServiceConnection
+import android.os.Handler
+import com.tony.opengbox.core.engine.logger.Logger
+
+/** One non-exported entry per guest process. Keep manifest and dynamic delivery separate. */
+abstract class PendingBroadcastReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        try {
+            val delivery = PendingIntentProxy.decode(context, intent, javaClass)
+            val instance = delivery.instance
+            val original = delivery.original
+            val component = original.component
+            if (component == null) {
+                instance.context.receivers.deliver(original)
+                return
+            }
+            if (original.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY != 0) return
+            val info = instance.packageManager.getReceiverInfo(component, 0)
+            delivery.checkAccess(info)
+            val receiver = instance.componentFactory.receiver(instance.loader, info.name, original)
+            val restricted = ReceiverContext(instance.context)
+            val setter = BroadcastReceiver::class.java.getDeclaredMethod(
+                "setPendingResult", PendingResult::class.java,
+            )
+            // The framework owns the result until goAsync(). After the transfer,
+            // the guest may take ownership again, in which case only it finishes.
+            val result = goAsync()
+            try {
+                setter.invoke(receiver, result)
+            } catch (failure: Exception) {
+                result?.finish()
+                throw failure
+            }
+            try {
+                receiver.onReceive(restricted, original)
+            } finally {
+                receiver.goAsync()?.finish()
+            }
+        } catch (failure: Exception) {
+            Logger.i("Pending broadcast rejected: ${failure.javaClass.simpleName}")
+        }
+    }
+}
+
+private class ReceiverContext(base: Context) : ContextWrapper(base) {
+    private fun denied(): Nothing = throw ReceiverCallNotAllowedException(
+        "Manifest receivers cannot bind services or register receivers",
+    )
+
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean = denied()
+
+    override fun bindService(service: Intent, flags: Int, executor: java.util.concurrent.Executor, conn: ServiceConnection): Boolean = denied()
+
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Context.BindServiceFlags): Boolean = denied()
+
+    override fun bindService(service: Intent, flags: Context.BindServiceFlags, executor: java.util.concurrent.Executor, conn: ServiceConnection): Boolean = denied()
+
+    override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter): Intent? =
+        if (receiver == null) super.registerReceiver(null, filter) else denied()
+
+    override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter, flags: Int): Intent? =
+        if (receiver == null) super.registerReceiver(null, filter, flags) else denied()
+
+    override fun registerReceiver(
+        receiver: BroadcastReceiver?, filter: IntentFilter, permission: String?, scheduler: Handler?,
+    ): Intent? = if (receiver == null) super.registerReceiver(null, filter, permission, scheduler) else denied()
+
+    override fun registerReceiver(
+        receiver: BroadcastReceiver?, filter: IntentFilter, permission: String?, scheduler: Handler?, flags: Int,
+    ): Intent? = if (receiver == null) super.registerReceiver(null, filter, permission, scheduler, flags) else denied()
+}

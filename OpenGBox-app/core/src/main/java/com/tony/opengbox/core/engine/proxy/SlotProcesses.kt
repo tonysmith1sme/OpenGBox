@@ -47,6 +47,9 @@ object SlotProcesses {
         return "com.tony.opengbox.core.engine.servicehook.SlotService$safe"
     }
 
+    fun receiverClassName(index: Int): String =
+        "com.tony.opengbox.core.engine.systemservice.SlotReceiver${index.coerceIn(1, COUNT)}"
+
     /** 给某个 guest 分配承载它的容器页组件。 */
     fun component(hostPackage: String, slot: Int): ComponentName =
         ComponentName(hostPackage, activityClassName(indexForSlot(slot)))

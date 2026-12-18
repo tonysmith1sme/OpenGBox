@@ -13,11 +13,13 @@ import com.tony.opengbox.core.engine.proxy.SlotProcesses
 /** Only the system-facing component changes. The guest receives its own intent. */
 internal object PendingIntentProxy {
     fun supports(kind: Int) = when (kind) {
-        PendingIntentRoute.ACTIVITY, PendingIntentRoute.SERVICE, PendingIntentRoute.FOREGROUND_SERVICE -> true
+        PendingIntentRoute.BROADCAST, PendingIntentRoute.ACTIVITY,
+        PendingIntentRoute.SERVICE, PendingIntentRoute.FOREGROUND_SERVICE -> true
         else -> false
     }
 
     private fun proxyClass(kind: Int, index: Int): String = when (kind) {
+        PendingIntentRoute.BROADCAST -> SlotProcesses.receiverClassName(index)
         PendingIntentRoute.ACTIVITY -> SlotProcesses.activityClassName(index)
         PendingIntentRoute.SERVICE, PendingIntentRoute.FOREGROUND_SERVICE -> SlotProcesses.serviceClassName(index)
         else -> error("Unsupported sender kind $kind")
@@ -28,6 +30,11 @@ internal object PendingIntentProxy {
         return PendingIntentIdentity.wrap(
             original, proxy, target.packageName, target.instance, target.user, target.creator,
         ).apply {
+            // The system must reach our manifest proxy even when the original
+            // request is restricted to dynamic receivers in the guest process.
+            if (kind == PendingIntentRoute.BROADCAST) {
+                flags = flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY.inv()
+            }
             putExtra(PendingIntentRoute.KEY_KIND, kind)
             putExtra(PendingIntentRoute.KEY_USER, target.user)
             putExtra(PendingIntentRoute.KEY_CREATOR, target.creator)

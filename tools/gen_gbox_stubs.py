@@ -122,6 +122,9 @@ def gen_manifest() -> str:
     for i in range(1, PROCESSES + 1):
         parts.append('        <service android:name=".engine.servicehook.SlotService%d" android:exported="false" '
                      'android:process=":g%d" />' % (i, i))
+    for i in range(1, PROCESSES + 1):
+        parts.append('        <receiver android:name=".engine.systemservice.SlotReceiver%d" android:exported="false" '
+                     'android:process=":g%d" />' % (i, i))
 
     parts.append("")
     parts.append("        <!-- 组件桩：8 个 Activity 族 -->")

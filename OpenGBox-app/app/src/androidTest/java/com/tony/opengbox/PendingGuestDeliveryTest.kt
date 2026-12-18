@@ -23,6 +23,8 @@ class PendingGuestDeliveryTest {
     @Test fun mutableService() = send("service")
     @Test fun immutableService() = send("service", immutable = true)
     @Test fun foregroundService() = send("foreground")
+    @Test fun manifestBroadcast() = send("broadcast")
+    @Test fun asyncManifestBroadcast() = send("async")
 
     @Suppress("DEPRECATION")
     private fun send(kind: String, immutable: Boolean = false) {
@@ -73,8 +75,14 @@ class PendingGuestDeliveryTest {
             val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
             assertEquals(2, received.first)
             with(received.second) {
-                assertEquals("service", getString("kind"))
-                assertEquals("$pkg.PendingGuestService", getString("component"))
+                if (kind == "broadcast" || kind == "async") {
+                    assertEquals(kind, getString("kind"))
+                    assertEquals("$pkg.PendingGuestReceiver", getString("component"))
+                    assertEquals(42, getInt("resultCode"))
+                } else {
+                    assertEquals("service", getString("kind"))
+                    assertEquals("$pkg.PendingGuestService", getString("component"))
+                }
                 assertEquals("creator", getString("fixed"))
                 assertEquals(if (immutable) -1 else 17, getInt("status"))
                 assertEquals(if (immutable) null else "fixture.SENT", getString("action"))
