@@ -611,6 +611,8 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             // 真机上 Play Store 有这个权限，写一定成功；容器里让它写成功才符合真机语义，
             // 值存在容器自己的存储里，不污染宿主。
             val settingsAuthority = contentProviderAuthority(method, args)
+            // A private host endpoint must never be resolved by a guest APK.
+            if (settingsAuthority == "$hostPackage.guestalarms") return null
             if (settingsAuthority == "settings") {
                 val overlay = settingsHolder?.invoke()
                 if (overlay != null) {

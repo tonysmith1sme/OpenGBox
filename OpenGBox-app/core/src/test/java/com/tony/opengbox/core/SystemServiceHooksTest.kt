@@ -13,6 +13,13 @@ import org.junit.Test
  * GBox `p000` 里出现的服务名，在这里必须条条有记录、状态明确。
  */
 class SystemServiceHooksTest {
+    @Test
+    fun `系统调度与实例取消分别登记`() {
+        val entry = requireNotNull(SystemServiceHooks.find("alarm"))
+        assertEquals(SystemServiceHooks.Status.IMPLEMENTED, entry.status)
+        assertEquals("engine.systemservice.GuestAlarmManager", entry.owner)
+    }
+
 
     @Test
     fun `登记了 GBox p000 里出现的全部服务名`() {

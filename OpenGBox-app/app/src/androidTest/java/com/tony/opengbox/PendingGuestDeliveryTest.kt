@@ -1,11 +1,14 @@
 package com.tony.opengbox
 
 import android.app.PendingIntent
+import android.app.AlarmManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.ResultReceiver
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.model.InstalledApp
+import com.tony.opengbox.core.engine.systemservice.GuestAlarmRegistry
 import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
 import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import com.tony.opengbox.core.engine.proxy.SlotProcesses
@@ -190,6 +193,9 @@ class PendingGuestDeliveryTest {
                 val fired = held.first()
                 val cancelled = held.last()
                 assertNotEquals(fired.token, cancelled.token)
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    assertEquals(1, GuestAlarmRegistry.count(context, copy))
+                }
                 val received = requireNotNull(fired.results.poll(90, TimeUnit.SECONDS)) { "No AlarmManager delivery" }
                 assertEquals(received.second.getString("error"), 2, received.first)
                 with(received.second) {
@@ -206,6 +212,92 @@ class PendingGuestDeliveryTest {
                 assertTrue(fired.results.isEmpty())
             } finally {
                 held.forEach { manager.cancel(it.token); it.token.cancel() }
+            }
+        }
+    }
+
+    private fun alarmManager(app: InstalledApp): AlarmManager {
+        val guest = com.tony.opengbox.core.engine.context.GuestContext(context, pkg, app.instanceId,
+            context.classLoader, context.resources, alarmOwner = app)
+        val local = requireNotNull(guest.getSystemService(AlarmManager::class.java))
+        assertNotSame(context.getSystemService(AlarmManager::class.java), local)
+        assertSame(local, guest.getSystemService(android.content.Context.ALARM_SERVICE))
+        return local
+    }
+
+    @Test fun reinstallingACopyRetiresAlarmsAndIsolatesOldManagers() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        val handler = android.os.Handler(context.mainLooper)
+        val retired = java.util.concurrent.CountDownLatch(1)
+        val survivor = java.util.concurrent.CountDownLatch(1)
+        val old = AlarmManager.OnAlarmListener { retired.countDown() }
+        val fresh = AlarmManager.OnAlarmListener { survivor.countDown() }
+        lateinit var first: InstalledApp
+        lateinit var stale: AlarmManager
+        withProbeCopy(engine, original) { copy ->
+            first = copy
+            stale = alarmManager(copy)
+            stale.set(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 3000L,
+                "old-probe", old, handler)
+            assertEquals(1, GuestAlarmRegistry.count(context, copy))
+        }
+        try {
+            assertEquals(0, GuestAlarmRegistry.count(context, first))
+            withProbeCopy(engine, original) { copy ->
+                assertEquals(first.instanceId, copy.instanceId)
+                assertNotEquals(first.installationId, copy.installationId)
+                val manager = alarmManager(copy)
+                try {
+                    manager.set(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 3000L,
+                        "new-probe", fresh, handler)
+                    stale.cancelAll()
+                    assertEquals(1, GuestAlarmRegistry.count(context, copy))
+                    assertTrue("New alarm did not arrive", survivor.await(90, TimeUnit.SECONDS))
+                    assertFalse(retired.await(400, TimeUnit.MILLISECONDS))
+                } finally { manager.cancel(fresh) }
+            }
+        } finally { stale.cancel(old) }
+    }
+
+    @Test fun bulkAlarmCancellationStaysWithinAnInstallation() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        val registry = GuestAlarmRegistry
+        val request = java.util.Random().nextInt(Int.MAX_VALUE)
+        val held = mutableListOf<HeldToken>()
+        withProbeCopy(engine, original) { copy ->
+            val clone = alarmManager(copy)
+            val primary = alarmManager(original)
+            val fired = java.util.concurrent.CountDownLatch(1)
+            val cancelled = java.util.concurrent.CountDownLatch(1)
+            val listener = android.app.AlarmManager.OnAlarmListener { fired.countDown() }
+            val other = android.app.AlarmManager.OnAlarmListener { cancelled.countDown() }
+            val handler = android.os.Handler(context.mainLooper)
+            try {
+                // This alarm is scheduled in a remote slot. Its cancellation
+                // and both listeners use distinct managers in this process.
+                send("alarm", immutable = true, instance = copy.instanceId, request = request,
+                    capture = { held += it })
+                assertEquals(1, registry.count(context, copy))
+                val trigger = android.os.SystemClock.elapsedRealtime() + 3000L
+                primary.set(android.app.AlarmManager.ELAPSED_REALTIME, trigger, "probe-first", listener, handler)
+                clone.set(android.app.AlarmManager.ELAPSED_REALTIME, trigger, "probe-second", other, handler)
+                assertEquals(2, registry.count(context, copy))
+                val before = registry.count(context, original)
+                assertTrue(before > 0)
+                clone.cancelAll()
+                assertEquals(0, registry.count(context, copy))
+                assertEquals(before, registry.count(context, original))
+                assertTrue("Other installation lost its listener", fired.await(90, TimeUnit.SECONDS))
+                assertFalse(cancelled.await(500, TimeUnit.MILLISECONDS))
+                assertNull(held.single().results.poll(500, TimeUnit.MILLISECONDS))
+            } finally {
+                primary.cancel(listener)
+                clone.cancel(other)
+                held.forEach { clone.cancel(it.token); it.token.cancel() }
             }
         }
     }

@@ -275,6 +275,9 @@ class AppInstaller(
                 com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire jobs: ${failure.javaClass.simpleName}")
             }
             runCatching {
+                com.tony.opengbox.core.engine.systemservice.GuestAlarmRegistry.cancel(context, app)
+            }.onFailure { com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire alarms: ${it.javaClass.simpleName}") }
+            runCatching {
                 com.tony.opengbox.core.engine.systemservice.GuestNotificationLedger.retire(context, app)
             }.onFailure { com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire notifications: ${it.javaClass.simpleName}") }
             com.tony.opengbox.core.storage.GuestLocaleStore(paths.root).set(app, "")

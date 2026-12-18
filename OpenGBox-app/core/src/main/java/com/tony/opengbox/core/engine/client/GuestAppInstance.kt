@@ -274,6 +274,7 @@ object GuestAppRuntime {
         }.onFailure { log("guest 服务隔离安装失败：${it.javaClass.simpleName}") }
         val context = GuestContext(
             hostContext = host.applicationContext ?: host,
+            alarmOwner = app,
             guestPackage = app.packageName,
             instanceId = app.instanceId,
             guestClassLoader = loader,

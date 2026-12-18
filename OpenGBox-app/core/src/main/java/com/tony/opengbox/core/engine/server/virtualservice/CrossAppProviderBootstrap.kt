@@ -176,6 +176,7 @@ object CrossAppProviderBootstrap {
         val providerContext = runCatching {
             GuestContext(
                 hostContext = hostContext,
+                alarmOwner = app,
                 guestPackage = app.packageName,
                 instanceId = app.instanceId,
                 guestClassLoader = loader,

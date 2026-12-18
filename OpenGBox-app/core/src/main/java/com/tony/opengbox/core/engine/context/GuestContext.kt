@@ -66,7 +66,17 @@ class GuestContext(
     private val spoof: com.tony.opengbox.core.engine.spoof.SpoofConfig =
         com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT,
     private val onLog: (String) -> Unit = {},
+    private val alarmOwner: com.tony.opengbox.core.engine.model.InstalledApp? = null,
 ) : ContextWrapper(hostContext) {
+    private val alarms by lazy {
+        val system = baseContext.getSystemService(android.app.AlarmManager::class.java)
+        if (system == null || alarmOwner == null) system else try {
+            com.tony.opengbox.core.engine.systemservice.GuestAlarmManager.create(baseContext, system, alarmOwner)
+        } catch (failure: Exception) {
+            onLog("Alarm manager unavailable: ${failure.javaClass.simpleName}")
+            null
+        }
+    }
 
     /**
      * 只替换 Resources 的轻量 Context。
@@ -302,6 +312,7 @@ class GuestContext(
      */
     override fun getSystemService(name: String): Any? {
         if (name == Context.LAYOUT_INFLATER_SERVICE) return guestInflater
+        if (name == Context.ALARM_SERVICE && Build.VERSION.SDK_INT >= 34 && alarmOwner != null) return alarms
         val service = super.getSystemService(name)
         if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
             return com.tony.opengbox.core.engine.systemservice.GuestJobScheduler(
