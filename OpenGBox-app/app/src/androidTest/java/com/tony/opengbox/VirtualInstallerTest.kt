@@ -47,6 +47,84 @@ class VirtualInstallerTest {
         assertTrue(result.toString(), result is com.tony.opengbox.core.installer.InstallOutcome.Success)
         assertEquals(splits.size, engine.registry.find(pkg)!!.splits.size)
     }
+    @Test fun onlyAnUnlockedInterruptedSessionIsReconciled() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val probe = requireNotNull(engine.registry.find("com.tony.opengbox.probe"))
+        val virtual = IsolatedPackageInstaller.create(context.packageManager.packageInstaller, "fixture.recovery", 0)
+        for (committed in listOf(false, true)) {
+            val id = virtual.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            val folder = java.io.File(context.filesDir, "container/install-sessions/$id")
+            val record = java.io.File(folder, "session.json")
+            val payload = java.io.File(folder, "payload").apply { writeText("test") }
+            try {
+                val meta = org.json.JSONObject(record.readText())
+                    .put("state", "sealed").put("package", probe.packageName)
+                    .put("targetInstance", probe.instanceId)
+                    .put("targetStamp", if (committed) probe.installedAt else probe.installedAt - 1)
+                record.writeText(meta.toString())
+                java.io.RandomAccessFile(java.io.File(folder, "session.json.lock"), "rw").use { lock ->
+                    lock.channel.lock().use {
+                        val busy = requireNotNull(virtual.getSessionInfo(id))
+                        assertTrue(busy.isSealed)
+                        assertTrue(busy.isActive)
+                        try { virtual.abandonSession(id); fail("Live commit abandoned") }
+                        catch (_: IllegalStateException) {}
+                        assertTrue(payload.isFile)
+                    }
+                }
+                assertNull(virtual.getSessionInfo(id))
+                assertTrue(virtual.mySessions.none { it.sessionId == id })
+                val finished = org.json.JSONObject(record.readText())
+                assertEquals(if (committed) "installed" else "failed", finished.getString("state"))
+                assertEquals(if (committed) PackageInstaller.STATUS_SUCCESS else PackageInstaller.STATUS_FAILURE_ABORTED,
+                    finished.getInt("status"))
+                assertFalse(payload.exists())
+                assertEquals(probe, engine.registry.find(probe.packageName))
+            } finally { virtual.abandonSession(id) }
+        }
+    }
+
+    @Test fun interruptedPayloadCannotBeCommittedOrResumedFromUnknownBytes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        IsolatedPackageInstaller.initialize(context)
+        val virtual = IsolatedPackageInstaller.create(context.packageManager.packageInstaller, "fixture.streams", 0)
+        val id = virtual.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val sender = android.app.PendingIntent.getBroadcast(context, id,
+            android.content.Intent("fixture.INTERRUPTED").setPackage(context.packageName),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
+        val folder = java.io.File(context.filesDir, "container/install-sessions/$id")
+        try {
+            val record = java.io.File(folder, "session.json")
+            java.io.File(folder, "payload").writeText("unfinished")
+            record.writeText(org.json.JSONObject(record.readText())
+                .put("incomplete", org.json.JSONObject().put("payload", true)).toString())
+            virtual.openSession(id).use { session ->
+                try { session.commit(sender.intentSender); fail("Interrupted file was accepted") }
+                catch (_: IllegalStateException) {}
+                try { session.openWrite("payload", 2, -1).close(); fail("Interrupted file resumed") }
+                catch (_: IllegalStateException) {}
+                session.openWrite("payload", 0, -1).use { first ->
+                    session.openWrite("second", 0, -1).use { second ->
+                        first.write(1)
+                        second.write(2)
+                        session.fsync(second)
+                    }
+                    try { session.openWrite("payload", 0, -1).close(); fail("Duplicate writer opened") }
+                    catch (_: IllegalStateException) {}
+                }
+                assertEquals(setOf("payload", "second"), session.names.toSet())
+                assertArrayEquals(byteArrayOf(1), session.openRead("payload").use { it.readBytes() })
+                session.openWrite("payload", 1, -1).use { it.write(3) }
+                assertArrayEquals(byteArrayOf(1, 3), session.openRead("payload").use { it.readBytes() })
+            }
+        } finally {
+            sender.cancel()
+            virtual.abandonSession(id)
+        }
+    }
+
     @Test fun rejectsOpenWritersAndSealsBeforeAsyncCommit() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         IsolatedPackageInstaller.initialize(context)
@@ -74,7 +152,8 @@ class VirtualInstallerTest {
                 // installing or modifying any guest package.
                 pending.cancel() // Terminal state must survive result delivery failure.
                 session.commit(pending.intentSender)
-                assertTrue(virtual.getSessionInfo(id)!!.isSealed)
+                // A very fast failure may already have removed the sealed session.
+                virtual.getSessionInfo(id)?.let { assertTrue(it.isSealed) }
                 rejected { session.openWrite("late", 0, -1).close() }
                 rejected { session.commit(pending.intentSender) }
             }

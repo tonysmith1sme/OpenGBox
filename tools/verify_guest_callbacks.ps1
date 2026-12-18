@@ -69,6 +69,8 @@ try {
         "GuestPackageContextTest", "GuestStorageContractTest",
         "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest",
         "GuestManifestQueryTest",
+        "VirtualInstallerTest#onlyAnUnlockedInterruptedSessionIsReconciled",
+        "VirtualInstallerTest#interruptedPayloadCannotBeCommittedOrResumedFromUnknownBytes",
         "VirtualInstallerTest#rejectsOpenWritersAndSealsBeforeAsyncCommit",
         "VirtualInstallerTest#abandoningAnOpenWriterDoesNotRestoreTheSession",
         "VirtualInstallerTest#sessionViewsRespectInstallerAndVirtualUser",

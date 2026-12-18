@@ -121,10 +121,12 @@ class AppInstaller(
     /** Session payloads already identify base and selected configuration splits. */
     suspend fun installSession(
         base: File, splits: List<File>, userId: Int = installUserId, instanceId: Int = 1,
+        beforeRegistration: (InstalledApp) -> Unit = {},
     ): InstallOutcome = withContext(Dispatchers.IO) {
         when (val result = inspector.inspect(base)) {
             is InspectResult.Error -> InstallOutcome.Failure(result.reason, -2)
-            is InspectResult.Ok -> commit(result.info, base, splits = splits, userId = userId, instanceId = instanceId)
+            is InspectResult.Ok -> commit(result.info, base, splits = splits, userId = userId,
+                instanceId = instanceId, beforeRegistration = beforeRegistration)
         }
     }
     private fun commit(
@@ -134,6 +136,7 @@ class AppInstaller(
         obb: List<File> = emptyList(),
         userId: Int,
         instanceId: Int = 1,
+        beforeRegistration: (InstalledApp) -> Unit = {},
     ): InstallOutcome {
         if (info.minSdk > android.os.Build.VERSION.SDK_INT) {
             return InstallOutcome.Failure("该应用要求 Android ${info.minSdk}，高于当前系统", -12)
@@ -176,6 +179,9 @@ class AppInstaller(
                         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                         out.fd.sync()
                     } }
+                }, register = { prepared ->
+                    beforeRegistration(prepared)
+                    registry.upsert(prepared)
                 })
                 InstallOutcome.Success(app, reinstalled = existing != null)
             }

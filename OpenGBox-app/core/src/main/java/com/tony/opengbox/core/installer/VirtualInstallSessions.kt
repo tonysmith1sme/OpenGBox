@@ -16,7 +16,7 @@ internal class VirtualInstallSessions(
     private val userId: Int,
     private val instanceId: Int,
 ) {
-    private class Writer(val server: ParcelFileDescriptor) {
+    private class Writer(val server: ParcelFileDescriptor, val name: String) {
         var closed = false
         var failed = false
     }
@@ -57,7 +57,11 @@ internal class VirtualInstallSessions(
         val after = isActive(id)
         if (before != after) callback(id, "onSessionActiveChanged", after)
     }
-    private fun progress(id: Int, value: Float, add: Boolean = false) = synchronized(gate) {
+    private fun <T> mutate(id: Int, block: () -> T): T = synchronized(gate) {
+        InstallSessionLock.take(dir(id)).use { block() }
+    }
+
+    private fun progress(id: Int, value: Float, add: Boolean = false) = mutate(id) {
         requireOpen(id)
         require(value.isFinite()) { "Invalid progress" }
         val meta = metadata(id)
@@ -87,8 +91,9 @@ internal class VirtualInstallSessions(
             throw failure
         }
     }
-    private fun abandon(id: Int) = synchronized(gate) {
+    private fun abandon(id: Int) = mutate(id) {
         requireOwner(id)
+        recoverInterrupted(id, metadata(id))
         check(metadata(id).optString("state") != "sealed") { "Session is committing" }
         writers.remove(key(id)).orEmpty().forEach { runCatching { it.server.close() } }
         changeActive(id) { openHandles.remove(key(id)); committing.remove(key(id)) }
@@ -121,11 +126,52 @@ internal class VirtualInstallSessions(
         }
     }
     private fun dir(id: Int) = File(root, id.toString()).also { check(it.isDirectory) { "Unknown session $id" } }
-    private fun metadata(id: Int) = android.util.AtomicFile(File(dir(id), "session.json"))
-        .openRead().bufferedReader().use { JSONObject(it.readText()) }
+    private fun metadata(id: Int): JSONObject {
+        val file = File(dir(id), "session.json")
+        // AtomicFile.openRead can delete another process's pending .new file.
+        val input = if (file.isFile) file.inputStream() else android.util.AtomicFile(file).openRead()
+        return input.bufferedReader().use { JSONObject(it.readText()) }
+    }
+
+    private fun discardPayload(id: Int) {
+        dir(id).listFiles().orEmpty().filter { it.isFile && !SessionFileNames.isInternal(it.name) }
+            .forEach { it.delete() }
+    }
+
+    /**
+     * Reconcile a sealed session only when the owner no longer has the OS lock.
+     * A recorded registration generation allows recovery after the registry
+     * rename, without ever replaying an install or a lost IntentSender.
+     */
+    private fun recoverInterrupted(id: Int, observed: JSONObject): JSONObject = synchronized(gate) {
+        if (observed.optString("state") != "sealed" || key(id) in committing ||
+            observed.optString("installer", context.packageName) != installerPackage ||
+            observed.optInt("installerInstance", 1) != instanceId ||
+            observed.optInt("userId", 0) != userId) return observed
+        val lock = InstallSessionLock.tryTake(dir(id)) ?: return observed
+        lock.use {
+            val meta = metadata(id)
+            if (meta.optString("state") != "sealed") return meta
+            val stamp = meta.optLong("targetStamp", 0L)
+            val installed = if (stamp > 0) {
+                val paths = com.tony.opengbox.core.storage.ContainerPaths(context)
+                com.tony.opengbox.core.storage.AppRegistry(paths.registryFile(userId))
+                    .find(meta.getString("package"), meta.getInt("targetInstance"))?.installedAt == stamp
+            } else false
+            val legacy = if (installed) 1 else -115
+            meta.put("state", if (installed) "installed" else "failed")
+                .put("status", InstallStatus.publicStatus(legacy)).put("legacyStatus", legacy)
+                .put("message", if (installed) "Installed in container" else "Commit interrupted")
+            if (installed) meta.put("progress", 1f)
+            save(id, meta)
+            discardPayload(id)
+            callback(id, "onSessionFinished", installed)
+            meta
+        }
+    }
     private fun info(id: Int): PackageInstaller.SessionInfo {
         val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
-        val meta = metadata(id)
+        val meta = recoverInterrupted(id, metadata(id))
         check(meta.optInt("userId", 0) == userId) { "Session belongs to another user" }
         val installer = meta.optString("installer", context.packageName)
         check(installer != installerPackage || meta.optInt("installerInstance", 1) == instanceId)
@@ -141,7 +187,7 @@ internal class VirtualInstallSessions(
         field("updatedMillis", meta.optLong("updatedAt", 0L))
         result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
             .setBoolean(result, meta.optString("state") != "open")
-        result.javaClass.getDeclaredField("active").apply { isAccessible = true }.setBoolean(result, isActive(id))
+        result.javaClass.getDeclaredField("active").apply { isAccessible = true }.setBoolean(result, isActive(id) || meta.optString("state") == "sealed")
         result.javaClass.getDeclaredField("progress").apply { isAccessible = true }
             .setFloat(result, meta.optDouble("progress", 0.0).toFloat())
         result.javaClass.getDeclaredField("sessionId").apply { isAccessible = true }.setInt(result, id)
@@ -202,8 +248,10 @@ internal class VirtualInstallSessions(
         }
     }
     private fun session(id: Int): Any {
-        requireOpen(id)
-        changeActive(id) { openHandles[key(id)] = (openHandles[key(id)] ?: 0) + 1 }
+        mutate(id) {
+            requireOpen(id)
+            changeActive(id) { openHandles[key(id)] = (openHandles[key(id)] ?: 0) + 1 }
+        }
         var closed = false
         fun closeHandle() = synchronized(gate) {
             if (!closed) {
@@ -252,7 +300,6 @@ internal class VirtualInstallSessions(
         }
         return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
             val values = args.orEmpty()
-            android.util.Log.i("OpenGBoxInstaller", "session=$id method=${method.name}")
             fun target(): File {
                 val name = values[0] as String
                 SessionFileNames.requirePayload(name)
@@ -267,7 +314,7 @@ internal class VirtualInstallSessions(
                 }
                 "openRead" -> ParcelFileDescriptor.open(target(), ParcelFileDescriptor.MODE_READ_ONLY)
                 "openWriteAppMetadata" -> openWriteBridge(id, File(dir(id), "app.metadata"), 0)
-                "removeAppMetadata" -> synchronized(gate) { requireOpen(id); File(dir(id), "app.metadata").delete(); null }
+                "removeAppMetadata" -> mutate(id) { requireOpen(id); File(dir(id), "app.metadata").delete(); null }
                 "setChecksums" -> null // Checksums are not implemented; do not claim signature verification.
                 "getNames" -> dir(id).listFiles().orEmpty().filter { !SessionFileNames.isInternal(it.name) }.map { it.name }.toTypedArray()
                 "commit" -> { commit(id, values.filterIsInstance<IntentSender>().first()); null }
@@ -287,14 +334,28 @@ internal class VirtualInstallSessions(
     }
     /** Public Session streams speak FileBridge's big-endian command protocol. */
     private fun openWriteBridge(id: Int, file: File, offset: Long): ParcelFileDescriptor = synchronized(gate) {
-        requireOpen(id)
-        val pair = ParcelFileDescriptor.createSocketPair()
-        val writer = Writer(pair[0])
-        writers.getOrPut(key(id)) { mutableListOf() }.add(writer)
-        Thread({
+        val lease = InstallSessionLock.take(dir(id))
+        val pair = try {
+            requireOpen(id)
+            val active = writers.getOrPut(key(id)) { mutableListOf() }
+            check(active.none { it.name == file.name && !it.failed && !it.closed }) { "Payload already open" }
+            val meta = metadata(id)
+            val incomplete = meta.optJSONObject("incomplete") ?: JSONObject()
+            check(offset == 0L || !incomplete.has(file.name)) { "Interrupted payload must be rewritten" }
+            save(id, meta.put("incomplete", incomplete.put(file.name, true)))
+            active.removeAll { it.name == file.name && (it.failed || it.closed) }
+            ParcelFileDescriptor.createSocketPair()
+        } catch (t: Throwable) {
+            lease.close()
+            throw t
+        }
+        val writer = Writer(pair[0], file.name)
+        writers.getValue(key(id)).add(writer)
+        val thread = Thread({
             val server = pair[0]
             try {
                 java.io.RandomAccessFile(file, "rw").use { target ->
+                    if (offset == 0L) target.setLength(0)
                     target.seek(offset)
                     val input = java.io.DataInputStream(java.io.FileInputStream(server.fileDescriptor))
                     val output = java.io.DataOutputStream(java.io.FileOutputStream(server.fileDescriptor))
@@ -317,7 +378,14 @@ internal class VirtualInstallSessions(
                                 target.fd.sync()
                                 if (command == 3) {
                                     target.close()
-                                    synchronized(gate) { writer.closed = true }
+                                    synchronized(gate) {
+                                        requireOpen(id)
+                                        val meta = metadata(id)
+                                        meta.optJSONObject("incomplete")?.remove(file.name)
+                                        save(id, meta)
+                                        writer.closed = true
+                                        lease.close()
+                                    }
                                 }
                                 // Framework FileBridge reads the eight-byte ACK
                                 // in one read; don't expose a four-byte prefix.
@@ -336,68 +404,113 @@ internal class VirtualInstallSessions(
                 android.util.Log.w("OpenGBoxInstaller", "Session write bridge failed: ${e.javaClass.simpleName}")
             } finally {
                 runCatching { server.close() }
+                lease.close()
             }
-        }, "opengbox-session-write").start()
+        }, "opengbox-session-write")
+        try {
+            thread.start()
+        } catch (t: Throwable) {
+            writer.failed = true
+            pair.forEach { runCatching { it.close() } }
+            lease.close()
+            throw t
+        }
         pair[1]
     }
     private fun commit(id: Int, sender: IntentSender) {
-        synchronized(gate) {
-            requireOpen(id)
-            val active = writers[key(id)].orEmpty()
-            check(active.none { it.failed }) { "Session write failed" }
-            check(active.all { it.closed }) { "Files still open" }
-            save(id, metadata(id).put("state", "sealed").put("clientProgress", 1f).put("progress", 0.8f))
-            changeActive(id) { committing.add(key(id)) }
-            callback(id, "onSessionProgressChanged", 0.8f)
-        }
-        Thread({
-            val outcome = runCatching {
-                val stage = dir(id)
-                val files = stage.listFiles().orEmpty().filter { file ->
-                    file.isFile && runCatching { java.util.zip.ZipFile(file).use { it.getEntry("AndroidManifest.xml") != null } }.getOrDefault(false)
-                }
-                require(files.isNotEmpty()) { "Session has no APK files" }
-                val packageName = metadata(id).optString("package")
-                val bases = files.filter { file ->
-                    val manifest = ManifestLauncher.resolve(file)
-                    !manifest.packageName.isNullOrBlank() && manifest.splitName.isNullOrEmpty()
-                }
-                require(bases.size == 1) { "Session must contain exactly one base APK" }
-                val base = bases.single()
-                val actualPackage = ManifestLauncher.resolve(base).packageName
-                require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
-                val targetInstance = if (actualPackage == installerPackage) instanceId else 1
-                kotlinx.coroutines.runBlocking {
-                    ContainerEngine.get(context).installer.installSession(
-                        base, files.filter { it != base }, userId, targetInstance,
-                    )
-                }
-            }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session", if (it is IllegalArgumentException) -2 else -110) }
-            val success = outcome is InstallOutcome.Success
-            val legacyStatus = if (success) 1 else (outcome as InstallOutcome.Failure).legacyStatus
-            val publicStatus = InstallStatus.publicStatus(legacyStatus)
-            val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
-                .putExtra(PackageInstaller.EXTRA_STATUS, publicStatus)
-                .putExtra("android.content.pm.extra.LEGACY_STATUS", legacyStatus)
-                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
-            val packageName = (outcome as? InstallOutcome.Success)?.app?.packageName
-                ?: metadata(id).optString("package").takeIf { it.isNotBlank() }
-            if (packageName != null) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, packageName)
-            val meta = metadata(id).put("state", if (success) "installed" else "failed")
-                .put("package", packageName)
-                .put("progress", if (success) 1f else 0.8f)
-                .put("legacyStatus", legacyStatus)
-                .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
-                .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
-            synchronized(gate) {
-                save(id, meta)
-                writers.remove(key(id))
-                changeActive(id) { committing.remove(key(id)); openHandles.remove(key(id)) }
+        val lease = synchronized(gate) {
+            val lock = InstallSessionLock.take(dir(id))
+            try {
+                requireOpen(id)
+                val active = writers[key(id)].orEmpty()
+                check(active.none { it.failed }) { "Session write failed" }
+                check(active.all { it.closed }) { "Files still open" }
+                val meta = metadata(id)
+                check((meta.optJSONObject("incomplete")?.length() ?: 0) == 0) { "Interrupted session write" }
+                save(id, meta.put("state", "sealed").put("clientProgress", 1f).put("progress", 0.8f))
+                changeActive(id) { committing.add(key(id)) }
+                callback(id, "onSessionProgressChanged", 0.8f)
+                lock
+            } catch (t: Throwable) {
+                lock.close()
+                throw t
             }
-            if (success) callback(id, "onSessionProgressChanged", 1f)
-            callback(id, "onSessionFinished", success)
-            runCatching { sender.sendIntent(context, 0, result, null, null) }
-                .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
-        }, "opengbox-install-$id").start()
+        }
+        var released = false
+        fun release() = synchronized(gate) {
+            if (released) return@synchronized
+            released = true
+            writers.remove(key(id))
+            changeActive(id) { committing.remove(key(id)); openHandles.remove(key(id)) }
+            lease.close()
+        }
+        try {
+            Thread({
+                try {
+                    completeCommit(id, sender, ::release)
+                } catch (e: Exception) {
+                    android.util.Log.w("OpenGBoxInstaller", "Session $id interrupted: ${e.javaClass.simpleName}")
+                } finally {
+                    release()
+                }
+            }, "opengbox-install-$id").start()
+        } catch (t: Throwable) {
+            release()
+            throw t
+        }
+    }
+
+    private fun completeCommit(id: Int, sender: IntentSender, release: () -> Unit) {
+        val outcome = runCatching {
+            val stage = dir(id)
+            val files = stage.listFiles().orEmpty().filter { file ->
+                file.isFile && !SessionFileNames.isInternal(file.name) && file.name != "app.metadata" &&
+                    runCatching { java.util.zip.ZipFile(file).use { it.getEntry("AndroidManifest.xml") != null } }.getOrDefault(false)
+            }
+            require(files.isNotEmpty()) { "Session has no APK files" }
+            val packageName = metadata(id).optString("package")
+            val bases = files.filter { file ->
+                val manifest = ManifestLauncher.resolve(file)
+                !manifest.packageName.isNullOrBlank() && manifest.splitName.isNullOrEmpty()
+            }
+            require(bases.size == 1) { "Session must contain exactly one base APK" }
+            val base = bases.single()
+            val actualPackage = ManifestLauncher.resolve(base).packageName
+            require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
+            val targetInstance = if (actualPackage == installerPackage) instanceId else 1
+            kotlinx.coroutines.runBlocking {
+                ContainerEngine.get(context).installer.installSession(
+                    base, files.filter { it != base }, userId, targetInstance,
+                ) { app ->
+                    save(id, metadata(id).put("package", app.packageName)
+                        .put("targetInstance", app.instanceId).put("targetStamp", app.installedAt))
+                }
+            }
+        }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session", if (it is IllegalArgumentException) -2 else -110) }
+        val success = outcome is InstallOutcome.Success
+        val legacyStatus = if (success) 1 else (outcome as InstallOutcome.Failure).legacyStatus
+        val publicStatus = InstallStatus.publicStatus(legacyStatus)
+        val result = Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
+            .putExtra(PackageInstaller.EXTRA_STATUS, publicStatus)
+            .putExtra("android.content.pm.extra.LEGACY_STATUS", legacyStatus)
+            .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
+        val packageName = (outcome as? InstallOutcome.Success)?.app?.packageName
+            ?: metadata(id).optString("package").takeIf { it.isNotBlank() }
+        if (packageName != null) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, packageName)
+        val meta = metadata(id).put("state", if (success) "installed" else "failed")
+            .put("package", packageName)
+            .put("progress", if (success) 1f else 0.8f)
+            .put("legacyStatus", legacyStatus)
+            .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))
+            .put("message", result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        synchronized(gate) {
+            save(id, meta)
+            discardPayload(id)
+            release()
+        }
+        if (success) callback(id, "onSessionProgressChanged", 1f)
+        callback(id, "onSessionFinished", success)
+        runCatching { sender.sendIntent(context, 0, result, null, null) }
+            .onFailure { android.util.Log.w("OpenGBoxInstaller", "Session $id result delivery failed: ${it.javaClass.simpleName}") }
     }
 }
