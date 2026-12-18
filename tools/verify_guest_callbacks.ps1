@@ -68,7 +68,7 @@ try {
         "ProcessSlotPersistenceTest", "JobCallbackContractTest", "GuestJobExecutionTest",
         "GuestPackageContextTest", "GuestStorageContractTest", "GuestPreferencesTest",
         "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest",
-        "GuestManifestQueryTest", "GuestNotificationTest",
+        "GuestManifestQueryTest", "GuestNotificationTest", "GuestWebViewTest",
         "VirtualInstallerTest#onlyAnUnlockedInterruptedSessionIsReconciled",
         "VirtualInstallerTest#interruptedPayloadCannotBeCommittedOrResumedFromUnknownBytes",
         "VirtualInstallerTest#rejectsOpenWritersAndSealsBeforeAsyncCommit",

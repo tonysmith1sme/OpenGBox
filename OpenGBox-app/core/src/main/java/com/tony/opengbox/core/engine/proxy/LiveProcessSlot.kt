@@ -19,6 +19,8 @@ internal object LiveProcessSlot {
     private var current = 0
     private var observer: FileObserver? = null
 
+    @Synchronized fun isRunningSlot(): Boolean = current != 0
+
     /** An uninstalled guest must not recreate preferences, databases or profiles
      * from delayed work. A slot can only exit itself, never a caller-supplied PID. */
     @Suppress("DEPRECATION")

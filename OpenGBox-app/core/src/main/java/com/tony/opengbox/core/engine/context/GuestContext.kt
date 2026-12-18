@@ -502,7 +502,10 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
-        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) {
+            customConnections.add(conn)
+            return true
+        }
         // **同包优先本进程**。
         //
         // 原来只看 ServiceRoute.decide 的判定，它会因为"目标包 != 当前包"而走跨进程，
@@ -533,7 +536,7 @@ class GuestContext(
 
             ServiceRoute.Kind.SYSTEM -> Unit
         }
-        return super.bindService(service, trace(conn, service), flags)
+        return bindFramework(conn, service) { super.bindService(service, it, flags) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -554,7 +557,10 @@ class GuestContext(
             )
         }
         if (interceptComplianceBind(service, conn)) return true
-        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) return true
+        if (integrityInterceptor?.intercept(service, conn, this, guestPackage, flags) == true) {
+            customConnections.add(conn)
+            return true
+        }
         if (bindDeclaredRemoteProcess(service, conn)) return true
         val targetPkg4 = service.component?.packageName ?: service.`package`
         if (targetPkg4 == guestPackage) {
@@ -574,7 +580,7 @@ class GuestContext(
 
             ServiceRoute.Kind.SYSTEM -> Unit
         }
-        return super.bindService(service, flags, executor, trace(conn, service))
+        return bindFramework(conn, service) { super.bindService(service, flags, executor, it) }
     }
 
     /**
@@ -909,17 +915,38 @@ class GuestContext(
         return super.startForegroundService(service)
     }
 
-    private fun trace(conn: ServiceConnection, intent: Intent): ServiceConnection {
-        val sink = traceSink ?: return conn
-        val tag = intent.action ?: intent.component?.className ?: "bindService"
-        onLog("trace: $tag")
-        return com.tony.opengbox.core.engine.trace.TracingConnection(conn, tag, sink)
+    // Unbinding a connection is voluntary. Never notify unrelated service
+    // handlers: WebView drops its initial renderer binding while retaining
+    // other bindings, and treats a stray disconnection as renderer death.
+    private val customConnections = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ServiceConnection, Boolean>()))
+    private val frameworkConnections = java.util.IdentityHashMap<ServiceConnection, ServiceConnection>()
+
+    private inline fun bindFramework(conn: ServiceConnection, intent: Intent, bind: (ServiceConnection) -> Boolean): Boolean {
+        val sink = traceSink ?: return bind(conn)
+        val wrapper = synchronized(frameworkConnections) {
+            frameworkConnections.getOrPut(conn) {
+                val tag = intent.action ?: intent.component?.className ?: "bindService"
+                com.tony.opengbox.core.engine.trace.TracingConnection(conn, tag, sink)
+            }
+        }
+        return try {
+            bind(wrapper)
+        } catch (failure: Throwable) {
+            synchronized(frameworkConnections) { frameworkConnections.remove(conn, wrapper) }
+            throw failure
+        }
     }
 
     override fun unbindService(conn: ServiceConnection) {
-        integrityInterceptor?.unbind(conn)
+        if (customConnections.remove(conn)) {
+            integrityInterceptor?.unbind(conn)
+            return
+        }
         if (serviceHost?.unbind(conn) == true) return
-        runCatching { super.unbindService(conn) }
+        if (crossProc().unbind(conn)) return
+        val wrapper = synchronized(frameworkConnections) { frameworkConnections.remove(conn) }
+        super.unbindService(wrapper ?: conn)
     }
 
     // ---- M2 续：Activity 跳转（Context 路径）----

@@ -108,6 +108,17 @@ object GuestAppRuntime {
         val engine = ContainerEngine.get(host)
         if (processApp?.processKey == app.processKey) {
             com.tony.opengbox.core.engine.proxy.LiveProcessSlot.observeUninstall(engine, app)
+            // Must run before ContentProviders or Application can initialize WebView.
+            if (android.os.Build.VERSION.SDK_INT >= 28 &&
+                com.tony.opengbox.core.engine.proxy.LiveProcessSlot.isRunningSlot()) {
+                GuestWebProfile.secondarySuffix(app.processKey, app.packageName, requestedProcessName)?.let { suffix ->
+                    try {
+                        android.webkit.WebView.setDataDirectorySuffix(suffix)
+                    } catch (_: IllegalStateException) {
+                        log("WebView 已初始化，无法为辅助进程切换目录")
+                    }
+                }
+            }
         }
 
         // **最先**预热基础服务应用（microG）的 provider：Play Store 的
