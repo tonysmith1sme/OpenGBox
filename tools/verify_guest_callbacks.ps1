@@ -66,7 +66,7 @@ try {
         "PendingIntentIdentityTest", "GuestIntentEnvelopeTest", "GuestReceiverContractTest",
         "CrossProcIntentContractTest", "PendingGuestDeliveryTest", "GuestServiceBindingTest",
         "ProcessSlotPersistenceTest", "JobCallbackContractTest", "GuestJobExecutionTest",
-        "GuestPackageContextTest", "GuestStorageContractTest",
+        "GuestPackageContextTest", "GuestStorageContractTest", "GuestPreferencesTest",
         "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest",
         "GuestManifestQueryTest",
         "VirtualInstallerTest#onlyAnUnlockedInterruptedSessionIsReconciled",

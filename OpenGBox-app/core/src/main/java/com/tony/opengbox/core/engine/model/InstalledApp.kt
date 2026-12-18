@@ -29,6 +29,8 @@ data class InstalledApp(
     val instanceId: Int = 1,
     /** Manifest names aligned by index with splits; empty for legacy records. */
     val splitNames: List<String> = emptyList(),
+    /** Only pre-isolation primary installs may import a package-qualified legacy preference. */
+    val legacyPreferences: Boolean = false,
 ) {
     /** 实例级唯一键（包名相同、实例不同要区分）。 */
     val instanceKey: String

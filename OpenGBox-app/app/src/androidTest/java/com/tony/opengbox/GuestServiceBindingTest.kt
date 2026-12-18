@@ -59,6 +59,52 @@ class GuestServiceBindingTest {
         return data
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun preferencesMergeEditsFromAnotherProcess() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        withProbeCopy(engine, original) { copy ->
+            val name = "prefs-" + java.util.UUID.randomUUID()
+            val owner = com.tony.opengbox.core.engine.context.GuestContext(
+                context, pkg, copy.instanceId, context.classLoader, context.resources,
+                storage = com.tony.opengbox.core.engine.client.GuestStorage(
+                    engine.paths.root, pkg, copy.instanceId, copy.userId),
+            )
+            val prefs = owner.getSharedPreferences(name, 0)
+            val connection = Connection()
+            val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+            try {
+                val binder = bind(connection, name, copy.instanceId)
+                expect("bind", name)
+                val peer = pool.submit<Int> {
+                    val data = android.os.Parcel.obtain()
+                    val reply = android.os.Parcel.obtain()
+                    try {
+                        assertTrue(binder.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0))
+                        reply.readException()
+                        reply.readInt()
+                    } finally {
+                        reply.recycle()
+                        data.recycle()
+                    }
+                }
+                repeat(12) { assertTrue(prefs.edit().putInt("local.$it", it).commit()) }
+                assertNotEquals(android.os.Process.myPid(), peer.get(15, TimeUnit.SECONDS))
+                val refreshed = owner.getSharedPreferences(name, android.content.Context.MODE_MULTI_PROCESS)
+                repeat(12) {
+                    assertEquals(it, refreshed.getInt("local.$it", -1))
+                    assertEquals(it, refreshed.getInt("remote.$it", -1))
+                }
+                assertTrue(client.unbind(connection))
+                expect("unbind", name)
+                expect("destroy")
+            } finally {
+                client.unbind(connection)
+                pool.shutdownNow()
+            }
+        }
+    }
+
     @Test fun twoInstancesOwnDistinctBindersAndPrivateDirectories() {
         val engine = ContainerEngine.get(context)
         val original = requireNotNull(engine.registry.find(pkg, 1))

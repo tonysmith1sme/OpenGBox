@@ -338,6 +338,24 @@ class GuestContext(
     private fun File.directory(): File = apply { if (!isDirectory) mkdirs() }
 
     override fun getDataDir(): File = storage?.base?.directory() ?: super.getDataDir()
+    override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
+        storage?.let { GuestPreferences.open(baseContext, it, name, mode, false) }
+            ?: super.getSharedPreferences(name, mode)
+
+    override fun deleteSharedPreferences(name: String): Boolean =
+        storage?.let { GuestPreferences.delete(it, name, false) } ?: super.deleteSharedPreferences(name)
+
+    private fun movePreferences(source: Context, name: String, device: Boolean): Boolean {
+        val store = storage ?: return super.moveSharedPreferencesFrom(source, name)
+        if (source.packageName != guestPackage || source.dataDir.canonicalFile != store.base.canonicalFile) {
+            return false
+        }
+        return GuestPreferences.move(baseContext, store, name, source.isDeviceProtectedStorage, device)
+    }
+
+    override fun moveSharedPreferencesFrom(sourceContext: Context, name: String) =
+        movePreferences(sourceContext, name, false)
+
     override fun getFilesDir(): File = storage?.files?.directory() ?: super.getFilesDir()
     override fun getCacheDir(): File = storage?.cache?.directory() ?: super.getCacheDir()
     override fun getNoBackupFilesDir(): File = storage?.noBackup?.directory() ?: super.getNoBackupFilesDir()
@@ -449,6 +467,16 @@ class GuestContext(
         override fun isDeviceProtectedStorage(): Boolean = true
 
         override fun createDeviceProtectedStorageContext(): Context = this
+
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
+            storage?.let { GuestPreferences.open(this@GuestContext.baseContext, it, name, mode, true) }
+                ?: super.getSharedPreferences(name, mode)
+
+        override fun deleteSharedPreferences(name: String): Boolean =
+            storage?.let { GuestPreferences.delete(it, name, true) } ?: super.deleteSharedPreferences(name)
+
+        override fun moveSharedPreferencesFrom(sourceContext: Context, name: String) =
+            movePreferences(sourceContext, name, true)
 
     }
 

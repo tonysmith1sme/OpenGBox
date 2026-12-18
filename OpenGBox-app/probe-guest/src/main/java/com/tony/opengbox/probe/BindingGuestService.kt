@@ -22,6 +22,25 @@ class BindingGuestService : Service() {
 
     override fun onBind(intent: Intent): Binder {
         signal(intent, "bind")
+        val name = intent.action.orEmpty()
+        if (name.matches(Regex("prefs-[0-9a-f-]{36}"))) {
+            val settings = getSharedPreferences(name, MODE_PRIVATE)
+            return object : Binder() {
+                override fun onTransact(
+                    code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int,
+                ): Boolean {
+                    if (code != FIRST_CALL_TRANSACTION || reply == null) {
+                        return super.onTransact(code, data, reply, flags)
+                    }
+                    repeat(12) {
+                        check(settings.edit().putInt("remote.$it", it).commit())
+                    }
+                    reply.writeNoException()
+                    reply.writeInt(android.os.Process.myPid())
+                    return true
+                }
+            }
+        }
         return Binder().apply { attachInterface(null, "fixture.${intent.action}") }
     }
 

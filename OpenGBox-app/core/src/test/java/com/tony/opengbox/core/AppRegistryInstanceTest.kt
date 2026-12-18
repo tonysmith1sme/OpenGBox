@@ -15,6 +15,26 @@ import java.io.File
  * "写出去再读回来还对不对" —— 多开最怕的就是重装后实例号错乱。
  */
 class AppRegistryInstanceTest {
+    @Test fun onlyLegacyDefaultInstallationsMayImportGuestQualifiedPreferences() {
+        val dir = java.nio.file.Files.createTempDirectory("guest-prefs-migration").toFile()
+        try {
+            val file = File(dir, "apps.json")
+            val registry = AppRegistry(file)
+            registry.upsert(app("com.a", 1, 1))
+            registry.upsert(app("com.a", 2, 2))
+            registry.upsert(app("com.b", 1, 3).copy(userId = 4))
+            assertTrue(registry.list().none { it.legacyPreferences })
+            val json = org.json.JSONObject(file.readText())
+            val apps = json.getJSONArray("apps")
+            for (i in 0 until apps.length()) apps.getJSONObject(i).remove("legacyPreferences")
+            file.writeText(json.toString())
+            val legacy = AppRegistry(file)
+            assertEquals(listOf("com.a"), legacy.list().filter { it.legacyPreferences }.map { it.processKey })
+            legacy.upsert(app("com.new", 1, 4))
+            assertEquals(listOf("com.a"), registry.list().filter { it.legacyPreferences }.map { it.processKey })
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun independentRegistryObjectsDoNotLoseConcurrentUpserts() {
         val directory = java.nio.file.Files.createTempDirectory("registry-writers").toFile()
         val file = File(directory, "apps.json")

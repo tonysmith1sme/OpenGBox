@@ -173,6 +173,7 @@ class AppInstaller(
                     sizeBytes = info.sizeBytes,
                     splitNames = splitManifests.map { requireNotNull(it.splitName) },
                     instanceId = instanceId,
+                    legacyPreferences = existing?.legacyPreferences ?: false,
                 )
                 val app = publish(desired, apk, splits, obb, icon = info.icon?.let { bitmap ->
                     { file -> file.outputStream().use { out ->
@@ -221,6 +222,7 @@ class AppInstaller(
                     virtualUid = registry.nextVirtualUid(),
                     slot = registry.allocateSlot(),
                     instanceId = registry.allocateInstanceId(current.packageName),
+                    legacyPreferences = false,
                 )
                 val icon = current.iconPath?.let(::File)?.takeIf { it.isFile }
                 val app = publish(desired, files.first(), files.drop(1), icon = icon?.let { src ->

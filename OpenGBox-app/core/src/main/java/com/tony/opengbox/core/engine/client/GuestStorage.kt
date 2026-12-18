@@ -18,7 +18,10 @@ import java.io.File
  * 应用如果**写死绝对路径**（`/data/data/<pkg>/…`），仍然需要 native IO 重定向（M3 的 native 部分，
  * 依赖 NDK + ByteHook，见 docs/09）。
  */
-class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val userId: Int = 0) {
+class GuestStorage(
+    root: File, private val packageName: String, private val instanceId: Int = 1, val userId: Int = 0,
+    private val legacyPreferences: Boolean = false,
+) {
 
     /** 多开实例各自一份目录：`<pkg>` 或 `<pkg>#N`。 */
     private val dirName: String = if (instanceId <= 1) packageName else "$packageName#$instanceId"
@@ -53,6 +56,17 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val use
     }
 
     fun stream(name: String): File = child(files, name).also { files.mkdirs() }
+
+    internal fun preference(name: String, deviceProtected: Boolean): File {
+        val dir = File(base, if (deviceProtected) "shared_prefs_de" else "shared_prefs")
+        val file = child(dir, "$name.xml")
+        listOf(".bak", ".new", ".lock", ".migrated").forEach { child(dir, file.name + it) }
+        check(dir.isDirectory || dir.mkdirs()) { "Cannot create private preferences" }
+        return file
+    }
+
+    internal fun acceptsLegacy(name: String): Boolean = legacyPreferences && userId == 0 && instanceId == 1 &&
+        (name == packageName || name.startsWith("$packageName.") || name.startsWith("${packageName}_"))
 
     fun externalFiles(type: String?): File =
         (if (type.isNullOrEmpty()) external else child(external, type)).apply { mkdirs() }

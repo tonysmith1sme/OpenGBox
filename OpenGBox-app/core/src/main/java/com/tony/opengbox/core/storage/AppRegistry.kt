@@ -142,6 +142,7 @@ class AppRegistry(private val file: File) {
         put("splits", JSONArray().apply { app.splits.forEach { put(it) } })
         put("splitNames", JSONArray().apply { app.splitNames.forEach { put(it) } })
         put("instanceId", app.instanceId)
+        put("legacyPreferences", app.legacyPreferences)
     }
 
     private fun fromJson(o: JSONObject): InstalledApp = InstalledApp(
@@ -167,6 +168,8 @@ class AppRegistry(private val file: File) {
             (0 until arr.length()).map { arr.optString(it) }
         } ?: emptyList(),
         instanceId = o.optInt("instanceId", 1),
+        legacyPreferences = o.optInt("userId", 0) == 0 && o.optInt("instanceId", 1) == 1 &&
+            o.optBoolean("legacyPreferences", true),
         splitNames = o.optJSONArray("splitNames")?.let { arr ->
             (0 until arr.length()).map { arr.optString(it) }
         } ?: emptyList(),

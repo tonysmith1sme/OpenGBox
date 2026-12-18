@@ -169,7 +169,8 @@ object CrossAppProviderBootstrap {
         val apk = File(app.apkPath)
         if (!apk.isFile) return 0
         val engine = com.tony.opengbox.core.ContainerEngine.get(hostContext)
-        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId, app.userId).ensure()
+        val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId, app.userId,
+            app.legacyPreferences).ensure()
         val loader = loaderFor(app, apk, storage)
 
         val providerContext = runCatching {
