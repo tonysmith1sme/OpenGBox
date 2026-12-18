@@ -52,7 +52,7 @@ class GuestPeerTest {
         }
     }
 
-    private fun request(caller: InstalledApp): Bundle {
+    private fun request(caller: InstalledApp, kind: String? = null, allow: Boolean = true): Bundle {
         val page = "$probe.PeerProbe"
         val index = engine.processSlots.assign(caller.processKey, caller.instanceId).index
         val replies = LinkedBlockingQueue<Pair<Int, Bundle>>()
@@ -62,6 +62,7 @@ class GuestPeerTest {
             }
         }.asFrameworkReceiver()
         val original = Intent().setClassName(probe, page).putExtra("peer", token).putExtra("reply", reply)
+        if (kind != null) original.putExtra("kind", kind)
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -73,10 +74,55 @@ class GuestPeerTest {
             putExtra(PendingIntentRoute.KEY_INSTALLATION, caller.installationId)
             putExtra(GuestIntentEnvelope.ORIGINAL, original)
         })
-        val received = requireNotNull(replies.poll(30, TimeUnit.SECONDS)) { "No peer result" }
-        assertEquals(received.second.getString("error"), 1, received.first)
-        return received.second
+        fun receive(seconds: Long = 16L): Pair<Int, Bundle> =
+            requireNotNull(replies.poll(seconds, TimeUnit.SECONDS)) { "No peer result for $kind" }
+        if (kind == null) {
+            val received = receive()
+            assertEquals(received.second.getString("error"), 1, received.first)
+            return received.second
+        }
+        val hello = receive()
+        assertEquals(4, hello.first)
+        val sender = hello.second.getInt("pid")
+        var response = receive()
+        if (response.first == 3) {
+            if (!allow) {
+                assertNull("Restricted $kind was delivered", replies.poll(900, TimeUnit.MILLISECONDS))
+                return Bundle.EMPTY
+            }
+            response = receive()
+        }
+        if (!allow) {
+            assertEquals("Restricted $kind", 0, response.first)
+            return Bundle.EMPTY
+        }
+        assertEquals(response.second.getString("error") ?: kind, 1, response.first)
+        with(response.second) {
+            assertEquals(peer, getString("owner"))
+            assertEquals(File(engine.paths.dataDir(0, peer), "files").absolutePath, getString("path"))
+            assertEquals(if (kind == "Notice") "Receiver" else kind, getString("name"))
+            assertEquals("$sender-$kind", getString("marker"))
+            assertNotEquals(sender, getInt("pid"))
+        }
+        return response.second
     }
+
+    private fun verifyComponent(kind: String) = withPeer { caller, _ ->
+        for (prefix in listOf("Private", "Protected", "Disabled")) request(caller, prefix + kind, allow = false)
+        request(caller, kind)
+        if (kind == "Receiver") request(caller, "Notice")
+    }
+
+    @Test fun crossPackagePagesRespectVisibility() = verifyComponent("Page")
+    @Test fun idleCallerCanBeRemovedAfterItsPageFinishes() = withPeer { caller, _ ->
+        val result = request(caller)
+        assertNotNull(result.getBundle("first"))
+        // Give Android time to cache a process without a visible activity.
+        // withProbeCopy will require all lifetime locks to be released.
+        android.os.SystemClock.sleep(17_000)
+    }
+    @Test fun crossPackageBindingExchangesMessagesOnlyWithPublicServices() = verifyComponent("Endpoint")
+    @Test fun explicitAndPackageScopedBroadcastsReachOnlyPublicReceivers() = verifyComponent("Receiver")
 
     @Test fun onlyRequestedPublicProviderIsStartedAndAliasesShareOneInstance() = withPeer { caller, app ->
         val result = request(caller)

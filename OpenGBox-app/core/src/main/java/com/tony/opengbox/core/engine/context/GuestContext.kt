@@ -1017,9 +1017,31 @@ class GuestContext(
 
     internal fun notifyRegisteredReceivers(intent: Intent) = broadcastRelay.send(intent)
 
-    private fun routeGuestBroadcast(intent: Intent): Intent {
-        val targetPackage = intent.component?.packageName ?: intent.`package`
-        if (targetPackage != guestPackage) return intent
+    private fun routeGuestBroadcast(intent: Intent, receiverPermission: String? = null): Intent? {
+        val targetPackage = intent.component?.packageName ?: intent.`package` ?: return intent
+        if (targetPackage != guestPackage) {
+            if (targetPackage !in containerPackages()) return intent
+            // This route supports only public manifest receivers within the
+            // current user. Never fall through to a same-named device app.
+            if (!receiverPermission.isNullOrBlank() || intent.selector != null ||
+                intent.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY != 0 ||
+                (intent.`package` != null && intent.`package` != targetPackage)) return null
+            val allowed = packageManager.queryBroadcastReceivers(intent, 0).any { hit ->
+                val info = hit.activityInfo ?: return@any false
+                info.packageName == targetPackage && info.enabled && info.applicationInfo.enabled &&
+                    info.exported && info.permission.isNullOrBlank()
+            }
+            if (!allowed) return null
+            val engine = com.tony.opengbox.core.ContainerEngine.get(baseContext)
+            val owner = engine.registry.find(guestPackage, instanceId)?.takeIf {
+                it.userId == (storage?.userId ?: 0)
+            } ?: return null
+            val target = engine.guestDestination(targetPackage, owner) ?: return null
+            return com.tony.opengbox.core.engine.systemservice.PendingIntentProxy.wrap(
+                intent, baseContext.packageName,
+                com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.BROADCAST, target,
+            )
+        }
         val manifest = intent.component != null || (intent.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY == 0 &&
             packageManager.queryBroadcastReceivers(intent, 0).isNotEmpty())
         if (manifest) {
@@ -1045,13 +1067,17 @@ class GuestContext(
         return broadcastRelay.wrap(routed)
     }
 
-    override fun sendBroadcast(intent: Intent) = super.sendBroadcast(routeGuestBroadcast(intent))
+    override fun sendBroadcast(intent: Intent) {
+        super.sendBroadcast(routeGuestBroadcast(intent) ?: return)
+    }
 
-    override fun sendBroadcast(intent: Intent, receiverPermission: String?) =
-        super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission)
+    override fun sendBroadcast(intent: Intent, receiverPermission: String?) {
+        super.sendBroadcast(routeGuestBroadcast(intent, receiverPermission) ?: return, receiverPermission)
+    }
     @RequiresApi(34)
-    override fun sendBroadcast(intent: Intent, receiverPermission: String?, options: android.os.Bundle?) =
-        super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission, options)
+    override fun sendBroadcast(intent: Intent, receiverPermission: String?, options: android.os.Bundle?) {
+        super.sendBroadcast(routeGuestBroadcast(intent, receiverPermission) ?: return, receiverPermission, options)
+    }
 
     override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
         val sticky = super.registerReceiver(receiver, filter)

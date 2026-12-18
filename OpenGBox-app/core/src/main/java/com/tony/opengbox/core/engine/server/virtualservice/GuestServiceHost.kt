@@ -1015,8 +1015,12 @@ class GuestServiceHost(
         val base = hostContext.packageManager
         val lookup = lookupFor(owner, callerInstanceId)
         fun resolveDeclared(request: Intent): ComponentName? {
+            // A visible service is not necessarily bindable. The broker and
+            // the receiving process both resolve with the original caller.
             val found = GuestManifestQuery.query(lookup.pm, base, lookup.state, request, 0,
-                GuestManifestQuery.Kind.SERVICE)?.firstOrNull()?.serviceInfo ?: return null
+                GuestManifestQuery.Kind.SERVICE)?.asSequence()?.mapNotNull { it.serviceInfo }
+                ?.firstOrNull { it.packageName == owner || (it.exported && it.permission.isNullOrBlank()) }
+                ?: return null
             return ComponentName(found.packageName, found.name)
         }
         // Some dispatchers use DummyService as an explicit placeholder for

@@ -1,12 +1,78 @@
 package com.tony.opengbox.probe
 
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
 import android.net.Uri
 import android.os.Bundle
 import android.os.ResultReceiver
 
 /** Only the disposable, locally generated peer fixture is a valid target. */
 class PeerProbe : Activity() {
+    private var connection: ServiceConnection? = null
+
+    override fun onDestroy() {
+        connection?.let { runCatching { applicationContext.unbindService(it) } }
+        super.onDestroy()
+    }
+
+    private fun send(peer: String, kind: String, reply: ResultReceiver) {
+        require(kind.matches(Regex("(Private|Protected|Disabled)?(Page|Receiver|Endpoint)|Notice")))
+        val marker = "${android.os.Process.myPid()}-$kind"
+        val remote = Intent().apply {
+            if (kind == "Notice") {
+                action = "$peer.NOTICE"
+                setPackage(peer)
+            } else setClassName(peer, "com.tony.opengbox.peer.Peer\$$kind")
+            putExtra("marker", marker)
+            putExtra("reply", reply)
+        }
+        try {
+            when {
+                kind.endsWith("Page") -> {
+                    applicationContext.startActivity(remote.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    finish()
+                }
+                kind.endsWith("Endpoint") -> {
+                    val conn = object : ServiceConnection {
+                        override fun onServiceDisconnected(name: ComponentName) = Unit
+                        override fun onNullBinding(name: ComponentName) {
+                            reply.send(0, Bundle.EMPTY)
+                            finish()
+                        }
+                        override fun onServiceConnected(name: ComponentName, binder: android.os.IBinder) {
+                            val messenger = android.os.Messenger(binder)
+                            messenger.send(android.os.Message.obtain().apply {
+                                data = Bundle().apply {
+                                    putString("marker", marker)
+                                    putParcelable("reply", reply)
+                                }
+                            })
+                            finish()
+                        }
+                    }
+                    connection = conn
+                    if (!applicationContext.bindService(remote, conn, android.content.Context.BIND_AUTO_CREATE)) {
+                        reply.send(0, Bundle.EMPTY)
+                        finish()
+                    }
+                }
+                else -> {
+                    applicationContext.sendBroadcast(remote)
+                    reply.send(3, Bundle.EMPTY)
+                    finish()
+                }
+            }
+        } catch (_: SecurityException) {
+            reply.send(0, Bundle.EMPTY)
+            finish()
+        } catch (_: android.content.ActivityNotFoundException) {
+            reply.send(0, Bundle.EMPTY)
+            finish()
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -15,6 +81,12 @@ class PeerProbe : Activity() {
             val token = requireNotNull(intent.getStringExtra("peer"))
             require(token.matches(Regex("[a-f0-9]{32}")))
             val peer = "com.tony.opengbox.testset.p$token"
+            val kind = intent.getStringExtra("kind")
+            if (kind != null) {
+                reply.send(4, Bundle().apply { putInt("pid", android.os.Process.myPid()) })
+                send(peer, kind, reply)
+                return
+            }
             fun read(name: String): Bundle? {
                 val authority = "$peer.$name"
                 return try {
@@ -33,6 +105,7 @@ class PeerProbe : Activity() {
             })
         } catch (failure: Exception) {
             reply.send(-1, Bundle().apply { putString("error", failure.javaClass.simpleName) })
-        } finally { finish() }
+        }
+        finish()
     }
 }

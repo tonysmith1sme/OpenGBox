@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$Serial = "127.0.0.1:5555",
-    [string]$Sdk = $env:ANDROID_HOME
+    [string]$Sdk = $env:ANDROID_HOME,
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9]*$')][string]$Method
 )
 $ErrorActionPreference = "Stop"
 function Invoke-PeerAdb {
@@ -64,7 +65,9 @@ try {
     $staged = $true
     Invoke-PeerAdb push "$dir\peer.apk" $remote
     Invoke-PeerAdb shell run-as $hostApp cp $remote "cache/$name"
-    $result = Invoke-PeerAdb shell am instrument -w -e peerToken $token -e peerSha $hash -e class "$hostApp.GuestPeerTest" "$hostApp.test/androidx.test.runner.AndroidJUnitRunner"
+    $suite = "$hostApp.GuestPeerTest"
+    if ($Method) { $suite += "#$Method" }
+    $result = Invoke-PeerAdb shell am instrument -w -e peerToken $token -e peerSha $hash -e class $suite "$hostApp.test/androidx.test.runner.AndroidJUnitRunner"
     $result
     if (-not ($result -match '^OK \(\d+ tests?\)')) { throw "Peer tests failed or incomplete" }
     if ((Invoke-PeerAdb shell run-as $hostApp ls files/container/users/0/apps) -contains $fixture) {

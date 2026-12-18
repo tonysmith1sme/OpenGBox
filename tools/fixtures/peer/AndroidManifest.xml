@@ -2,6 +2,20 @@
     package="com.tony.opengbox.testset.peer" android:versionCode="1" android:versionName="1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <application android:label="OpenGBox peer fixture" android:allowBackup="false">
+        <activity android:name="com.tony.opengbox.peer.Peer$Page" android:exported="true" />
+        <activity android:name="com.tony.opengbox.peer.Peer$PrivatePage" android:exported="false" />
+        <activity android:name="com.tony.opengbox.peer.Peer$ProtectedPage" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
+        <activity android:name="com.tony.opengbox.peer.Peer$DisabledPage" android:exported="true" android:enabled="false" />
+        <receiver android:name="com.tony.opengbox.peer.Peer$Receiver" android:exported="true">
+            <intent-filter><action android:name="com.tony.opengbox.testset.peer.NOTICE" /></intent-filter>
+        </receiver>
+        <receiver android:name="com.tony.opengbox.peer.Peer$PrivateReceiver" android:exported="false" />
+        <receiver android:name="com.tony.opengbox.peer.Peer$ProtectedReceiver" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
+        <receiver android:name="com.tony.opengbox.peer.Peer$DisabledReceiver" android:exported="true" android:enabled="false" />
+        <service android:name="com.tony.opengbox.peer.Peer$Endpoint" android:exported="true" />
+        <service android:name="com.tony.opengbox.peer.Peer$PrivateEndpoint" android:exported="false" />
+        <service android:name="com.tony.opengbox.peer.Peer$ProtectedEndpoint" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
+        <service android:name="com.tony.opengbox.peer.Peer$DisabledEndpoint" android:exported="true" android:enabled="false" />
         <provider android:name="com.tony.opengbox.peer.Peer$Public"
             android:authorities="com.tony.opengbox.testset.peer.public;com.tony.opengbox.testset.peer.alias"
             android:exported="true" />

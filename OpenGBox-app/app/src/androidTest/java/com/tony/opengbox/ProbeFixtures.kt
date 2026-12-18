@@ -30,16 +30,18 @@ internal fun withProbeCopy(
     val outcome = runBlocking { engine.installer.createInstance(original, original.userId) }
     val copy = (outcome as InstallOutcome.Success).app
     check(copy.instanceId == instance && instance != original.instanceId)
-    try {
-        test(copy)
-    } finally {
+    // Closeable.use preserves a test failure even if the slot cannot
+    // finish retiring the disposable installation during cleanup.
+    java.io.Closeable {
         val current = engine.registry.find(pkg, instance)
         if (current == copy || (allowSelfUpdate && current?.copy(installedAt = copy.installedAt) == copy)) {
-            check(runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) })
+            check(runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) }) {
+                "Failed to retire temporary ${copy.processKey}"
+            }
             check(engine.processSlots.indexOf(copy.processKey) == null)
             check(!engine.paths.dataDir(copy.userId, pkg, instance).exists())
         }
-    }
+    }.use { test(copy) }
 }
 
 /** Hold the real onBind of one disposable instance, with a bounded cleanup

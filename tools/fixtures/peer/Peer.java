@@ -2,6 +2,7 @@ package com.tony.opengbox.peer;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -45,4 +46,50 @@ public class Peer extends ContentProvider {
     public static final class Separate extends Peer {}
     public static final class PathBound extends Peer {}
     public static final class Worker extends Peer {}
+
+    private static void report(android.content.Context context, String name, android.os.ResultReceiver reply,
+                               String marker) {
+        Bundle data = new Bundle();
+        data.putString("owner", context.getPackageName());
+        data.putString("path", context.getFilesDir().getAbsolutePath());
+        data.putString("name", name);
+        data.putString("marker", marker);
+        data.putInt("pid", android.os.Process.myPid());
+        reply.send(1, data);
+    }
+
+    public static class Page extends android.app.Activity {
+        @Override protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            Intent call = getIntent();
+            report(getApplicationContext(), getClass().getSimpleName(), call.getParcelableExtra("reply"),
+                call.getStringExtra("marker"));
+            finish();
+        }
+    }
+    public static class Receiver extends android.content.BroadcastReceiver {
+        @Override public void onReceive(android.content.Context context, Intent call) {
+            report(context, getClass().getSimpleName(), call.getParcelableExtra("reply"), call.getStringExtra("marker"));
+        }
+    }
+    public static class Endpoint extends android.app.Service {
+        @Override public android.os.IBinder onBind(Intent call) {
+            return new android.os.Messenger(new android.os.Handler(getMainLooper(), message -> {
+                Bundle data = message.getData();
+                report(getApplicationContext(), getClass().getSimpleName(), data.getParcelable("reply"),
+                    data.getString("marker"));
+                return true;
+            })).getBinder();
+        }
+    }
+
+    public static final class PrivatePage extends Page {}
+    public static final class ProtectedPage extends Page {}
+    public static final class DisabledPage extends Page {}
+    public static final class PrivateReceiver extends Receiver {}
+    public static final class ProtectedReceiver extends Receiver {}
+    public static final class DisabledReceiver extends Receiver {}
+    public static final class PrivateEndpoint extends Endpoint {}
+    public static final class ProtectedEndpoint extends Endpoint {}
+    public static final class DisabledEndpoint extends Endpoint {}
 }
