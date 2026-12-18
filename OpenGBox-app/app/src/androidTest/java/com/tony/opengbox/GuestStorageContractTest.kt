@@ -77,6 +77,23 @@ class GuestStorageContractTest {
         assertTrue(first.deleteDatabase(key))
     }
 
+    @Test fun workManagerCanOpenItsOwnNoBackupDatabaseOnly() {
+        val first = guest(1)
+        val path = File(first.noBackupFilesDir, key).absolutePath
+        val helper = object : android.database.sqlite.SQLiteOpenHelper(first, path, null, 1) {
+            override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
+                db.execSQL("CREATE TABLE work (id INTEGER)")
+            }
+            override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, old: Int, new: Int) = Unit
+        }
+        helper.use { assertEquals(path, it.writableDatabase.path) }
+        try {
+            guest(2).deleteDatabase(path)
+            fail("Accepted a foreign no-backup path")
+        } catch (expected: IllegalArgumentException) {}
+        assertTrue(first.deleteDatabase(path))
+    }
+
     @Test fun fileApisRejectTraversalAbsoluteNamesAndLinksToAnotherInstance() {
         val original = guest(1)
         val copy = guest(2)

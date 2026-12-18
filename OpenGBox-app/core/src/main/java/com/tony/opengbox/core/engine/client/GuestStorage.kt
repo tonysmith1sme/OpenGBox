@@ -71,7 +71,11 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val use
     fun database(name: String): File {
         // Some SQLite helpers pass back the absolute result of getDatabasePath.
         val path = File(name)
-        if (path.isAbsolute) require(path.parentFile == databases) { "Database outside guest" }
-        return child(databases, if (path.isAbsolute) path.name else name).also { databases.mkdirs() }
+        // AndroidX WorkManager passes noBackupFilesDir/<name> to SQLiteOpenHelper.
+        val directory = if (path.isAbsolute) {
+            require(path.parentFile == databases || path.parentFile == noBackup) { "Database outside guest" }
+            requireNotNull(path.parentFile)
+        } else databases
+        return child(directory, if (path.isAbsolute) path.name else name).also { directory.mkdirs() }
     }
 }
