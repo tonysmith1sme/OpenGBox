@@ -612,7 +612,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             // 值存在容器自己的存储里，不污染宿主。
             val settingsAuthority = contentProviderAuthority(method, args)
             // A private host endpoint must never be resolved by a guest APK.
-            if (settingsAuthority == "$hostPackage.guestalarms" ||
+            if (settingsAuthority == "$hostPackage.guestalarms" || settingsAuthority == "$hostPackage.guestchanges" ||
                 settingsAuthority?.startsWith("$hostPackage.stub.p") == true) return null
             if (settingsAuthority == "settings") {
                 val overlay = settingsHolder?.invoke()

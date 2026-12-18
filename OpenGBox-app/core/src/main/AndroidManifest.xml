@@ -1429,6 +1429,7 @@
         </service>
         <provider android:name=".engine.proxy.ContainerBootProvider" android:authorities="com.tony.opengbox.boot" android:exported="false" />
         <provider android:name=".engine.systemservice.GuestAlarmRegistry" android:authorities="${applicationId}.guestalarms" android:exported="false" />
+        <provider android:name=".engine.server.virtualservice.GuestChangeEndpoint" android:authorities="${applicationId}.guestchanges" android:exported="false" />
     </application>
 
 </manifest>

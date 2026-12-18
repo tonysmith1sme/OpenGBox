@@ -67,7 +67,7 @@ try {
         "CrossProcIntentContractTest", "PendingGuestDeliveryTest", "GuestServiceBindingTest",
         "ProcessSlotPersistenceTest", "JobCallbackContractTest", "GuestJobExecutionTest",
         "GuestPackageContextTest", "GuestStorageContractTest", "GuestPreferencesTest",
-        "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest",
+        "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest", "GuestContentObserverTest",
         "GuestManifestQueryTest", "GuestNotificationTest", "GuestWebViewTest", "GuestShareRouteTest", "ShareGrantTest",
         "VirtualInstallerTest#onlyAnUnlockedInterruptedSessionIsReconciled",
         "VirtualInstallerTest#interruptedPayloadCannotBeCommittedOrResumedFromUnknownBytes",

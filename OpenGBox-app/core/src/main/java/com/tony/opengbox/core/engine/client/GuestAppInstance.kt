@@ -291,6 +291,13 @@ object GuestAppRuntime {
             onLog = log,
         )
         context.applyLanguage(override, profile.locale)
+        if (com.tony.opengbox.core.engine.proxy.LiveProcessSlot.isRunningSlot() && processApp == app) {
+            runCatching {
+                com.tony.opengbox.core.engine.server.virtualservice.GuestContentChanges.install(
+                    host.applicationContext ?: host, app, packageManager,
+                )
+            }.onFailure { log("Content observer registration unavailable: ${it.javaClass.simpleName}") }
+        }
 
         val componentFactory = GuestComponentFactory(loader,
             host.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_META_DATA)?.applicationInfo)

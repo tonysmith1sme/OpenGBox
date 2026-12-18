@@ -12,6 +12,50 @@ import android.os.ResultReceiver
 class PeerProbe : Activity() {
     private var connection: ServiceConnection? = null
 
+    private fun watch(peer: String, reply: ResultReceiver) {
+        val resolver = applicationContext.contentResolver
+        val base = Uri.parse("content://$peer.worker/items")
+        val changes = java.util.concurrent.LinkedBlockingQueue<String>()
+        fun observer(key: String) = object : android.database.ContentObserver(android.os.Handler(mainLooper)) {
+            override fun onChange(self: Boolean, uri: Uri?) {
+                changes.offer("$key:$self:$uri")
+            }
+        }
+        val tree = observer("tree")
+        val exact = observer("exact")
+        Thread {
+            try {
+                val events = arrayListOf<String>()
+                for (suffix in listOf("private", "disabled", "protected", "paths")) {
+                    val blocked = Uri.parse("content://$peer.$suffix/items")
+                    try {
+                        resolver.registerContentObserver(blocked, false, tree)
+                        error("Registered restricted observer")
+                    } catch (_: SecurityException) { /* expected */ }
+                    try {
+                        resolver.notifyChange(blocked, null, 0)
+                        error("Notified restricted observer")
+                    } catch (_: SecurityException) { /* expected */ }
+                }
+                resolver.registerContentObserver(base, true, tree)
+                resolver.registerContentObserver(base, false, exact)
+                requireNotNull(resolver.call(base, "signal", null, null))
+                repeat(3) { events.add(requireNotNull(changes.poll(6, java.util.concurrent.TimeUnit.SECONDS))) }
+                resolver.unregisterContentObserver(tree)
+                requireNotNull(resolver.call(base, "signal", null, null))
+                events.add(requireNotNull(changes.poll(6, java.util.concurrent.TimeUnit.SECONDS)))
+                changes.poll(350, java.util.concurrent.TimeUnit.MILLISECONDS)?.let { events.add(it) }
+                reply.send(1, Bundle().apply { putStringArrayList("events", events) })
+            } catch (e: Exception) {
+                reply.send(-1, Bundle().apply { putString("error", e.javaClass.simpleName) })
+            } finally {
+                resolver.unregisterContentObserver(tree)
+                resolver.unregisterContentObserver(exact)
+                runOnUiThread { finish() }
+            }
+        }.start()
+    }
+
     override fun onDestroy() {
         connection?.let { runCatching { applicationContext.unbindService(it) } }
         super.onDestroy()
@@ -81,6 +125,7 @@ class PeerProbe : Activity() {
             val token = requireNotNull(intent.getStringExtra("peer"))
             require(token.matches(Regex("[a-f0-9]{32}")))
             val peer = "com.tony.opengbox.testset.p$token"
+            if (intent.getBooleanExtra("watch", false)) return watch(peer, reply)
             val kind = intent.getStringExtra("kind")
             if (kind != null) {
                 reply.send(4, Bundle().apply { putInt("pid", android.os.Process.myPid()) })

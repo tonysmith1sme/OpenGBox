@@ -25,6 +25,9 @@
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
         <activity android:name=".PeerProbe" android:exported="false" />
+        <activity android:name=".ProbeWatchActivity" android:exported="false" />
+        <provider android:name=".ProbeSignalProvider"
+            android:authorities="com.tony.opengbox.probe.signals" android:exported="false" />
         <activity android:name=".LaunchProbeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -52,7 +52,8 @@ class GuestPeerTest {
         }
     }
 
-    private fun request(caller: InstalledApp, kind: String? = null, allow: Boolean = true, worker: Boolean = false): Bundle {
+    private fun request(caller: InstalledApp, kind: String? = null, allow: Boolean = true,
+                        worker: Boolean = false, watch: Boolean = false): Bundle {
         val page = "$probe.PeerProbe"
         val index = engine.processSlots.assign(caller.processKey, caller.instanceId).index
         val replies = LinkedBlockingQueue<Pair<Int, Bundle>>()
@@ -64,6 +65,7 @@ class GuestPeerTest {
         val original = Intent().setClassName(probe, page).putExtra("peer", token).putExtra("reply", reply)
         if (kind != null) original.putExtra("kind", kind)
         if (worker) original.putExtra("worker", true)
+        if (watch) original.putExtra("watch", true)
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -124,6 +126,15 @@ class GuestPeerTest {
     }
     @Test fun crossPackageBindingExchangesMessagesOnlyWithPublicServices() = verifyComponent("Endpoint")
     @Test fun explicitAndPackageScopedBroadcastsReachOnlyPublicReceivers() = verifyComponent("Receiver")
+
+    @Test fun contentObserversSeeOriginalPathsAndStopAfterUnregister() = withPeer { caller, _ ->
+        val result = request(caller, watch = true)
+        val events = requireNotNull(result.getStringArrayList("events"))
+        val base = "content://$peer.worker/items"
+        assertEquals(listOf("tree:false:$base/a%20b?n=1", "tree:false:$base", "exact:false:$base").sorted(),
+            events.take(3).sorted())
+        assertEquals(listOf("exact:false:$base"), events.drop(3))
+    }
 
     @Test fun secondaryProviderReturnsCallsAndCursorsFromItsDeclaredProcess() = withPeer { caller, app ->
         val result = request(caller, worker = true)

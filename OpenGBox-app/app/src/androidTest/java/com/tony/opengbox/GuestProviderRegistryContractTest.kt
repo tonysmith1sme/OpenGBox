@@ -13,6 +13,7 @@ class GuestProviderRegistryContractTest {
             "com.google.android.gms.phenotype" to "PhenotypeRelay",
             "com.google.android.gms.chimera" to "ChimeraRelay",
             "${host.packageName}.guestalarms" to "GuestAlarmRegistry",
+            "${host.packageName}.guestchanges" to "GuestChangeEndpoint",
         )
         for ((authority, suffix) in services) {
             val provider = requireNotNull(host.packageManager.resolveContentProvider(authority, 0))

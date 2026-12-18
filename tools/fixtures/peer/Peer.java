@@ -48,6 +48,17 @@ public class Peer extends ContentProvider {
     public static final class Separate extends Peer {}
     public static final class PathBound extends Peer {}
     public static final class Worker extends Peer {
+        @Override public Bundle call(String method, String arg, Bundle extras) {
+            if ("signal".equals(method)) {
+                Uri root = Uri.parse("content://" + getContext().getPackageName() + ".worker/items");
+                Uri child = root.buildUpon().appendPath("a b").appendQueryParameter("n", "1").build();
+                getContext().getContentResolver().notifyChange(child, null, 0);
+                getContext().getContentResolver().notifyChange(root, null, 0);
+                return Bundle.EMPTY;
+            }
+            return super.call(method, arg, extras);
+        }
+
         @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
             if (!"/items".equals(u.getPath())) throw new IllegalArgumentException();
             android.database.MatrixCursor rows = new android.database.MatrixCursor(new String[]{"item", "pid"});
