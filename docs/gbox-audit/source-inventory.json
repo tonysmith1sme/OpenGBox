@@ -3167,7 +3167,8 @@
     "sha256": "4635f8ec8b6c6231c783b5625783c1ca9701045e817874d8a5eb789d70fd31ba",
     "bytes": 4079,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "70–76 and 90–110 parcel the task identifier, base Intent and two component names in order. Compared with task snapshot construction in h. System task mutation and mixed task ownership remain open."
   },
   {
     "source": "server/virtualservice/am/c.java",
@@ -3189,7 +3190,8 @@
     "sha256": "e11f86071f2dd05d41dcf4bb649d6757e848bd7661db385b581bf66739eb526a",
     "bytes": 2934,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "24–34, 37–58 and 63–72 record ActivityInfo aliases, the result token and previous record, FLAG_ACTIVITY_FORWARD_RESULT and attachment to a task/process. Stack trimming under concurrent launches is still open."
   },
   {
     "source": "server/virtualservice/am/f.java",
@@ -3210,7 +3212,8 @@
     "sha256": "ed3cbabfaa8572de33807140d4cf5c664c2ef42e989137dd767877f8164ba6f8",
     "bytes": 3332,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "13–49 and 52–104 link activity records, mark a whole task, derive snapshot base/top components and scan started or marked rows. Task affinity and system recents under process death remain open."
   },
   {
     "source": "server/virtualservice/am/i.java",
@@ -3224,14 +3227,16 @@
     "sha256": "c07e5963a0ae69266c0c664b392b2550e8ccb8a886f6f6c363bd92c7664220b0",
     "bytes": 6902,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "80–135 and 162–192 show token to PendingIntent reconstruction, limited record updates and a parcel omitting one constructor field. The meaning and persistence of the extra field remain open."
   },
   {
     "source": "server/virtualservice/am/j.java",
     "sha256": "ba3433acc627c2930edf158afe6e26bb722dd0e11f2c98d2135ee3a3bc597100",
     "bytes": 6680,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "24–60 and 63–144 map five operation kinds and compare package, token, request code, filterEquals, resolved type, flags and user when matching. The obfuscated branch results and activity-result tokens still need bytecode checks."
   },
   {
     "source": "server/virtualservice/am/LaunchActivityInfo.java",
@@ -3261,14 +3266,16 @@
     "sha256": "40961c321c435883b5785de248de5cf38bcc3d097008208406ae4d695e24378d",
     "bytes": 313,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "4–11 is a string and Intent holder used by an activity record for pending delivery. Repeated new-intent order before attachment remains open."
   },
   {
     "source": "server/virtualservice/am/p.java",
     "sha256": "2eb7e6609c4be8e87b43e94e8ad5af99b9180a150719f49a527a6bc66ad35759",
     "bytes": 6751,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "15–56 and 102–137 queue instrumentation status and finish reports, lazily create a worker and batch replies to the framework watcher. No guest instrumentation feature inferred from the host tests. Worker recovery remains open."
   },
   {
     "source": "server/virtualservice/am/q.java",
@@ -3283,14 +3290,16 @@
     "sha256": "11563df246ffffaaa526cb2c04586da2c962848bbe70ddcc4698dce7c64b5f76",
     "bytes": 5331,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "8–39 and 64–135 cache package resources and styled attributes, refresh configuration, evict entries by package or configuration mask. TypedArray lifetimes, mask interpretation and vendor-specific themes remain open."
   },
   {
     "source": "server/virtualservice/am/RunningServiceInfoEx.java",
     "sha256": "5a4719f9aa1c0bcfecac90078a0df2c14d59eddaf0b8fa2babd2c59b1909e6af",
     "bytes": 4922,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "74–90 and 117–135 delegate a RunningServiceInfo parcel to the framework, reading into a new object. Concurrency and visibility of running-service queries remain open."
   },
   {
     "source": "server/virtualservice/am/s.java",
@@ -3313,7 +3322,8 @@
     "sha256": "0e9ca04bbba8bc85db0a1b013a12aa795e9f2c101ccf2df373188a2cdc653cb6",
     "bytes": 10593,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "28–65, 101–136 and 254–277 show process readiness waiting, application attachment, binder liveness and membership checks. Waiting uses a 15-second bound. Failure races and concurrent process startup remain open."
   },
   {
     "source": "server/virtualservice/am/u.java",
@@ -6878,7 +6888,8 @@
     "sha256": "ac16235094cae9f05e9bb5d7743aa9cba71aa739540c1bf19744f8396b1b83a9",
     "bytes": 2644,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "7–42 load resources for an APK using current display settings and a copied configuration with saved package locales and layout direction. Split overlays and display-specific resource changes remain open."
   },
   {
     "source": "utils/z.java",
