@@ -3,17 +3,52 @@ package com.tony.opengbox.core.engine.systemservice
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
 
 /** Preserve framework filter identity while replacing the uninstalled target. */
 object PendingIntentIdentity {
-    fun wrap(original: Intent, proxy: ComponentName, guestPackage: String, instanceId: Int): Intent =
+    private const val IDENTITY = "opengbox.extra.pending_identity"
+
+    fun wrap(
+        original: Intent, proxy: ComponentName, guestPackage: String, instanceId: Int,
+        userId: Int = 0, creator: String = guestPackage,
+    ): Intent =
         original.cloneFilter().apply {
-            // cloneFilter omits extras; the original payload is attached by the caller.
+            // Leave data, type and AMS's parallel resolvedTypes array untouched.
+            // A provider may have supplied a MIME type absent from the Intent.
             flags = original.flags
             clipData = original.clipData
+            sourceBounds = original.sourceBounds
             setPackage(null)
             component = proxy
             val target = original.component?.flattenToString().orEmpty()
-            addCategory("opengbox.pending.identity:" + Uri.encode("$guestPackage|$instanceId|${original.`package`.orEmpty()}|$target"))
+            val identity = "opengbox.pending.identity:" + listOf(
+                userId.toString(), creator, guestPackage, instanceId.toString(), original.`package`.orEmpty(), target,
+            ).joinToString("|") { Uri.encode(it) }
+            addCategory(identity)
+            putExtra(IDENTITY, identity)
+            putExtra(GuestIntentEnvelope.ORIGINAL, Intent(original))
         }
+
+    /** Android already applied mutability and fill-in flags to the outer intent.
+     * Keep the original destination and merge only delivered, non-routing data. */
+    internal fun restoreDelivered(envelope: Intent, original: Intent) {
+        val identity = envelope.getStringExtra(IDENTITY) ?: return
+        original.action = envelope.action
+        original.setDataAndType(envelope.data, envelope.type)
+        original.sourceBounds = envelope.sourceBounds
+        original.clipData = envelope.clipData
+        if (android.os.Build.VERSION.SDK_INT >= 29) original.identifier = envelope.identifier
+        if (!envelope.hasCategory(identity)) {
+            original.categories?.toList()?.forEach { original.removeCategory(it) }
+            envelope.categories?.forEach { original.addCategory(it) }
+        }
+        val delivered = envelope.extras ?: return
+        delivered.keySet().filter { it.startsWith("opengbox.extra.") }.forEach { delivered.remove(it) }
+        if (!delivered.isEmpty) {
+            // Intent.fillIn gives the creator's existing extras precedence.
+            original.extras?.let { delivered.putAll(it) }
+            original.replaceExtras(delivered)
+        }
+    }
 }
