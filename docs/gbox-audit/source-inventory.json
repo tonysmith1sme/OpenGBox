@@ -3708,56 +3708,64 @@
     "sha256": "5cb687fda76ef4f14462273697c9e8f081c716b1a0f3063b23475804d0c9dc7e",
     "bytes": 18508,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected public result conversions. c maps legacy install results to public status and d formats status text. OpenGBox uses InstallStatus and sends public and legacy results. Complete OEM code parity still open."
   },
   {
     "source": "server/virtualservice/pm/installer/b.java",
     "sha256": "783a9d258bb446af89da7439d9a7aa87411b02284ee42744b7ed3d139950b5d0",
     "bytes": 205,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "The interface provides getSession(int) for child and parent session lookup. OpenGBox supports individual sessions. Atomic multi-package parent sessions remain open."
   },
   {
     "source": "server/virtualservice/pm/installer/c.java",
     "sha256": "95911b043f3bb3a3bd3d475cd4845ddc37b07d34ad763e5a9dce03743d5277e7",
     "bytes": 2300,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Observer wrapper exposes the system receiver for package-installed and user-action-required callbacks. OpenGBox only reports private container install outcomes. External installer UI not implemented."
   },
   {
     "source": "server/virtualservice/pm/installer/d.java",
     "sha256": "f217514e0fbb19ef71cfd2ed04ad9ca67cada829150b5b46cd30be5f0d375ed8",
     "bytes": 92275,
     "decompileGaps": 6,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected session operations in SIMPLE output include generateInfo at 1602, stream API at 2087–2141, child sessions and progress. OpenGBox supports open/read/write/close/fsync/commit for individual sessions. Multipackage atomicity, checksums and interrupted writes remain open."
   },
   {
     "source": "server/virtualservice/pm/installer/e.java",
     "sha256": "969e360fd26633506a392d3af5ede811ad07c21454adf9a08903868e5cb504e3",
     "bytes": 9047,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "File bridge worker handles header reads, writes, fsync and close. OpenGBox checks for open or failed streams before sealing and returns an eight-byte acknowledgement. Broken-pipe and process-death coverage is partial."
   },
   {
     "source": "server/virtualservice/pm/installer/f.java",
     "sha256": "58fd44dcbe48c58f3f727cb020083b15555d1d5b7ab8f4a2633fbcfed8eb05bc",
     "bytes": 35373,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Dispatcher 268–310 sends callback events. Result sender 389–425 includes package, session ID, public/legacy codes and message. getMySessions filters installer and user, finished sessions can leave the map. OpenGBox adds an instance scope. Cross-process registration and staged installs remain open."
   },
   {
     "source": "server/virtualservice/pm/installer/SessionInfo.java",
     "sha256": "06b7a9d267b24086b9383c0181d18aad6ab7dd746c898dbbc9a02a38c7f62709",
     "bytes": 8563,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Lines 104–112 restore session ID, installer, base path, progress, active/sealed state, mode, size and target package. OpenGBox has no public staged path or full platform metadata parity."
   },
   {
     "source": "server/virtualservice/pm/installer/SessionParams.java",
     "sha256": "ed8a25d0ffe4a517477472962750326c04a344a651e6743eb64438912c2e8d2d",
     "bytes": 16213,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Lines 99–118 and 161–177 copy mode, flags, install location, size and target package between versions. OpenGBox reads package, mode and size. Inherit, staging and flag semantics remain open."
   },
   {
     "source": "server/virtualservice/pm/shortcut/a.java",

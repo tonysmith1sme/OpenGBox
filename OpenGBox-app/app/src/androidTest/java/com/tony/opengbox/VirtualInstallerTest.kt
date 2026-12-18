@@ -86,6 +86,11 @@ class VirtualInstallerTest {
             assertEquals("failed", terminal.getString("state"))
             assertEquals(PackageInstaller.STATUS_FAILURE_INVALID, terminal.getInt("status"))
             assertEquals(-2, terminal.getInt("legacyStatus"))
+            assertNull(virtual.getSessionInfo(id))
+            assertTrue(virtual.mySessions.none { it.sessionId == id })
+            assertTrue(virtual.allSessions.none { it.sessionId == id })
+            try { virtual.openSession(id).close(); fail("Terminal session reopened") }
+            catch (expected: IllegalStateException) {}
         } finally {
             pending.cancel()
             virtual.abandonSession(id)
@@ -111,14 +116,25 @@ class VirtualInstallerTest {
         val owner = IsolatedPackageInstaller.create(host, "fixture.owner", 0)
         val peer = IsolatedPackageInstaller.create(host, "fixture.peer", 0)
         val otherUser = IsolatedPackageInstaller.create(host, "fixture.owner", 1)
-        val id = owner.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val copy = IsolatedPackageInstaller.create(host, "fixture.owner", 0, 2)
+        val id = owner.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName("fixture.target")
+            setSize(1234567L)
+        })
         try {
+            val info = requireNotNull(owner.getSessionInfo(id))
+            assertEquals("fixture.owner", info.installerPackageName)
+            assertEquals("fixture.target", info.appPackageName)
+            assertEquals(1234567L, info.size)
+            assertNull(copy.getSessionInfo(id))
+            assertTrue(copy.allSessions.none { it.sessionId == id })
+            assertTrue(copy.mySessions.none { it.sessionId == id })
             assertTrue(owner.mySessions.any { it.sessionId == id })
             assertTrue(peer.mySessions.none { it.sessionId == id })
             assertNotNull(peer.getSessionInfo(id))
             assertNull(otherUser.getSessionInfo(id))
             assertTrue(otherUser.allSessions.none { it.sessionId == id })
-            for (unauthorized in listOf(peer, otherUser)) {
+            for (unauthorized in listOf(peer, otherUser, copy)) {
                 var denied = false
                 try { unauthorized.openSession(id).close() } catch (expected: Exception) { denied = true }
                 assertTrue("Non-owner must not open session", denied)
@@ -134,6 +150,7 @@ class VirtualInstallerTest {
         val host = context.packageManager.packageInstaller
         val owner = IsolatedPackageInstaller.create(host, "fixture.callbacks", 0)
         val other = IsolatedPackageInstaller.create(host, "fixture.callbacks", 1)
+        val copy = IsolatedPackageInstaller.create(host, "fixture.callbacks", 0, 2)
         val events = java.util.concurrent.LinkedBlockingQueue<String>()
         val foreign = java.util.concurrent.LinkedBlockingQueue<String>()
         fun listener(queue: java.util.concurrent.LinkedBlockingQueue<String>) = object : PackageInstaller.SessionCallback() {
@@ -145,9 +162,11 @@ class VirtualInstallerTest {
         }
         val local = listener(events)
         val remote = listener(foreign)
+        val sibling = listener(foreign)
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         owner.registerSessionCallback(local, handler)
         other.registerSessionCallback(remote, handler)
+        copy.registerSessionCallback(sibling, handler)
         try {
             val id = owner.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
             try {
@@ -158,6 +177,7 @@ class VirtualInstallerTest {
         } finally {
             owner.unregisterSessionCallback(local)
             other.unregisterSessionCallback(remote)
+            copy.unregisterSessionCallback(sibling)
         }
     }
     @Test fun abandonedIdsAreNotReusedByAnotherFacade() {

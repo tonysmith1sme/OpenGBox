@@ -517,7 +517,7 @@ public final class GuestPackageManager extends PackageManager {
         return caller == null
             ? com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(base.getPackageInstaller())
             : com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(
-                base.getPackageInstaller(), caller.getPackageName(), caller.getUserId());
+                base.getPackageInstaller(), caller.getPackageName(), caller.getUserId(), caller.getInstanceId());
     }
 
     @Override

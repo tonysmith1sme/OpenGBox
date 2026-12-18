@@ -14,13 +14,17 @@ internal class VirtualInstallSessions(
     private val context: Context,
     private val installerPackage: String,
     private val userId: Int,
+    private val instanceId: Int,
 ) {
     private class Writer(val server: ParcelFileDescriptor) {
         var closed = false
         var failed = false
     }
     companion object {
-        private data class Callback(val value: Any, val root: String, val userId: Int, val death: IBinder.DeathRecipient)
+        private data class Callback(
+            val value: Any, val root: String, val userId: Int, val installer: String,
+            val instanceId: Int, val death: IBinder.DeathRecipient,
+        )
         private val callbacks = mutableMapOf<IBinder, Callback>()
         private val callbackThread = HandlerThread("opengbox-installer-callbacks").apply { start() }
         private val callbackHandler = Handler(callbackThread.looper)
@@ -31,7 +35,10 @@ internal class VirtualInstallSessions(
     }
     private fun callback(id: Int, name: String, vararg arguments: Any) {
         val targets = synchronized(gate) {
-            callbacks.values.filter { it.root == root.absolutePath && it.userId == userId }
+            callbacks.values.filter {
+                it.root == root.absolutePath && it.userId == userId &&
+                    (it.installer != installerPackage || it.instanceId == instanceId)
+            }
         }
         callbackHandler.post {
             val iface = Class.forName("android.content.pm.IPackageInstallerCallback")
@@ -62,6 +69,7 @@ internal class VirtualInstallSessions(
     private fun requireOwner(id: Int) {
         val meta = metadata(id)
         check(meta.optInt("userId", 0) == userId &&
+            meta.optInt("installerInstance", 1) == instanceId &&
             meta.optString("installer", context.packageName) == installerPackage) { "Session belongs to another installer" }
     }
     private fun requireOpen(id: Int) {
@@ -72,7 +80,7 @@ internal class VirtualInstallSessions(
         val atomic = android.util.AtomicFile(File(dir(id), "session.json"))
         val output = atomic.startWrite()
         try {
-            output.write(meta.toString().toByteArray(Charsets.UTF_8))
+            output.write(meta.put("updatedAt", System.currentTimeMillis()).toString().toByteArray(Charsets.UTF_8))
             atomic.finishWrite(output)
         } catch (failure: Exception) {
             atomic.failWrite(output)
@@ -119,7 +127,18 @@ internal class VirtualInstallSessions(
         val result = PackageInstaller.SessionInfo::class.java.getDeclaredConstructor().newInstance()
         val meta = metadata(id)
         check(meta.optInt("userId", 0) == userId) { "Session belongs to another user" }
-        HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package"))
+        val installer = meta.optString("installer", context.packageName)
+        check(installer != installerPackage || meta.optInt("installerInstance", 1) == instanceId)
+        check(meta.optString("state") in setOf("open", "sealed")) { "Session finished" }
+        HiddenApi.setInstanceObject(result, "appPackageName", meta.optString("package").takeIf { it.isNotBlank() })
+        HiddenApi.setInstanceObject(result, "installerPackageName", installer)
+        fun field(name: String, value: Any) {
+            runCatching { result.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(result, value) }
+        }
+        field("mode", meta.optInt("mode", PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        field("sizeBytes", meta.optLong("sizeBytes", -1L))
+        field("createdMillis", meta.optLong("createdAt", 0L))
+        field("updatedMillis", meta.optLong("updatedAt", 0L))
         result.javaClass.getDeclaredField("sealed").apply { isAccessible = true }
             .setBoolean(result, meta.optString("state") != "open")
         result.javaClass.getDeclaredField("active").apply { isAccessible = true }.setBoolean(result, isActive(id))
@@ -134,9 +153,16 @@ internal class VirtualInstallSessions(
             "createSession" -> synchronized(gate) {
                 val params = values.filterIsInstance<PackageInstaller.SessionParams>().first()
                 val id = allocateId()
-                val stage = File(root, "$id").apply { mkdirs() }
-                File(stage, "session.json").writeText(JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
-                    .put("state", "open").put("userId", userId).put("installer", installerPackage).toString())
+                check(File(root, "$id").mkdir()) { "Cannot create session directory" }
+                fun parameter(name: String): Number? = runCatching {
+                    params.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(params) as? Number
+                }.getOrNull()
+                val meta = JSONObject().put("package", HiddenApi.getInstanceObject(params, "appPackageName"))
+                    .put("state", "open").put("userId", userId).put("installer", installerPackage)
+                    .put("installerInstance", instanceId).put("createdAt", System.currentTimeMillis())
+                    .put("mode", parameter("mode")?.toInt() ?: PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                    .put("sizeBytes", parameter("sizeBytes")?.toLong() ?: -1L)
+                save(id, meta)
                 callback(id, "onSessionCreated")
                 id
             }
@@ -160,7 +186,7 @@ internal class VirtualInstallSessions(
                 if (!callbacks.containsKey(binder)) {
                     val death = IBinder.DeathRecipient { synchronized(gate) { callbacks.remove(binder) } }
                     binder.linkToDeath(death, 0)
-                    callbacks[binder] = Callback(value, root.absolutePath, userId, death)
+                    callbacks[binder] = Callback(value, root.absolutePath, userId, installerPackage, instanceId, death)
                 }
                 null
             }
@@ -176,7 +202,7 @@ internal class VirtualInstallSessions(
         }
     }
     private fun session(id: Int): Any {
-        requireOwner(id)
+        requireOpen(id)
         changeActive(id) { openHandles[key(id)] = (openHandles[key(id)] ?: 0) + 1 }
         var closed = false
         fun closeHandle() = synchronized(gate) {
@@ -352,8 +378,11 @@ internal class VirtualInstallSessions(
                 .putExtra(PackageInstaller.EXTRA_STATUS, publicStatus)
                 .putExtra("android.content.pm.extra.LEGACY_STATUS", legacyStatus)
                 .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, if (success) "Installed in container" else (outcome as InstallOutcome.Failure).reason)
-            if (outcome is InstallOutcome.Success) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, outcome.app.packageName)
+            val packageName = (outcome as? InstallOutcome.Success)?.app?.packageName
+                ?: metadata(id).optString("package").takeIf { it.isNotBlank() }
+            if (packageName != null) result.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, packageName)
             val meta = metadata(id).put("state", if (success) "installed" else "failed")
+                .put("package", packageName)
                 .put("progress", if (success) 1f else 0.8f)
                 .put("legacyStatus", legacyStatus)
                 .put("status", result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))

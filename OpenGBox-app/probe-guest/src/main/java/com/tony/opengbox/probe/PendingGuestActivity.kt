@@ -15,6 +15,10 @@ class PendingGuestActivity : Activity() {
         super.onCreate(savedInstanceState)
         val reply = intent.reply() ?: return finish()
         val kind = intent.getStringExtra("kind")
+        if (kind == "install" || kind == "invalidInstall") {
+            startInstallProbe(this, reply, kind == "install")
+            return
+        }
         val request = intent.getIntExtra("request", 0)
         val flags = (if (intent.getBooleanExtra("immutable", false)) PendingIntent.FLAG_IMMUTABLE
             else if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or

@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
+        <receiver android:name=".InstallStatusReceiver" android:exported="false" />
         <activity android:name=".StateGuestActivity" android:exported="false">
             <intent-filter android:priority="3">
                 <action android:name="fixture.IMPLICIT" />

@@ -68,7 +68,13 @@ try {
         "ProcessSlotPersistenceTest", "JobCallbackContractTest", "GuestJobExecutionTest",
         "GuestPackageContextTest", "GuestStorageContractTest",
         "GuestComponentFactoryContractTest", "GuestProviderRegistryContractTest",
-        "GuestManifestQueryTest"
+        "GuestManifestQueryTest",
+        "VirtualInstallerTest#rejectsOpenWritersAndSealsBeforeAsyncCommit",
+        "VirtualInstallerTest#abandoningAnOpenWriterDoesNotRestoreTheSession",
+        "VirtualInstallerTest#sessionViewsRespectInstallerAndVirtualUser",
+        "VirtualInstallerTest#callbacksFollowCreationAndAbandonWithinVirtualUser",
+        "VirtualInstallerTest#abandonedIdsAreNotReusedByAnotherFacade",
+        "VirtualInstallerTest#createsAndAbandonsOnlyPrivateSession"
     ) | ForEach-Object { "$pkg.$_" }
     $result = Invoke-GuestAdb shell am instrument -w -e requireGuest true -e class ($classes -join ",") "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
     $result

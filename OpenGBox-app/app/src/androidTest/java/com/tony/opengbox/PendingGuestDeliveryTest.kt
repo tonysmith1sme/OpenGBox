@@ -33,6 +33,8 @@ class PendingGuestDeliveryTest {
     @Test fun packageOnlyService() = send("implicitService", true)
     @Test fun packageOnlyBroadcast() = send("implicitBroadcast", true)
     @Test fun directPackageBroadcast() = send("direct", true)
+    @Test fun guestReceivesSuccessfulInstallResult() = send("install")
+    @Test fun guestReceivesFailedInstallResult() = send("invalidInstall")
 
     @Suppress("DEPRECATION")
     private fun send(kind: String, immutable: Boolean = false) {
@@ -69,6 +71,33 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        if (kind == "install" || kind == "invalidInstall") {
+            assertEquals(created.second.getString("error"), 3, created.first)
+            val id = created.second.getInt("session")
+            val virtual = com.tony.opengbox.core.installer.IsolatedPackageInstaller.create(
+                context.packageManager.packageInstaller, pkg, app.userId, app.instanceId,
+            )
+            try {
+                val delivery = requireNotNull(results.poll(45, TimeUnit.SECONDS)) { "Missing install result $id" }
+                assertEquals(delivery.second.getString("error"), 4, delivery.first)
+                val success = kind == "install"
+                with(delivery.second) {
+                    assertEquals(id, getInt("session"))
+                    assertEquals(if (success) android.content.pm.PackageInstaller.STATUS_SUCCESS
+                        else android.content.pm.PackageInstaller.STATUS_FAILURE_INVALID, getInt("status"))
+                    assertEquals(if (success) 1 else -2, getInt("legacy"))
+                    assertEquals(pkg, getString("package"))
+                    assertTrue(getBoolean("message"))
+                    assertFalse(getBoolean("active"))
+                }
+                assertNull(virtual.getSessionInfo(id))
+                assertFalse(context.packageManager.packageInstaller.mySessions.any { it.sessionId == id })
+                assertTrue(java.io.File(app.apkPath).isFile)
+            } finally {
+                virtual.abandonSession(id)
+            }
+            return
+        }
         if (kind == "direct") {
             assertEquals(2, created.first)
             assertEquals("broadcast", created.second.getString("kind"))
