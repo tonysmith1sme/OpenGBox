@@ -1,0 +1,366 @@
+{
+  "apk": "GBox_1.8.4.02.apk",
+  "sha256": "e19f71b249ae190067c52de84c586696315b8e305192c56710961fa72334f5ad",
+  "methods": [
+    {
+      "source": "android/activities/DeeplinkActivity.java",
+      "javaLine": 681,
+      "file": "smali/com/gbox/android/activities/DeeplinkActivity$c.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 230,
+      "end": 2192,
+      "sha256": "daa8855e8c9cc7a906a4c93f4bbe9214f3e7705b5f40a0c955f4162130f20af6"
+    },
+    {
+      "source": "android/cache/LocalHttpCacheManager.java",
+      "javaLine": 3660,
+      "file": "smali/com/gbox/android/cache/LocalHttpCacheManager$t0.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 178,
+      "end": 380,
+      "sha256": "15df9624401f3ed435b2cf0bce1c14d6f45720a4af110ed56c39645572620e9d"
+    },
+    {
+      "source": "android/compact/d.java",
+      "javaLine": 1749,
+      "file": "smali/com/gbox/android/compact/d.smali",
+      "signature": "d0(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 1103,
+      "end": 1508,
+      "sha256": "57853a92df3b26cc1672ab08272ad28ecbf33fd3a8fa389a590229bfef59c3e7"
+    },
+    {
+      "source": "android/compact/k.java",
+      "javaLine": 69,
+      "file": "smali/com/gbox/android/compact/k.smali",
+      "signature": "b(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 136,
+      "end": 502,
+      "sha256": "02daa950df34d0c1275c1feae067bbb4021ac58c48f310e7f01928178fdc9169"
+    },
+    {
+      "source": "android/components/AppBackgroundInstaller.java",
+      "javaLine": 135,
+      "file": "smali/com/gbox/android/components/AppBackgroundInstaller$b.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 183,
+      "end": 329,
+      "sha256": "7989132932223e24ddd1337d2052d17365328311a69cdb651b056815fb95600a"
+    },
+    {
+      "source": "android/components/a0.java",
+      "javaLine": 612,
+      "file": "smali/com/gbox/android/components/a0$c$e$b$d$a$a.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 209,
+      "end": 335,
+      "sha256": "b1f56eb633fbad691249b314473fa0d40b1b364204af48a2392f079834aae3ee"
+    },
+    {
+      "source": "android/components/a0.java",
+      "javaLine": 1604,
+      "file": "smali/com/gbox/android/components/a0.smali",
+      "signature": "G(Landroid/content/pm/PackageInfo;Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",
+      "start": 1492,
+      "end": 1621,
+      "sha256": "25e1756d1962303bf95284fdd0b485fb5b069719f9cd5de917efb3368c3218c2"
+    },
+    {
+      "source": "android/download/DownloadService.java",
+      "javaLine": 532,
+      "file": "smali/com/gbox/android/download/DownloadService$a$b$a.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 196,
+      "end": 376,
+      "sha256": "b7b074631fd80ab28e3de322285cac194674622214a3b2ca32309d8169679b73"
+    },
+    {
+      "source": "android/download/MlKitImportPendingTask.java",
+      "javaLine": 1192,
+      "file": "smali/com/gbox/android/download/MlKitImportPendingTask.smali",
+      "signature": "awaitImportedModules(Lkotlinx/coroutines/CompletableDeferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 620,
+      "end": 1305,
+      "sha256": "e26ae66fa3d361eade75f2bbad6a6b9773e016d50d368b0d995fbe1fefc145ce"
+    },
+    {
+      "source": "android/download/core/a.java",
+      "javaLine": 749,
+      "file": "smali/com/gbox/android/download/core/a.smali",
+      "signature": "m(Lcom/gbox/android/download/model/DownloadItem;Ljava/io/File;Lcom/gbox/android/download/core/a$a;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 861,
+      "end": 3099,
+      "sha256": "b5b4bb10589a65de20f7dd1e1ed339e16bd58d1ea63d877478803f278fa7d96b"
+    },
+    {
+      "source": "android/download/i0.java",
+      "javaLine": 153,
+      "file": "smali/com/gbox/android/download/i0$a.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 179,
+      "end": 318,
+      "sha256": "6b3cca21b846e7205df61f3cdfafa834f5687bf3d8f5049a84a85578e33dfcee"
+    },
+    {
+      "source": "android/download/k0.java",
+      "javaLine": 835,
+      "file": "smali/com/gbox/android/download/k0.smali",
+      "signature": "I(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 1129,
+      "end": 3931,
+      "sha256": "1327ee6cf9dd1c4587c483318267032e0425fbb974537d34b12cae47d200cfd0"
+    },
+    {
+      "source": "android/download/q0.java",
+      "javaLine": 1940,
+      "file": "smali/com/gbox/android/download/q0.smali",
+      "signature": "G(Ljava/lang/String;Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 2411,
+      "end": 2687,
+      "sha256": "e70bdde37606ad380ae7c2a109f1490f68853026fcb09e208b399014c55eb703"
+    },
+    {
+      "source": "android/download/v.java",
+      "javaLine": 3371,
+      "file": "smali/com/gbox/android/download/v.smali",
+      "signature": "Q1(Lcom/gbox/android/download/model/DownloadGroup;Ljava/util/List;)Lcom/gbox/android/download/v$e;",
+      "start": 5093,
+      "end": 5264,
+      "sha256": "559d559b0b9bc94bca1fe4003f956b42df16737d7cb8ac583168b79188570399"
+    },
+    {
+      "source": "android/download/v.java",
+      "javaLine": 5084,
+      "file": "smali/com/gbox/android/download/v.smali",
+      "signature": "q0(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 13953,
+      "end": 18713,
+      "sha256": "e5c62d74f2d3bde48e7c0cb01d45a222c8275db4203e714dbab92185275a011e"
+    },
+    {
+      "source": "android/feedback/FeedbackActivity.java",
+      "javaLine": 667,
+      "file": "smali/com/gbox/android/feedback/FeedbackActivity$g0.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 220,
+      "end": 1057,
+      "sha256": "648345c4d46f1508515e471166f247dc667c5532d4bc292075c241974d5be331"
+    },
+    {
+      "source": "android/helpcenter/checker/g.java",
+      "javaLine": 540,
+      "file": "smali/com/gbox/android/helpcenter/checker/g$j.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 311,
+      "end": 1065,
+      "sha256": "7ddaf6e38f01006cbb37dbea075bf24bd837e9c07c766cbff71e531109841246"
+    },
+    {
+      "source": "android/helpcenter/checker/g.java",
+      "javaLine": 679,
+      "file": "smali/com/gbox/android/helpcenter/checker/g$m.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 248,
+      "end": 637,
+      "sha256": "7e510f8e40dc0e7daa08786018d19755cad9a29d9e0beb5bf071e2a2a9718394"
+    },
+    {
+      "source": "android/helpcenter/checker/g.java",
+      "javaLine": 880,
+      "file": "smali/com/gbox/android/helpcenter/checker/g$p.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 253,
+      "end": 833,
+      "sha256": "fe54a54048e9672efbe73246bf8cbf9cff68c88060e65c20a373c59fc6ca6a55"
+    },
+    {
+      "source": "android/helpcenter/checker/r.java",
+      "javaLine": 149,
+      "file": "smali/com/gbox/android/helpcenter/checker/r.smali",
+      "signature": "d(Ljava/lang/String;)Ljava/lang/Integer;",
+      "start": 301,
+      "end": 662,
+      "sha256": "0d6a203aa83cf33169f38e0edc40a3fae2c769e0de45228e8e0bfa6a54601515"
+    },
+    {
+      "source": "android/helpcenter/checker/r.java",
+      "javaLine": 330,
+      "file": "smali/com/gbox/android/helpcenter/checker/r.smali",
+      "signature": "e(Ljava/lang/String;)Ljava/lang/Integer;",
+      "start": 664,
+      "end": 1357,
+      "sha256": "2ea56a15f97e0f60f88b672b470de42551104613cb4a3fe6f3046e554ab22fea"
+    },
+    {
+      "source": "android/http/ApiHostManager.java",
+      "javaLine": 270,
+      "file": "smali/com/gbox/android/http/ApiHostManager$d.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 255,
+      "end": 649,
+      "sha256": "2f22e543ba445f9d1172c3d301a0fcccad83030350f358509e57d9f92e971893"
+    },
+    {
+      "source": "android/manager/InstallAppConfigManager.java",
+      "javaLine": 331,
+      "file": "smali_classes2/com/gbox/android/manager/InstallAppConfigManager$g.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 257,
+      "end": 676,
+      "sha256": "79b3256cd9590e828b554cc4477a4880563f681d67fe86dca23dc1bd1efe1be6"
+    },
+    {
+      "source": "android/manager/a0.java",
+      "javaLine": 816,
+      "file": "smali_classes2/com/gbox/android/manager/a0.smali",
+      "signature": "q(Landroid/content/Context;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 971,
+      "end": 1235,
+      "sha256": "2c90ec521d6308de2b1c66a6e8b3a73c663d61b79c4fe0ea0d79cbe47396f200"
+    },
+    {
+      "source": "android/manager/a0.java",
+      "javaLine": 1048,
+      "file": "smali_classes2/com/gbox/android/manager/a0.smali",
+      "signature": "z(Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 1833,
+      "end": 2002,
+      "sha256": "5c2817c5396f014b8fb0d0c3131e1bc490a52e06a6966d5917b9802cdb6ea89d"
+    },
+    {
+      "source": "android/manager/v.java",
+      "javaLine": 218,
+      "file": "smali_classes2/com/gbox/android/manager/v$c.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 204,
+      "end": 379,
+      "sha256": "94314f8d287358a66ed4662b72ec91df2fed2f374d7b1843c293db248faf0ede"
+    },
+    {
+      "source": "android/manager/y.java",
+      "javaLine": 1015,
+      "file": "smali_classes2/com/gbox/android/manager/y.smali",
+      "signature": "v(Landroid/content/Context;Lcom/gbox/android/manager/y$a;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 2944,
+      "end": 3723,
+      "sha256": "7b92af9d8e3a260b05f72c1855b971a0582c8ea76ada26df334882220b21580c"
+    },
+    {
+      "source": "android/push/a.java",
+      "javaLine": 135,
+      "file": "smali/com/gbox/android/push/a$a.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 196,
+      "end": 362,
+      "sha256": "235c11c16b0b9e305d733270fb736d2a53eac83e7d20499d257efec6851e3c9d"
+    },
+    {
+      "source": "android/response/BannerData.java",
+      "javaLine": 412,
+      "file": "smali_classes3/com/gbox/android/response/BannerData.smali",
+      "signature": "getRelatedBigTypeId()Ljava/lang/String;",
+      "start": 2159,
+      "end": 2238,
+      "sha256": "427f93bbfe951e3775eea5cdaaf7d490ccd1e4a98e363768c2afc1b3e6356354"
+    },
+    {
+      "source": "android/response/SelfServiceListItem.java",
+      "javaLine": 253,
+      "file": "smali_classes3/com/gbox/android/response/SelfServiceListItem.smali",
+      "signature": "getImageUrl(ZZZ)Ljava/lang/String;",
+      "start": 1103,
+      "end": 1230,
+      "sha256": "08147b9834dc3677d088ca1d36df436d58e103be598cf3c755b35e373a0ff377"
+    },
+    {
+      "source": "android/ui/feedback/WorkOrderDetailActivity.java",
+      "javaLine": 839,
+      "file": "smali_classes3/com/gbox/android/ui/feedback/WorkOrderDetailActivity$v.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 241,
+      "end": 906,
+      "sha256": "6ad549698374f980802f3caed0ec0e1093600a8a467b8f82dec9c10303330eaf"
+    },
+    {
+      "source": "android/ui/feedback/WorkOrderListActivity.java",
+      "javaLine": 149,
+      "file": "smali_classes3/com/gbox/android/ui/feedback/WorkOrderListActivity$adapter$2$1.smali",
+      "signature": "B1(Lcom/chad/library/adapter/base/viewholder/BaseViewHolder;Lcom/gbox/android/response/WorkOrderBean;)V",
+      "start": 228,
+      "end": 540,
+      "sha256": "c43741f809ce2150f68a74641e179ce90e14afa4e7151bf9ed4f0f89bf922a24"
+    },
+    {
+      "source": "android/ui/feedback/adapter/WorkOrderDetailAdapter.java",
+      "javaLine": 239,
+      "file": "smali_classes3/com/gbox/android/ui/feedback/adapter/WorkOrderDetailAdapter$convert$1$adapterFile$2$1.smali",
+      "signature": "C1(Lcom/chad/library/adapter/base/viewholder/BaseViewHolder;Lcom/gbox/android/model/FileModel;)V",
+      "start": 257,
+      "end": 392,
+      "sha256": "17c6976b8fdbc8eb09ae1497e40464d0ee7812a0cf4931e227e1e404369d45d6"
+    },
+    {
+      "source": "android/ui/feedback/adapter/WorkOrderDetailAdapter.java",
+      "javaLine": 431,
+      "file": "smali_classes3/com/gbox/android/ui/feedback/adapter/WorkOrderDetailAdapter$convert$2$adapterFile$2$1.smali",
+      "signature": "C1(Lcom/chad/library/adapter/base/viewholder/BaseViewHolder;Lcom/gbox/android/model/FileModel;)V",
+      "start": 257,
+      "end": 392,
+      "sha256": "af9d4c10960e4bfbd66f0d255b24a00bf6ca9371763e57bea3472a28463aabd1"
+    },
+    {
+      "source": "android/utils/a.java",
+      "javaLine": 243,
+      "file": "smali_classes3/com/gbox/android/utils/a.smali",
+      "signature": "f(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;ZIILkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 685,
+      "end": 1129,
+      "sha256": "f5d60e1fd5d161cbc7b91a0f0e47939ab51dce4a6605bdd966b6313f2627976f"
+    },
+    {
+      "source": "android/utils/a2.java",
+      "javaLine": 376,
+      "file": "smali_classes3/com/gbox/android/utils/a2.smali",
+      "signature": "g(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+      "start": 182,
+      "end": 1072,
+      "sha256": "695e59a12a36389a70409f087f0bfac00899f8c7b36f829ff7de5c94251e3eb4"
+    },
+    {
+      "source": "android/utils/f2.java",
+      "javaLine": 740,
+      "file": "smali_classes3/com/gbox/android/utils/f2$k.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 280,
+      "end": 605,
+      "sha256": "00719cfaad15db98dc4147110b5ff08a419e4fa85fd82253f0728ca2daf5ce6e"
+    },
+    {
+      "source": "android/utils/f2.java",
+      "javaLine": 765,
+      "file": "smali_classes3/com/gbox/android/utils/f2$k.smali",
+      "signature": "invokeSuspend$$forInline(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 607,
+      "end": 848,
+      "sha256": "34e1e3d3a325be2e508d2ea8a7b3cdf0d7079737e6fcd83ecf742f7a5cb3442c"
+    },
+    {
+      "source": "android/utils/f2.java",
+      "javaLine": 971,
+      "file": "smali_classes3/com/gbox/android/utils/f2$o.smali",
+      "signature": "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;",
+      "start": 300,
+      "end": 721,
+      "sha256": "73538527396f386ce71fa7eea725211239b7492c157643e20d53a8736cba5c1b"
+    },
+    {
+      "source": "android/utils/f2.java",
+      "javaLine": 1138,
+      "file": "smali_classes3/com/gbox/android/utils/f2.smali",
+      "signature": "k(Lcom/gbox/android/utils/f2;Ljava/lang/String;ZZZJJLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;",
+      "start": 877,
+      "end": 1504,
+      "sha256": "c9c0a1a3fb5830bcf0f9366be2a7c5cbbb8df0fbbb2346217d0210b9ed568085"
+    }
+  ]
+}

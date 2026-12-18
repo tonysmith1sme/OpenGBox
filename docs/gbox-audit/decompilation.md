@@ -25,3 +25,21 @@ if ($LASTEXITCODE) { throw 'Recovery index mismatch' }
 ```
 
 需要重新生成索引时才去掉 `--check`。辅助 APK、原生代码、资源、动态配置及无占位但控制流可能失真的方法不在该统计内。
+
+## 主应用的补充结果
+
+[宿主与预置包审阅](app-compatibility.md)扩展到同一 APK 的 `com.gbox` 命名空间。30 个宿主文件中的 40 个占位全部匹配原始字节码，涉及前三个 DEX。39 个可看 SIMPLE，`android/download/core/a.java` 的一项需读 FALLBACK。与 SDK 合计 236 个位置，其中 213 个 SIMPLE、23 个 FALLBACK。JADX 的未知继承关系等类型警告仍然存在。
+
+[宿主字节码索引](jadx-app-gap-index.json)使用原始二进制类名。3 个 Kotlin 适配器的桥接方法须经 Smali 调用目标及参数核对。将其作为独立类重跑后，[宿主补充输出索引](jadx-app-recovery.tsv)的 `output` 字段可直接定位 `.analysis/jadx-app-<mode>/` 下的对应文件。
+
+```powershell
+node tools/audit/index_app_sources.cjs --check
+if ($LASTEXITCODE) { throw 'App sources mismatch' }
+node tools/audit/index_jadx_gaps.cjs --app --check --targets
+if ($LASTEXITCODE) { throw 'App index mismatch' }
+foreach ($mode in 'SIMPLE','FALLBACK') {
+    java -Xmx512m -XX:+UseSerialGC '-Dfile.encoding=UTF-8' -cp .tools/jadx/lib/jadx-1.5.7-all.jar tools/audit/RecoverSdkMethods.java $mode --app
+    if ($LASTEXITCODE) { throw "JADX failed in $mode" }
+}
+node tools/audit/index_jadx_gaps.cjs --app --check --recovered
+```

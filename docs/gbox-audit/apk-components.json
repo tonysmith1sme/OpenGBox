@@ -1,0 +1,561 @@
+[
+  {
+    "entry": "GBox_1.8.4.02.apk",
+    "sha256": "e19f71b249ae190067c52de84c586696315b8e305192c56710961fa72334f5ad",
+    "package": "com.gbox.android",
+    "version": "1.8.4.02",
+    "versionCode": "1080402",
+    "components": {
+      "activity": 909,
+      "provider": 125,
+      "receiver": 19,
+      "service": 325
+    },
+    "componentProcesses": {
+      ":pushservice": 1,
+      ":vlapp#": 768,
+      ":vlapp0a": 12,
+      ":vlapp0b": 12,
+      ":vlapp0c": 12,
+      ":vlapp0d": 12,
+      ":vlapp0e": 12,
+      ":vlapp0f": 12,
+      ":vlapp1a": 12,
+      ":vlapp1b": 12,
+      ":vlapp1c": 12,
+      ":vlapp1d": 12,
+      ":vlapp1e": 12,
+      ":vlapp1f": 12,
+      ":vlapp2a": 12,
+      ":vlapp2b": 12,
+      ":vlapp2c": 12,
+      ":vlapp2d": 12,
+      ":vlapp2e": 12,
+      ":vlapp2f": 12,
+      ":vlapp3a": 12,
+      ":vlapp3b": 12,
+      ":vlapp3c": 12,
+      ":vlapp3d": 12,
+      ":vlapp3e": 12,
+      ":vlapp3f": 12,
+      ":vlapp4a": 12,
+      ":vlapp4b": 12,
+      ":vlapp4c": 12,
+      ":vlapp4d": 12,
+      ":vlapp4e": 12,
+      ":vlapp4f": 12,
+      ":vlapp5a": 12,
+      ":vlapp5b": 12,
+      ":vlapp5c": 12,
+      ":vlapp5d": 12,
+      ":vlapp5e": 12,
+      ":vlapp5f": 12,
+      "@0x7f#": 41,
+      "com.gbox.android": 1,
+      "default": 135
+    },
+    "queriedPackages": [
+      "com.hisilicon.android.hiRMService",
+      "com.huawei.appdiscovery",
+      "com.huawei.appmarket",
+      "com.huawei.hff",
+      "com.huawei.hms",
+      "com.huawei.hwid",
+      "com.huawei.hwid.tv",
+      "com.huawei.works",
+      "com.instagram.android",
+      "com.whatsapp",
+      "jp.naver.line.android",
+      "org.telegram.messenger.web"
+    ],
+    "selectedRoutes": [],
+    "dex": [
+      {
+        "name": "classes.dex",
+        "classDefs": 8837
+      },
+      {
+        "name": "classes2.dex",
+        "classDefs": 2578
+      },
+      {
+        "name": "classes3.dex",
+        "classDefs": 6332
+      },
+      {
+        "name": "classes4.dex",
+        "classDefs": 9735
+      },
+      {
+        "name": "classes5.dex",
+        "classDefs": 9496
+      },
+      {
+        "name": "classes6.dex",
+        "classDefs": 519
+      }
+    ],
+    "native": {
+      "assets": [
+        "libpreload32.so",
+        "libpreload64.so"
+      ],
+      "lib/arm64-v8a": [
+        "libBugly_Native.so",
+        "libTransform.so",
+        "libglide-webp.so",
+        "libloader32.so",
+        "libloader64.so",
+        "libmmkv.so",
+        "libscannative.so",
+        "libucs-credential.so",
+        "libvlitecore32.so",
+        "libvlitecore64.so",
+        "libxcrash.so",
+        "libxcrash_dumper.so"
+      ],
+      "lib/armeabi-v7a": [
+        "libBugly_Native.so",
+        "libTransform.so",
+        "libglide-webp.so",
+        "libloader32.so",
+        "libloader64.so",
+        "libmmkv.so",
+        "libscannative.so",
+        "libucs-credential.so",
+        "libvlitecore32.so",
+        "libvlitecore64.so",
+        "libxcrash.so",
+        "libxcrash_dumper.so"
+      ]
+    },
+    "files": 2505,
+    "resources": 2309,
+    "assets": 38
+  },
+  {
+    "entry": "assets/preset_apps/MG-250952077.apk",
+    "sha256": "ff7bffc4af468cd0e706f72da632be2bff4dab9689b08f8ef53b0e302e0c721a",
+    "package": "com.google.android.gms",
+    "version": "25.09.52 (092007-789889203)-gbox-0920",
+    "versionCode": "250952077",
+    "components": {
+      "activity": 58,
+      "activity-alias": 5,
+      "provider": 15,
+      "receiver": 24,
+      "service": 117
+    },
+    "componentProcesses": {
+      ":persistent": 19,
+      ":signature": 1,
+      ":ui": 57,
+      "com.google.android.gms.unstable": 1,
+      "default": 141
+    },
+    "queriedPackages": [
+      "com.google.android.apps.maps",
+      "com.google.android.gms.policy_cast_dynamite",
+      "com.huawei.hff",
+      "com.huawei.hms",
+      "com.huawei.hwid",
+      "com.huawei.hwid.tv",
+      "com.huawei.works"
+    ],
+    "selectedRoutes": [
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "com.huawei.signature.diff.InitReceiver",
+        "default",
+        "true"
+      ],
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "org.microg.gms.checkin.TriggerReceiver",
+        "default",
+        "implicit"
+      ],
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "org.microg.gms.gcm.TriggerReceiver",
+        ":persistent",
+        "implicit"
+      ],
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "org.microg.gms.nearby.exposurenotification.ServiceTrigger",
+        ":persistent",
+        "true"
+      ]
+    ],
+    "dex": [
+      {
+        "name": "classes.dex",
+        "classDefs": 6564
+      },
+      {
+        "name": "classes2.dex",
+        "classDefs": 8822
+      },
+      {
+        "name": "classes3.dex",
+        "classDefs": 8640
+      },
+      {
+        "name": "classes4.dex",
+        "classDefs": 4755
+      },
+      {
+        "name": "classes5.dex",
+        "classDefs": 7569
+      },
+      {
+        "name": "classes6.dex",
+        "classDefs": 4258
+      }
+    ],
+    "native": {
+      "lib/arm64-v8a": [
+        "libconscrypt_gmscore_jni.so",
+        "libcronet.102.0.5005.125.so",
+        "libimage_processing_util_jni.so",
+        "libmap.so"
+      ],
+      "lib/armeabi-v7a": [
+        "libconscrypt_gmscore_jni.so",
+        "libcronet.102.0.5005.125.so",
+        "libimage_processing_util_jni.so",
+        "libmap.so"
+      ]
+    },
+    "files": 2494,
+    "resources": 2119,
+    "assets": 141
+  },
+  {
+    "entry": "assets/preset_apps/MGC.apk",
+    "sha256": "0914021aaeb27ca254fe8dff7bae791568f82009ebd5ffce286b3e4abd19e111",
+    "package": "com.android.vending.mgc",
+    "version": "40.2.48-gbox-0708",
+    "versionCode": "84024869",
+    "components": {
+      "activity": 3,
+      "provider": 3,
+      "receiver": 10,
+      "service": 7
+    },
+    "componentProcesses": {
+      ":signature": 1,
+      ":ui": 1,
+      "default": 21
+    },
+    "queriedPackages": [],
+    "selectedRoutes": [
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "com.huawei.signature.diff.InitReceiver",
+        "default",
+        "true"
+      ]
+    ],
+    "dex": [
+      {
+        "name": "classes.dex",
+        "classDefs": 4133
+      }
+    ],
+    "native": {},
+    "files": 1122,
+    "resources": 1004,
+    "assets": 3
+  },
+  {
+    "entry": "assets/preset_apps/gbox-helper.apk",
+    "sha256": "8dc144008507189ff36b88a25fc9b067f5c832edba3e9e50c8e663e4ec9323d4",
+    "package": "com.gbox.android.helper",
+    "version": "1.0.23",
+    "versionCode": "123",
+    "components": {
+      "activity": 3,
+      "provider": 2
+    },
+    "componentProcesses": {
+      "default": 5
+    },
+    "queriedPackages": [],
+    "selectedRoutes": [],
+    "dex": [
+      {
+        "name": "classes.dex",
+        "classDefs": 5400
+      },
+      {
+        "name": "classes10.dex",
+        "classDefs": 9
+      },
+      {
+        "name": "classes11.dex",
+        "classDefs": 7
+      },
+      {
+        "name": "classes12.dex",
+        "classDefs": 1
+      },
+      {
+        "name": "classes13.dex",
+        "classDefs": 1469
+      },
+      {
+        "name": "classes2.dex",
+        "classDefs": 71
+      },
+      {
+        "name": "classes3.dex",
+        "classDefs": 265
+      },
+      {
+        "name": "classes4.dex",
+        "classDefs": 11
+      },
+      {
+        "name": "classes5.dex",
+        "classDefs": 26
+      },
+      {
+        "name": "classes6.dex",
+        "classDefs": 2
+      },
+      {
+        "name": "classes7.dex",
+        "classDefs": 13
+      },
+      {
+        "name": "classes8.dex",
+        "classDefs": 2
+      },
+      {
+        "name": "classes9.dex",
+        "classDefs": 17
+      }
+    ],
+    "native": {},
+    "files": 819,
+    "resources": 730,
+    "assets": 0
+  },
+  {
+    "entry": "assets/preset_apps/gpstore400013.apk",
+    "sha256": "c56dedb39391b25ab35b25d8045300f0147582026a74d2d8f1e581b2cebcb88a",
+    "package": "com.android.vending",
+    "version": "40.0.13-23 [0] [PR] 612537281",
+    "versionCode": "84001300",
+    "components": {
+      "activity": 109,
+      "activity-alias": 7,
+      "provider": 9,
+      "receiver": 57,
+      "service": 99
+    },
+    "componentProcesses": {
+      "": 5,
+      ":background": 24,
+      ":instant_app_installer": 25,
+      ":quick_launch": 7,
+      ":recovery_mode": 4,
+      "default": 216
+    },
+    "queriedPackages": [
+      "com.google.android.apps.maps"
+    ],
+    "selectedRoutes": [
+      [
+        "android.intent.action.LOCALE_CHANGED",
+        "receiver",
+        "com.google.android.finsky.instantapps.InstantAppsConfigChangeListener",
+        ":instant_app_installer",
+        "true"
+      ],
+      [
+        "android.intent.action.LOCALE_CHANGED",
+        "receiver",
+        "com.google.android.finsky.userlanguages.LocaleChangedReceiver",
+        "default",
+        "false"
+      ],
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver",
+        ":background",
+        "true"
+      ],
+      [
+        "android.intent.action.MY_PACKAGE_REPLACED",
+        "receiver",
+        "com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver",
+        "default",
+        "true"
+      ],
+      [
+        "android.intent.action.PACKAGE_ADDED",
+        "receiver",
+        "com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver",
+        ":background",
+        "true"
+      ],
+      [
+        "android.intent.action.PACKAGE_ADDED",
+        "receiver",
+        "com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver",
+        "default",
+        "true"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.DOWNLOAD_RETRY_DUE_ACTION",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadRetryActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_CANCEL",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadNotificationActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_CLICKED_ACTION",
+        "receiver",
+        "com.google.android.finsky.downloadserviceclient.DownloadServiceReceiver",
+        "default",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_CLICKED_BACKGROUND_ACTION",
+        "receiver",
+        "com.google.android.finsky.downloadserviceclient.DownloadServiceBackgroundReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_DISMISSED",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadNotificationActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_LAUNCH",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadNotificationActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_UNINSTALL",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadNotificationActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.NOTIFICATION_USE_DATA",
+        "receiver",
+        "com.google.android.finsky.downloadservice.DownloadNotificationActionReceiver",
+        ":background",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST_ACTION",
+        "receiver",
+        "com.google.android.finsky.downloadserviceclient.DownloadServiceReceiver",
+        "default",
+        "false"
+      ],
+      [
+        "com.google.android.finsky.downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST_BACKGROUND_ACTION",
+        "receiver",
+        "com.google.android.finsky.downloadserviceclient.DownloadServiceBackgroundReceiver",
+        ":background",
+        "false"
+      ]
+    ],
+    "dex": [
+      {
+        "name": "classes.dex",
+        "classDefs": 10544
+      },
+      {
+        "name": "classes2.dex",
+        "classDefs": 7103
+      },
+      {
+        "name": "classes3.dex",
+        "classDefs": 9613
+      },
+      {
+        "name": "classes4.dex",
+        "classDefs": 9485
+      },
+      {
+        "name": "classes5.dex",
+        "classDefs": 4283
+      },
+      {
+        "name": "classes6.dex",
+        "classDefs": 659
+      }
+    ],
+    "native": {
+      "lib/arm64-v8a": [
+        "libandroidx.graphics.path.so",
+        "libapkanalysis.so",
+        "libbrotli.so",
+        "libcronet.122.0.6238.3.so",
+        "libmappedcountercacheversionjni.so",
+        "libphonesky_data_loader.so",
+        "libtensorflowlite_jni.so",
+        "libzwrapper.so"
+      ],
+      "lib/armeabi-v7a": [
+        "libandroidx.graphics.path.so",
+        "libapkanalysis.so",
+        "libbrotli.so",
+        "libcronet.122.0.6238.3.so",
+        "libmappedcountercacheversionjni.so",
+        "libphonesky_data_loader.so",
+        "libtensorflowlite_jni.so",
+        "libzwrapper.so"
+      ],
+      "lib/x86": [
+        "libandroidx.graphics.path.so",
+        "libapkanalysis.so",
+        "libbrotli.so",
+        "libcronet.122.0.6238.3.so",
+        "libmappedcountercacheversionjni.so",
+        "libphonesky_data_loader.so",
+        "libtensorflowlite_jni.so",
+        "libzwrapper.so"
+      ],
+      "lib/x86_64": [
+        "libandroidx.graphics.path.so",
+        "libapkanalysis.so",
+        "libbrotli.so",
+        "libcronet.122.0.6238.3.so",
+        "libmappedcountercacheversionjni.so",
+        "libphonesky_data_loader.so",
+        "libtensorflowlite_jni.so",
+        "libzwrapper.so"
+      ]
+    },
+    "files": 4083,
+    "resources": 3988,
+    "assets": 20
+  }
+]

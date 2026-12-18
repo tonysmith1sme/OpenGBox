@@ -6,6 +6,8 @@
 
 ## 覆盖基线
 
+新版[宿主与预置包审阅](app-compatibility.md)补充了主应用、Helper 的源文件索引，以及 5 个 APK 的组件、DEX 和原生库清单。自动索引与人工审查进度分开计算。
+
 source-inventory.json 记录 .analysis/jadx/sources/com/vlite/sdk 下 1021 个 Java 源文件的相对路径、SHA-256、字节数、反编译缺口标记及审查状态。该目录外的辅助 APK、原生库、资源和动态配置仍需单独建表；清单不是“全部已反编译”的证明。
 
 ## 本轮证据
