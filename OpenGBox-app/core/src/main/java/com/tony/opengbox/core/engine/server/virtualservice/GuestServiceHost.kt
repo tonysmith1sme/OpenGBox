@@ -1,6 +1,5 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
-import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.app.Notification
 import android.app.Service
 import android.content.ComponentName
@@ -17,7 +16,9 @@ import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.model.InstalledApp
 import java.io.File
 import com.tony.opengbox.core.engine.client.*
-import com.tony.opengbox.core.engine.client.*
+import com.tony.opengbox.core.engine.gms.compat.GmsPackageState
+import com.tony.opengbox.core.engine.gms.compat.GuestManifestQuery
+import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.servicehook.*
 
@@ -134,7 +135,7 @@ class GuestServiceHost(
         intent: Intent, conn: ServiceConnection?, callerPackage: String,
         callerInstanceId: Int, notifyName: ComponentName?,
     ): Boolean {
-        val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
         val group = bindGuest(r, intent)
         registry.onBind(r.instance.app.instanceKey, r.component.className)
@@ -360,11 +361,11 @@ class GuestServiceHost(
 
     fun start(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
         if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val component = resolve(intent, callerPackage, callerInstanceId) ?: return null
+            val component = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return null
             android.os.Handler(Looper.getMainLooper()).post { start(intent, callerPackage, callerInstanceId) }
             return component
         }
-        val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return null
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
         return deliverStart(r, intent)
     }
@@ -401,7 +402,7 @@ class GuestServiceHost(
 
     @Synchronized
     fun stop(intent: Intent): Boolean {
-        val resolved = resolve(intent, null) ?: return false
+        val resolved = resolveForDispatch(intent, null) ?: return false
         val r = running[key(resolved)] ?: return false
         r.started = false
         registry.onStopStarted(r.instance.app.instanceKey, r.component.className)
@@ -521,7 +522,7 @@ class GuestServiceHost(
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolve(intent, callerPackage, callerInstanceId = target?.instanceId ?: 1) ?: run {
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId = target?.instanceId ?: 1) ?: run {
             log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
             return null
         }
@@ -551,7 +552,7 @@ class GuestServiceHost(
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolve(intent, callerPackage, target?.instanceId ?: 1) ?: return false
+        val resolved = resolveForDispatch(intent, callerPackage, target?.instanceId ?: 1) ?: return false
         if (target != null && target.packageName != resolved.packageName) return false
         val r = ensureRunning(resolved, intent, target) ?: return false
         deliverStart(r, intent)
@@ -977,283 +978,46 @@ class GuestServiceHost(
         }
     }
 
-    /**
-     * 解析目标组件。
-     *
-     * 显式组件最可靠；只有 action 时退化为**启发式匹配**：
-     * 用 action 的末段去比 Service 类名（`…droidguard.service.START` → `…DroidGuardService`），
-     * 匹配不到且 APK 里只有一个 Service 才用它。
-     *
-     * TODO：安装期把「action → service」索引写进登记表（GBox 是在安装期预注册组件的），
-     * 这样就能彻底摆脱启发式。
-     */
-    private fun resolve(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
-        val action = intent.action
-        val hasAction = !action.isNullOrBlank()
-
-        intent.component?.let { cn ->
-            if (engine.registry.find(cn.packageName) != null) {
-                // 显式组件**不一定**可信：microG 的 Chimera ServiceProvider 把
-                // 所有它不认识的 action 统统指向 `org.microg.gms.DummyService`
-                // （空实现，unBind/t() 都返回 null）。Play Store 于是拿到一个
-                // 什么都干不了的 binder，报 "Phenotype.API is not available"。
-                //
-                // 判据：目标是 DummyService 且这条 action 在清单里其实有专门的
-                // Service，就以清单为准（action 优先于 component）。
-                if (hasAction) {
-                    val isPlaceholder = cn.className.endsWith(".DummyService")
-                    if (isPlaceholder) {
-                        val real = resolveByAction(intent, cn.packageName, callerInstanceId)
-                        if (real != null && real.className != cn.className) {
-                            log(
-                                "service 组件是占位 DummyService，按 action 改判：" +
-                                    "$action → ${real.className}",
-                            )
-                            return real
-                        }
-                    }
-                }
-                return cn
-            }
-        }
-        val pkg = intent.`package` ?: callerPackage ?: return null
-        // 同包名时落到**调用方所在的实例**（多开互不串台）
-        val app = if (pkg == callerPackage) {
-            engine.registry.find(pkg, callerInstanceId) ?: engine.registry.find(pkg)
-        } else {
-            engine.registry.find(pkg)
-        } ?: return null
-        val services = archiveServices(app) ?: return null
-        if (services.isEmpty()) return null
-
-        if (!hasAction) return null
-
-        // 1) 先按**清单里的 intent-filter action** 精确匹配。
-        //    这是唯一正确的做法：action 是 `com.google.android.gms.phenotype.service.START`
-        //    这种形状，按"最后一段"拆只会得到 `"START"`，去掉 start/bind 后缀后是空串，
-        //    于是永远匹配不上（microG 的 PhenotypeService 就死在这里，
-        //    Play Store 因此 `Phenotype.API is not available`）。
-        archiveServiceFilters(app)?.let { filters ->
-            filters[action]?.let { name ->
-                if (services.any { it.name == name }) {
-                    log("service 按 intent-filter 命中：$action → $name")
-                    return ComponentName(app.packageName, name)
-                }
-            }
-            // 宽松一点：APK 里声明的 action 与我们这条只差大小写/前缀时也认
-            filters.entries.firstOrNull { (declared, _) ->
-                declared.equals(action, ignoreCase = true)
-            }?.let { (declared, name) ->
-                if (services.any { it.name == name }) {
-                    log("service 按 intent-filter（忽略大小写）命中：$declared → $name")
-                    return ComponentName(app.packageName, name)
-                }
-            }
-        }
-
-        // 2) 退回按类名猜（历史逻辑，保留兜底）
-        val wanted = action.substringAfterLast('.').lowercase()
-            .removeSuffix("start").removeSuffix("bind")
-            .ifBlank { action.substringBeforeLast('.').substringAfterLast('.').lowercase() }
-        val matched = services.firstOrNull { info ->
-            val simple = (info.name ?: "").substringAfterLast('.').lowercase()
-            wanted.isNotEmpty() && simple.contains(wanted)
-        } ?: services.singleOrNull()?.takeIf {
-            log("service 按 action 无法匹配，APK 只有 1 个 Service，直接使用：$it.name")
-            wanted.isNotEmpty()
-        }
-
-        return matched?.name?.let { ComponentName(app.packageName, it) }
+    private data class Caller(val userId: Int, val pkg: String, val instanceId: Int)
+    private class Lookup(val pm: PackageManager, val state: GmsPackageState)
+    private val lookups = object : LinkedHashMap<Caller, Lookup>(8, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Caller, Lookup>?) = size > 8
     }
 
-    /** 只按 action 解析（不看 intent.component），供"组件是占位 DummyService"时改判。 */
-    private fun resolveByAction(intent: Intent, pkg: String, callerInstanceId: Int): ComponentName? {
-        val action = intent.action ?: return null
-        val app = engine.registry.find(pkg, callerInstanceId) ?: engine.registry.find(pkg)
-            ?: run {
-                log("按 action 改判失败：容器里没有 $pkg")
-                return null
+    /** The package query and the eventual bind/start must agree on filters,
+     * component state and exported visibility. Never guess from a class suffix. */
+    fun resolveForDispatch(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
+        val selected = if (intent.component == null) intent.selector ?: intent else intent
+        val explicit = selected.component
+        val pkg = explicit?.packageName ?: selected.`package` ?: callerPackage ?: return null
+        val owner = callerPackage ?: GuestAppRuntime.processApp?.packageName ?: pkg
+        val caller = Caller(engine.settings.currentUserId, owner, callerInstanceId)
+        val base = hostContext.packageManager
+        val lookup = synchronized(lookups) {
+            lookups.getOrPut(caller) {
+                val state = engine.gmsPackageState().copy(callerPackage = owner, callerInstanceId = callerInstanceId)
+                val id = state.installed(owner)?.virtualUid ?: -1
+                Lookup(GuestPackageManager(base, state, id,
+                    engine.paths.componentStateDir(caller.userId, callerInstanceId)), state)
             }
-        val services = archiveServices(app) ?: run {
-            log("按 action 改判失败：读不到 $pkg 的清单")
-            return null
         }
-        val filters = archiveServiceFilters(app) ?: run {
-            log("按 action 改判失败：$pkg 的清单里没有 intent-filter（services=${services.size}）")
-            return null
+        fun resolveDeclared(request: Intent): ComponentName? {
+            val found = GuestManifestQuery.query(lookup.pm, base, lookup.state, request, 0,
+                GuestManifestQuery.Kind.SERVICE)?.firstOrNull()?.serviceInfo ?: return null
+            return ComponentName(found.packageName, found.name)
         }
-        val name = filters[action]
-            ?: filters.entries.firstOrNull { it.key.equals(action, ignoreCase = true) }?.value
-        if (name == null) {
-            log(
-                "按 action 改判失败：$action 不在清单里" +
-                    "（已知 action ${filters.size} 条，例：${filters.keys.take(3)}）",
-            )
-            return null
+        // Some dispatchers use DummyService as an explicit placeholder for
+        // action-based resolution. Only substitute an actual declared match.
+        if (explicit != null && explicit.className.endsWith(".DummyService") && !selected.action.isNullOrBlank()) {
+            resolveDeclared(Intent(selected).setComponent(null).setPackage(pkg))?.let { return it }
         }
-        if (services.none { it.name == name }) {
-            log("按 action 改判失败：$name 不在 Service 列表里")
-            return null
+        return when {
+            explicit != null -> resolveDeclared(selected)
+            selected.action.isNullOrBlank() -> null
+            selected.`package` == null -> resolveDeclared(Intent(selected).setPackage(pkg))
+            else -> resolveDeclared(selected)
         }
-        return ComponentName(app.packageName, name)
     }
-
-    /**
-     * action → Service 类名。
-     *
-     * 关键坑：`PackageManager.getPackageArchiveInfo(apk, GET_SERVICES)` **不解析
-     * intent-filter** —— 回来的 `ServiceInfo` 里 `intentFilter` / `intentFilters`
-     * 全是 null（实测已知 action 0 条）。所以必须自己解析 APK 里的 AndroidManifest.xml。
-     *
-     * 用 `AssetManager.addAssetPath` + `XmlResourceParser` 走二进制 XML（平台自带的
-     * 解析器支持 AXML 格式，不需要 aapt2）。
-     */
-    private fun archiveServiceFilters(app: InstalledApp): Map<String, String>? = runCatching {
-        // 直接读 APK 里的 AndroidManifest.xml 条目（AXML 原始字节），自己解析。
-        // 不走 AssetManager.openXml —— 那是 platform 隐藏 API，且返回的流
-        // 不同 ROM 行为不一致。
-        val bytes = java.util.zip.ZipFile(app.apkPath).use { zip ->
-            val entry = zip.getEntry("AndroidManifest.xml") ?: return null
-            zip.getInputStream(entry).use { it.readBytes() }
-        }
-        parseManifestServices(bytes)
-    }.getOrElse {
-        log("清单 intent-filter 解析失败（${app.packageName}）：${it.javaClass.simpleName}: ${it.message}")
-        null
-    }
-
-    /**
-     * 解析二进制 AXML 清单里的 `<service><intent-filter><action>`。
-     *
-     * 没有 aapt2 时最稳的做法是找系统自带的 `android.content.res.XmlBlock`：
-     * `AssetManager.openXmlBlockAsset(int)` 返回 `XmlBlock`，它内部就是 AXML 解析器。
-     * 拿不到就退回"扫字符串池"的近似法（对本用途够用：action 字符串都在池里，
-     * 且 service 名与 action 在文件里的相对顺序与清单书写顺序一致）。
-     */
-    private fun parseManifestServices(b: ByteArray): Map<String, String> {
-        val pool = readAxmlStringPool(b)
-        if (pool.isEmpty()) return emptyMap()
-        val out = LinkedHashMap<String, String>()
-        var currentService: String? = null
-
-        fun u16(i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
-        fun u32(i: Int) = u16(i) or (u16(i + 2) shl 16)
-
-        var p = 8
-        while (p + 8 <= b.size) {
-            val type = u16(p)
-            val headerSize = u16(p + 2)
-            val size = u32(p + 4)
-            if (size <= 0 || p + size > b.size) break
-
-            if (type == 0x0102) { // START_TAG
-                // ResXMLTree_node: header(8) + lineNumber(4) + comment(4) = 16
-                val ext = p + 16
-                if (ext + 20 > b.size) break
-                val nameIdx = u32(ext + 4)
-                val attrStart = u16(ext + 8)
-                val attrSize = u16(ext + 10)
-                val attrCount = u16(ext + 12)
-                val tag = pool.getOrNull(nameIdx) ?: ""
-                val attrBase = ext + attrStart
-                var attrName: String? = null
-                for (i in 0 until attrCount) {
-                    val a = attrBase + i * attrSize
-                    if (a + 20 > b.size) break
-                    val an = pool.getOrNull(u32(a + 4)) ?: continue
-                    if (an != "name") continue
-                    val raw = u32(a + 8)
-                    if (raw != -1) {
-                        attrName = pool.getOrNull(raw)
-                    } else {
-                        // typedValue.data 在偏移 +16 处（size2 + res0 + dataType + data4）
-                        val data = u32(a + 16)
-                        attrName = pool.getOrNull(data)
-                    }
-                }
-                when (tag) {
-                    "service" -> currentService = attrName
-                    "action" -> {
-                        val svc = currentService
-                        if (!svc.isNullOrEmpty() && !attrName.isNullOrEmpty()) {
-                            out.putIfAbsent(attrName, svc)
-                        }
-                    }
-                }
-            } else if (type == 0x0103) { // END_TAG
-                val ext = p + 16
-                if (ext + 8 <= b.size) {
-                    val nameIdx = u32(ext + 4)
-                    if (pool.getOrNull(nameIdx) == "service") currentService = null
-                }
-            }
-            p += size
-        }
-        if (out.isNotEmpty()) {
-            log("清单 intent-filter（AXML 解析）：${out.size} 条")
-        }
-        return out
-    }
-
-    /** 读 AXML 字符串池（StringPool chunk，type=0x0001）。 */
-    private fun readAxmlStringPool(b: ByteArray): List<String> {
-        val out = ArrayList<String>()
-        if (b.size < 8) return out
-        fun u16(i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
-        fun u32(i: Int) = u16(i) or (u16(i + 2) shl 16)
-        var p = 8 // 跳过 ResChunk_header（type+headerSize+size）
-        while (p + 8 <= b.size) {
-            val type = u16(p)
-            val headerSize = u16(p + 2)
-            val size = u32(p + 4)
-            if (type == 0x0001 && headerSize >= 28) {
-                val count = u32(p + 8)
-                val flags = u32(p + 16)
-                val stringsStart = u32(p + 20)
-                val utf8 = (flags and 0x100) != 0
-                val base = p + stringsStart
-                for (i in 0 until count) {
-                    val offPos = p + headerSize + i * 4
-                    if (offPos + 4 > b.size) break
-                    var q = base + u32(offPos)
-                    if (q >= b.size) continue
-                    if (utf8) {
-                        // utf8 变长：先 1~2 字节字符数，再 1~2 字节字节数
-                        var q2 = q
-                        fun len8(at: Int): Pair<Int, Int> {
-                            val v = b[at].toInt() and 0xFF
-                            return if (v and 0x80 != 0) {
-                                (((v and 0x7F) shl 8) or (b[at + 1].toInt() and 0xFF)) to 2
-                            } else v to 1
-                        }
-                        val (_, a) = len8(q2); q2 += a
-                        val (byteLen, c) = len8(q2); q2 += c
-                        if (q2 + byteLen <= b.size) {
-                            out.add(String(b, q2, byteLen, Charsets.UTF_8))
-                        }
-                    } else {
-                        var q2 = q
-                        var charLen = u16(q2); q2 += 2
-                        if (charLen and 0x8000 != 0) {
-                            charLen = ((charLen and 0x7FFF) shl 16) or u16(q2); q2 += 2
-                        }
-                        if (q2 + charLen * 2 <= b.size) {
-                            out.add(String(b, q2, charLen * 2, Charsets.UTF_16LE))
-                        }
-                    }
-                }
-                break
-            }
-            if (size <= 0) break
-            p += size
-        }
-        return out
-    }
-
-    private fun archiveServices(app: InstalledApp): List<ServiceInfo>? = runCatching {
-        GuestApkFiles.packageInfo(hostContext.packageManager, app, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
-            ?.services?.toList()
-    }.getOrNull()
 
     private fun findServiceInfo(app: InstalledApp, className: String): ServiceInfo? = runCatching {
         val pi = GuestApkFiles.packageInfo(hostContext.packageManager, app, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)

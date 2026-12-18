@@ -27,6 +27,20 @@ class GuestManifestQueryTest {
 
     @After fun cleanup() { scratch.deleteRecursively() }
 
+    @Test fun serviceDispatchMatchesTheEntireDeclaredFilterAndCaller() {
+        val expected = ComponentName(pkg, "$pkg.PendingGuestService")
+        val host = engine.services
+        assertEquals(expected, host.resolveForDispatch(target(), pkg))
+        assertEquals(expected, host.resolveForDispatch(Intent().setComponent(expected), pkg))
+        assertNull(host.resolveForDispatch(target().setDataAndType(target().data, "image/png"), pkg))
+        assertNull(host.resolveForDispatch(target().addCategory("invalid.CATEGORY"), pkg))
+        assertNull(host.resolveForDispatch(target().setAction("fixture.PendingGuestService"), pkg))
+        assertNull(host.resolveForDispatch(target().setAction("fixture.implicit"), pkg))
+        assertNull(host.resolveForDispatch(target(), context.packageName))
+        assertNull(host.resolveForDispatch(Intent().setComponent(expected), context.packageName))
+        assertNull(host.resolveForDispatch(Intent().setComponent(ComponentName(pkg, "$pkg.NotDeclared")), pkg))
+    }
+
     @Test fun callerCannotMutateCachedComponentsOrApplicationMetadata() {
         val component = ComponentName(pkg, "$pkg.StateGuestActivity")
         val flags = PackageManager.GET_META_DATA

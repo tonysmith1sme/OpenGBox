@@ -40,16 +40,33 @@ class GuestServiceBindingTest {
     }
 
     private class Connection : ServiceConnection {
-        val connected = LinkedBlockingQueue<IBinder>()
-        override fun onServiceConnected(name: ComponentName, service: IBinder) { connected.offer(service) }
+        val connected = LinkedBlockingQueue<Pair<ComponentName, IBinder?>>()
+        override fun onServiceConnected(name: ComponentName, service: IBinder) { connected.offer(name to service) }
+        override fun onNullBinding(name: ComponentName) { connected.offer(name to null) }
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
 
     private fun bind(connection: Connection, action: String, instance: Int = 1): IBinder {
         val intent = Intent(action).setComponent(worker).putExtra("reply", callback)
             .putExtra("opengbox.guestProcess", "business.payload")
-        assertTrue(client.bind(intent, connection, context.packageName, pkg, instance))
-        return requireNotNull(connection.connected.poll(25, TimeUnit.SECONDS)) { "No binder for $action" }
+        // The private service belongs to the guest. Exercise the broker as
+        // the guest's own remote process, just as GuestContext.bindService does.
+        assertTrue(client.bind(intent, connection, pkg, pkg, instance))
+        val (name, binder) = requireNotNull(connection.connected.poll(25, TimeUnit.SECONDS)) { "No reply for $action" }
+        assertEquals(worker, name)
+        return requireNotNull(binder) { "Null binding for $action" }
+    }
+
+    @Test fun foreignCallerCannotBindThePrivateWorkerThroughTheBroker() {
+        val conn = Connection()
+        val intent = Intent("fixture.DENIED").setComponent(worker).putExtra("reply", callback)
+        try {
+            assertTrue(client.bind(intent, conn, context.packageName, pkg))
+            val (name, binder) = requireNotNull(conn.connected.poll(25, TimeUnit.SECONDS))
+            assertEquals(worker, name)
+            assertNull(binder)
+            assertTrue(events.isEmpty())
+        } finally { assertTrue(client.unbind(conn)) }
     }
 
     private fun expect(event: String, action: String? = null): Bundle {
