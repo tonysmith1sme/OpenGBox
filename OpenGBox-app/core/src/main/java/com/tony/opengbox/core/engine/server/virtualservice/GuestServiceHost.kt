@@ -305,6 +305,23 @@ class GuestServiceHost(
         }
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
+        return deliverStart(r, intent)
+    }
+
+    internal fun startPending(delivery: com.tony.opengbox.core.engine.systemservice.PendingIntentProxy.Delivery): ComponentName? {
+        check(Looper.myLooper() === Looper.getMainLooper())
+        val app = delivery.instance.app
+        val intent = delivery.original
+        val resolved = resolve(intent, app.packageName, app.instanceId) ?: return null
+        delivery.checkAccess(delivery.instance.packageManager.getServiceInfo(resolved, 0))
+        val r = ensureRunning(resolved, intent, app) ?: return null
+        if (delivery.kind == com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.FOREGROUND_SERVICE) {
+            markForegroundRequired(resolved)
+        }
+        return deliverStart(r, intent)
+    }
+
+    private fun deliverStart(r: Running, intent: Intent): ComponentName {
         r.started = true
         registry.onStart(r.instance.app.instanceKey, r.component.className)
         val startId = nextStartId++
@@ -534,8 +551,10 @@ class GuestServiceHost(
         log("service 停止：${r.component.flattenToShortString()}")
     }
 
-    private fun ensureRunning(component: ComponentName, intent: Intent = Intent()): Running? {
+    private fun ensureRunning(component: ComponentName, intent: Intent = Intent(), target: InstalledApp? = null): Running? {
         running[key(component)]?.let { existing ->
+            if (target != null && (existing.instance.app.instanceKey != target.instanceKey ||
+                    existing.instance.app.userId != target.userId)) return null
             com.tony.opengbox.core.engine.client.GuestNetworkSecurity.beforeService(existing.instance.context, log)
             // 又被绑回来了：取消空闲销毁，别把刚建好的端点服务拆掉
             pendingStops.remove(key(component))?.let {
@@ -596,7 +615,7 @@ class GuestServiceHost(
         }
         if (Looper.myLooper() === Looper.getMainLooper()) {
             // 本来就在主线程，直走
-            return ensureRunningOnMain(component, intent)
+            return ensureRunningOnMain(component, intent, target)
         }
         return runWithFakeMainLooper(component, intent)
     }
@@ -811,9 +830,9 @@ class GuestServiceHost(
     }
 
     /** 真正干活的部分：必须在主线程调用。 */
-    private fun ensureRunningOnMain(component: ComponentName, intent: Intent): Running? {
+    private fun ensureRunningOnMain(component: ComponentName, intent: Intent, target: InstalledApp? = null): Running? {
         running[key(component)]?.let { return it }
-        val app = engine.registry.find(component.packageName) ?: run {
+        val app = target ?: engine.registry.find(component.packageName) ?: run {
             log("service 目标不在容器库：${component.packageName}")
             return null
         }

@@ -1,0 +1,81 @@
+package com.tony.opengbox.core.engine.systemservice
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ComponentInfo
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.client.GuestAppInstance
+import com.tony.opengbox.core.engine.client.GuestAppRuntime
+import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
+
+/** Only the system-facing component changes. The guest receives its own intent. */
+internal object PendingIntentProxy {
+    fun supports(kind: Int) = when (kind) {
+        PendingIntentRoute.ACTIVITY, PendingIntentRoute.SERVICE, PendingIntentRoute.FOREGROUND_SERVICE -> true
+        else -> false
+    }
+
+    private fun proxyClass(kind: Int, index: Int): String = when (kind) {
+        PendingIntentRoute.ACTIVITY -> SlotProcesses.activityClassName(index)
+        PendingIntentRoute.SERVICE, PendingIntentRoute.FOREGROUND_SERVICE -> SlotProcesses.serviceClassName(index)
+        else -> error("Unsupported sender kind $kind")
+    }
+
+    fun wrap(original: Intent, host: String, kind: Int, target: PendingIntentRoute.Target): Intent {
+        val proxy = ComponentName(host, proxyClass(kind, target.index))
+        return PendingIntentIdentity.wrap(
+            original, proxy, target.packageName, target.instance, target.user, target.creator,
+        ).apply {
+            putExtra(PendingIntentRoute.KEY_KIND, kind)
+            putExtra(PendingIntentRoute.KEY_USER, target.user)
+            putExtra(PendingIntentRoute.KEY_CREATOR, target.creator)
+            putExtra(PendingIntentRoute.KEY_PACKAGE, target.packageName)
+            putExtra(PendingIntentRoute.KEY_INSTANCE, target.instance)
+            putExtra(PendingIntentRoute.KEY_SLOT, target.index)
+            putExtra(PendingIntentRoute.KEY_COMPONENT, original.component?.className)
+            putExtra(PendingIntentRoute.KEY_FROM_PENDING_INTENT, true)
+        }
+    }
+
+    class Delivery(
+        val engine: ContainerEngine, val instance: GuestAppInstance, val original: Intent,
+        val kind: Int, private val creator: String,
+    ) {
+        fun checkAccess(info: ComponentInfo) {
+            require(info.packageName == instance.app.packageName && info.enabled && info.applicationInfo.enabled)
+            if (creator != instance.app.instanceKey) {
+                require(info.exported)
+                val permission = when (info) {
+                    is android.content.pm.ServiceInfo -> info.permission
+                    is android.content.pm.ActivityInfo -> info.permission
+                    else -> error("Unexpected component")
+                }
+                require(permission.isNullOrEmpty()) { "Protected cross-app component" }
+            }
+        }
+    }
+
+    /** Only called by non-exported manifest proxies. Reject stale or mismatched destinations. */
+    fun decode(context: Context, envelope: Intent, proxy: Class<*>): Delivery {
+        val kind = envelope.getIntExtra(PendingIntentRoute.KEY_KIND, 0)
+        val index = envelope.getIntExtra(PendingIntentRoute.KEY_SLOT, 0)
+        require(index in 1..SlotProcesses.COUNT && proxy.name == proxyClass(kind, index))
+        val pkg = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_PACKAGE))
+        val creator = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_CREATOR))
+        val id = envelope.getIntExtra(PendingIntentRoute.KEY_INSTANCE, 0)
+        val user = envelope.getIntExtra(PendingIntentRoute.KEY_USER, -1)
+        val engine = ContainerEngine.get(context)
+        require(user == engine.settings.currentUserId)
+        val app = requireNotNull(engine.registry.find(pkg, id))
+        require(user == app.userId && engine.processSlots.indexOf(app.instanceKey) == index)
+        require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
+        engine.installFrameworkHooks()
+        val instance = GuestAppRuntime.get(app, context.applicationContext)
+        val original = GuestIntentEnvelope.restore(envelope, instance.loader)
+        require((original.component?.packageName ?: original.`package`) == pkg)
+        require(original.`package` == null || original.`package` == pkg)
+        return Delivery(engine, instance, original, kind, creator)
+    }
+}

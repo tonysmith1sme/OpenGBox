@@ -1,0 +1,89 @@
+package com.tony.opengbox
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import android.os.ResultReceiver
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
+import com.tony.opengbox.core.engine.proxy.ProxyActivity
+import com.tony.opengbox.core.engine.proxy.SlotProcesses
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** Requires the matching :probe-guest debug APK installed inside OpenGBox. */
+class PendingGuestDeliveryTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val pkg = "com.tony.opengbox.probe"
+
+    @Test fun mutableService() = send("service")
+    @Test fun immutableService() = send("service", immutable = true)
+    @Test fun foregroundService() = send("foreground")
+
+    @Suppress("DEPRECATION")
+    private fun send(kind: String, immutable: Boolean = false) {
+        val engine = ContainerEngine.get(context)
+        val fixture = engine.registry.find(pkg)
+        val cls = "$pkg.PendingGuestActivity"
+        val available = fixture != null && context.packageManager.getPackageArchiveInfo(
+            fixture.apkPath, android.content.pm.PackageManager.GET_ACTIVITIES,
+        )?.activities?.any { it.name == cls } == true
+        if (InstrumentationRegistry.getArguments().getString("requireGuest") == "true") {
+            assertTrue("Import the current :probe-guest APK into OpenGBox", available)
+        }
+        assumeTrue("No pending guest fixture installed", available)
+        val app = requireNotNull(fixture)
+        val index = engine.processSlots.assign(app.instanceKey, app.instanceId).index
+        val results = LinkedBlockingQueue<Pair<Int, Bundle>>()
+        val receiver = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                results.offer(resultCode to (resultData ?: Bundle.EMPTY))
+            }
+        }
+        // The test APK's anonymous subclass is intentionally invisible to the
+        // guest loader. Give the guest a framework ResultReceiver binder proxy.
+        val parcel = android.os.Parcel.obtain()
+        val reply = try {
+            receiver.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            ResultReceiver.CREATOR.createFromParcel(parcel)
+        } finally { parcel.recycle() }
+        val request = java.util.Random().nextInt(Int.MAX_VALUE)
+        val guest = Intent().setClassName(pkg, cls).putExtra("reply", reply)
+            .putExtra("request", request).putExtra("kind", kind).putExtra("immutable", immutable)
+        context.startActivity(Intent().apply {
+            component = SlotProcesses.componentForIndex(context.packageName, index)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            putExtra(ProxyActivity.EXTRA_PACKAGE, pkg)
+            putExtra(ProxyActivity.EXTRA_COMPONENT, cls)
+            putExtra(ProxyActivity.EXTRA_SLOT, index)
+            putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
+            putExtra(GuestIntentEnvelope.ORIGINAL, guest)
+        })
+        val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        assertEquals(created.second.getString("error"), 1, created.first)
+        val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
+        try {
+            token.send(context, 42, Intent("fixture.SENT").putExtra("fixed", "sender").putExtra("status", 17))
+            val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
+            assertEquals(2, received.first)
+            with(received.second) {
+                assertEquals("service", getString("kind"))
+                assertEquals("$pkg.PendingGuestService", getString("component"))
+                assertEquals("creator", getString("fixed"))
+                assertEquals(if (immutable) -1 else 17, getInt("status"))
+                assertEquals(if (immutable) null else "fixture.SENT", getString("action"))
+                assertEquals("text/plain", getString("type"))
+                assertEquals("fixture://pending/$request", getString("data"))
+                assertFalse(getBoolean("hostExtras"))
+            }
+        } finally {
+            token.cancel()
+        }
+    }
+}

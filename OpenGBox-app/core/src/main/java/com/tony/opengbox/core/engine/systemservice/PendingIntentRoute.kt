@@ -8,6 +8,20 @@ package com.tony.opengbox.core.engine.systemservice
  * （见 [AmHook.interceptPendingIntentCreation]），这里只放"该不该改写""要带哪些 extra"的判定。
  */
 object PendingIntentRoute {
+    // IActivityManager intent sender kinds. Type 3 is an Activity result token.
+    const val BROADCAST = 1
+    const val ACTIVITY = 2
+    const val SERVICE = 4
+    const val FOREGROUND_SERVICE = 5
+    const val KEY_KIND = "opengbox.extra.sender_kind"
+    const val KEY_USER = "opengbox.extra.sender_user"
+    const val KEY_CREATOR = "opengbox.extra.sender_creator"
+
+    data class Target(
+        val packageName: String, val instance: Int, val user: Int, val index: Int,
+        val creator: String,
+    )
+
     /** Known AOSP prefix; do not scan arbitrary String arguments for package names. */
     fun callerPackageIndex(parameterTypes: List<String>): Int? =
         if (parameterTypes.getOrNull(0) == "int" && parameterTypes.getOrNull(1) == "java.lang.String") 1 else null

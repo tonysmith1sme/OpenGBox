@@ -29,6 +29,7 @@ class AmHook(
     private val instanceOf: (String) -> Int = { 1 },
     /** 包名 → 已分配的进程下标（进程独占分配表）。 */
     private val processIndexOf: (String) -> Int = { 1 },
+    private val pendingTarget: (String, String?) -> PendingIntentRoute.Target?,
     /**
      * 容器内 Service 宿主（前台服务 / 自停的回调目标）。
      *
@@ -204,77 +205,35 @@ class AmHook(
         }
     }
 
-    /**
-     * `PendingIntent.getActivity/getBroadcast/getService` 都会走到
-     * `IActivityManager.getIntentSenderWithFeature(...)`，把 **Intent[] 换成本容器页**。
-     *
-     * 为什么必须在这里做：guest 创建的 PendingIntent 由**系统**在点击时发送，
-     * 那时不会经过我们进程里的 AM 代理；而它指向的 guest 组件在系统里并不存在，
-     * 于是"点通知 / 点通知按钮"永远没有任何反应。
-     *
-     * 改写成容器页之后：
-     * - PendingIntent 仍然由系统真实创建、真实发送；
-     * - 发送时打开的是**我们的页面**（存在、可导出）；
-     * - 原 Intent 通过 `EXTRA_ORIGINAL_URI` 带进容器，guest 在 `onCreate/onNewIntent` 里照常拿到。
-     *
-     * @return null 表示"已改写，按新参数继续转发"；FORWARD 表示与本次调用无关
-     */
+    /** Replace only the Intent[] argument. The parallel resolvedTypes array can
+     * carry values resolved by a ContentProvider, even for intents with no type. */
     private fun interceptPendingIntentCreation(method: Method, args: Array<Any?>, label: String): Any? {
-        if (!method.name.startsWith("getIntentSender")) return FORWARD
-        @Suppress("UNCHECKED_CAST")
-        val intents = args.firstOrNull { it is Array<*> && (it as Array<*>).any { e -> e is Intent } }
-            as? Array<Intent?> ?: return FORWARD
-
+        if (method.name != "getIntentSender" && method.name != "getIntentSenderWithFeature") return FORWARD
+        val callerIndex = PendingIntentRoute.callerPackageIndex(method.parameterTypes.map { it.name }) ?: return FORWARD
+        val kind = args.firstOrNull() as? Int ?: return FORWARD
+        val caller = args.getOrNull(callerIndex) as? String
         val containers = containerPackages()
+        val rewriteCaller = caller in containers
+        if (rewriteCaller) args[callerIndex] = hostPackage
+        val index = method.parameterTypes.indexOfFirst { it.componentType == Intent::class.java }
+        @Suppress("UNCHECKED_CAST")
+        val intents = args.getOrNull(index) as? Array<Intent?>
+        if (intents == null || !PendingIntentProxy.supports(kind)) return if (rewriteCaller) null else FORWARD
+
+        val routed = intents.copyOf()
         var changed = 0
         for (i in intents.indices) {
             val original = intents[i] ?: continue
             val pkg = PendingIntentRoute.guestPackage(
-                componentPackage = original.component?.packageName,
-                intentPackage = original.`package`,
-                containers = containers,
+                original.component?.packageName, original.`package`, containers,
             ) ?: continue
-
-            val encoded = runCatching { original.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
-            val index = processIndexOf(pkg)
-            val extras = PendingIntentRoute.extras(
-                guestPackage = pkg,
-                componentClass = original.component?.className,
-                originalUri = encoded,
-                slot = index,
-                instance = instanceOf(pkg),
-            )
-            intents[i] = PendingIntentIdentity.wrap(
-                original,
-                com.tony.opengbox.core.engine.proxy.SlotProcesses.componentForIndex(hostPackage, index),
-                pkg, instanceOf(pkg),
-            ).apply {
-                extras.forEach { (key, value) ->
-                    when (value) {
-                        is Int -> putExtra(key, value)
-                        is Boolean -> putExtra(key, value)
-                        else -> putExtra(key, value.toString())
-                    }
-                }
-            }
+            val target = pendingTarget(pkg, caller) ?: continue
+            routed[i] = PendingIntentProxy.wrap(original, hostPackage, kind, target)
             changed++
         }
-        // guest 会以**自己的包名**创建 PendingIntent（例如 Play Store 的 "as package
-        // com.android.vending"），系统按真实 uid 校验直接拒：
-        //   SecurityException: Permission Denial: getIntentSender() from pid=…, uid=…
-        //   is not allowed to send as package com.android.vending
-        // 把 callingPackage 换成宿主包名。这一步与"有没有改写 Intent"无关 ——
-        // 就算 Intent 不需要改写（changed=0），包名也必须换，否则照样被拒。
-        // AOSP getIntentSender / getIntentSenderWithFeature begin with
-        // (int type, String packageName, ...). Other Strings are not identities.
-        val callerIndex = PendingIntentRoute.callerPackageIndex(method.parameterTypes.map { it.name })
-        val pkgRewritten = callerIndex != null && args.getOrNull(callerIndex) in containers
-        if (pkgRewritten) args[callerIndex!!] = hostPackage
-        if (changed == 0) return if (pkgRewritten) null else FORWARD
-        pendingIntents++
-        if (pendingIntents <= 20) {
-            log("$label.${method.name} PendingIntent 改写 → 容器页（$changed 条，callingPackage→$hostPackage）")
-        }
+        if (changed == 0) return if (rewriteCaller) null else FORWARD
+        args[index] = routed
+        if (++pendingIntents <= 20) log("$label.${method.name} PendingIntent kind=$kind count=$changed")
         return null
     }
 
@@ -304,6 +263,8 @@ class AmHook(
         }
         if (name.startsWith("setServiceForeground")) {
             val cn = args.firstOrNull { it is ComponentName } as? ComponentName
+            // Slot services have a real system token. Their notification must reach AMS.
+            if (cn == null || cn.packageName == hostPackage) return FORWARD
             val id = args.firstOrNull { it is Int } as? Int ?: 0
             val notification = args.firstOrNull { it is android.app.Notification } as? android.app.Notification
             if (servicesProvider?.invoke()?.setForeground(cn, id, notification) == true) {

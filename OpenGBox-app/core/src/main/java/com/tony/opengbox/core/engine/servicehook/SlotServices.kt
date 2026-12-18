@@ -25,8 +25,13 @@ abstract class SlotServiceBase : android.app.Service() {
         return ProcessAgent(engine.services) { Logger.i("agent: $it") }
     }
 
-    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int =
-        START_STICKY
+    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        if (intent == null || !intent.hasExtra(com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.KEY_KIND)) {
+            return START_STICKY
+        }
+        com.tony.opengbox.core.engine.systemservice.PendingServiceDelivery.start(this, intent, startId)
+        return START_NOT_STICKY
+    }
 }
 
 class SlotService1 : SlotServiceBase()

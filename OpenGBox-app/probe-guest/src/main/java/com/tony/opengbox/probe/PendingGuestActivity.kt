@@ -1,0 +1,61 @@
+package com.tony.opengbox.probe
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Bundle
+import android.os.ResultReceiver
+
+/** Fixture created inside the guest, triggered by an external holder of its token. */
+class PendingGuestActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val reply = intent.reply() ?: return finish()
+        val kind = intent.getStringExtra("kind")
+        val request = intent.getIntExtra("request", 0)
+        val flags = (if (intent.getBooleanExtra("immutable", false)) PendingIntent.FLAG_IMMUTABLE
+            else if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or
+            PendingIntent.FLAG_UPDATE_CURRENT
+        val callback = Intent(this, PendingGuestService::class.java)
+            .setDataAndType(android.net.Uri.parse("fixture://pending/$request"), "text/plain")
+            .putExtra("reply", reply)
+            .putExtra("fixed", "creator")
+        try {
+            val token = when (kind) {
+                "service" -> PendingIntent.getService(this, request, callback, flags)
+                "foreground" -> PendingIntent.getForegroundService(this, request, callback, flags)
+                else -> error("Unsupported fixture")
+            }
+            reply.send(1, Bundle().apply { putParcelable("token", token) })
+        } catch (e: Exception) {
+            reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun Intent.reply() = getParcelableExtra<ResultReceiver>("reply")
+
+internal fun Intent.report(kind: String, resultCode: Int = 0) {
+    reply()?.send(2, Bundle().also {
+        it.putString("kind", kind)
+        it.putString("component", component?.className)
+        it.putString("action", action)
+        it.putString("type", type)
+        it.putString("data", dataString)
+        it.putString("fixed", getStringExtra("fixed"))
+        it.putInt("status", getIntExtra("status", -1))
+        it.putBoolean("hostExtras", extras?.keySet()?.any { key -> key.startsWith("opengbox.extra.") } == true)
+        it.putInt("resultCode", resultCode)
+    })
+}
+
+class PendingGuestService : Service() {
+    override fun onBind(intent: Intent?) = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.report("service")
+        stopSelf(startId)
+        return START_NOT_STICKY
+    }
+}

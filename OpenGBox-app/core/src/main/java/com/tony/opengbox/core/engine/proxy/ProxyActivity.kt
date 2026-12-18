@@ -184,9 +184,17 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val instanceId = intent.getIntExtra(EXTRA_INSTANCE, 1)
+        val typedSender = intent.hasExtra(PendingIntentRoute.KEY_KIND)
         val app = runCatching {
-            val registry = ContainerEngine.get(this).registry
-            registry.find(pkg, instanceId) ?: registry.find(pkg)
+            val engine = ContainerEngine.get(this)
+            if (typedSender) {
+                val delivery = PendingIntentProxy.decode(this, intent, javaClass)
+                require(delivery.kind == PendingIntentRoute.ACTIVITY)
+                delivery.original.component?.let { component ->
+                    delivery.checkAccess(delivery.instance.packageManager.getActivityInfo(component, 0))
+                }
+                delivery.instance.app
+            } else engine.registry.find(pkg, instanceId) ?: engine.registry.find(pkg)
         }.getOrNull()
 
         if (app == null) {
@@ -205,7 +213,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val host = GuestActivityHost(this)
         guestHost = host
-        if (intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
+        if (!typedSender && intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
             val originalUri = intent.getStringExtra(EXTRA_ORIGINAL_URI)
             val componentHint = intent.getStringExtra(EXTRA_COMPONENT)
             Logger.i(
