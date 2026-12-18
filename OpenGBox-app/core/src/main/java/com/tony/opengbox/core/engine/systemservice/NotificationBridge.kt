@@ -79,6 +79,7 @@ class NotificationBridge(
      * 版本不匹配时最多是"没接管"，不会应答错包 —— 只拦表里列出的 code。
      */
     private val knownCodes = mapOf(
+        1 to "cancelAllNotifications",
         3 to "enqueueTextToast",
         4 to "enqueueToast",
         5 to "cancelToast",
@@ -88,6 +89,7 @@ class NotificationBridge(
 
     /** notification 服务上需要接管的方法（code 在运行期从 Stub 常量读取）。 */
     private val handled = listOf(
+        "cancelAllNotifications",
         "enqueueNotificationWithTag",
         "cancelNotificationWithTag",
         // Toast 窗口在容器里会被系统拒绝（doesAddToastWindowRequireToken），
@@ -203,7 +205,7 @@ class NotificationBridge(
     private fun scope(pkg: String): GuestNotificationScope? {
         val owner = GuestAppRuntime.processApp ?: return GuestNotificationScope(pkg)
         if (owner.packageName != pkg) return null
-        return GuestNotificationScope(pkg, owner.userId, owner.instanceId)
+        return GuestNotificationScope(pkg, owner.userId, owner.instanceId, owner.installationId)
     }
 
     /** 调试用：按 guest 渠道发一条通知（走完整的渠道映射 + 重建路径）。 */
@@ -273,6 +275,17 @@ class NotificationBridge(
                 true
             }
 
+            "cancelAllNotifications" -> {
+                if (!GuestNotificationParcel.isCancelAll(data, owner.packageName)) return false
+                val key = scope(owner.packageName) ?: return false
+                runCatching {
+                    val nm = manager ?: return@runCatching
+                    GuestNotificationLedger.get(context).cancelAll(key, remove = nm::cancel)
+                    badges.clear(key.deliveryKey)
+                }.onFailure { log("Scoped notification cleanup failed: ${it.javaClass.simpleName}") }
+                reply?.writeNoException()
+                true
+            }
             "enqueueNotificationWithTag", "cancelNotificationWithTag" -> {
                 val delivery = GuestNotificationParcel.read(
                     data, owner.packageName, posting = method == "enqueueNotificationWithTag",
@@ -306,7 +319,9 @@ class NotificationBridge(
     fun cancelForeground(pkg: String, id: Int) {
         runCatching {
             val key = scope(pkg) ?: return
-            manager?.cancel(key.tag(null), id)
+            val nm = manager ?: return
+            GuestNotificationLedger.get(context).cancel(key, null, id, nm::cancel)
+            badges.onCancel(key.deliveryKey)
             log("foreground cancel：pkg=$pkg id=$id")
         }
     }
@@ -338,11 +353,10 @@ class NotificationBridge(
         val rebuilt = GuestNotificationRenderer.build(context, channel, key, label, notification,
             snapshot, ongoing) { openIntent(key) }
         runCatching {
-            badges.onNotify(request.pkg, snapshot.number)
-        }
-
-        runCatching {
-            nm.notify(key.tag(request.tag), request.id, rebuilt)
+            val added = GuestNotificationLedger.get(context).post(key, request.tag, request.id, ongoing) { tag, id ->
+                nm.notify(tag, id, rebuilt)
+            }
+            if (added || snapshot.number > 0) badges.onNotify(key.deliveryKey, snapshot.number)
             log("notification posted pkg=${request.pkg} id=${request.id} actions=${snapshot.actions.size}")
         }.onFailure { log("notify 失败：${it.javaClass.simpleName}") }
     }
@@ -350,8 +364,9 @@ class NotificationBridge(
     private fun cancel(request: NotificationRequest) {
         val key = scope(request.pkg) ?: return
         runCatching {
-            manager?.cancel(key.tag(request.tag), request.id)
-            badges.onCancel(request.pkg)
+            val nm = manager ?: return
+            GuestNotificationLedger.get(context).cancel(key, request.tag, request.id, nm::cancel)
+            badges.onCancel(key.deliveryKey)
             log("cancel：pkg=${request.pkg} id=${request.id}")
         }
     }

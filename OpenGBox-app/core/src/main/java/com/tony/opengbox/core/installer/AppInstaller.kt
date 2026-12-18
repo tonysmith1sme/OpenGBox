@@ -274,6 +274,9 @@ class AppInstaller(
                 // Delivery also validates installation identity after a scheduler failure.
                 com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire jobs: ${failure.javaClass.simpleName}")
             }
+            runCatching {
+                com.tony.opengbox.core.engine.systemservice.GuestNotificationLedger.retire(context, app)
+            }.onFailure { com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire notifications: ${it.javaClass.simpleName}") }
             com.tony.opengbox.core.storage.GuestLocaleStore(paths.root).set(app, "")
             com.tony.opengbox.core.engine.gms.compat.ComponentStateStore(
                 paths.componentStateDir(app.userId, app.instanceId),

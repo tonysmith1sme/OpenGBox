@@ -6,13 +6,16 @@ import android.os.Parcel
 
 /** Host notification keys include user, instance and guest tag. Keep legacy
  * untagged notifications cancellable for the original instance of user zero. */
-data class GuestNotificationScope(val pkg: String, val user: Int = 0, val instance: Int = 1) {
+data class GuestNotificationScope(
+    val pkg: String, val user: Int = 0, val instance: Int = 1, val installation: String = "",
+) {
     init {
         require(user >= 0 && instance > 0 && pkg.matches(Regex("[A-Za-z0-9_][A-Za-z0-9._]*")))
     }
 
     val key = if (user == 0 && instance == 1) pkg else "u$user:i$instance:$pkg"
-    fun tag(tag: String?): String = if (tag == null) key else "$key|$tag"
+    val deliveryKey = if (installation.isEmpty()) key else "$key@$installation"
+    fun tag(tag: String?): String = if (tag == null) deliveryKey else "$deliveryKey|$tag"
     fun group(group: String) = "$key|$group"
     fun channel(id: String) = ChannelMapping.hostId(key, id)
 }
@@ -38,6 +41,12 @@ object GuestNotificationParcel {
             data.setDataPosition(position)
         }
     }
+
+    fun isCancelAll(data: Parcel, owner: String): Boolean = decode(data, owner) {
+        if (dataAvail() != 4) return@decode null
+        // The virtual user and instance come from the running guest, never this value.
+        readInt() >= 0
+    } == true
 
     fun read(data: Parcel, owner: String, posting: Boolean): Delivery? = decode(data, owner) {
         val op = readString()

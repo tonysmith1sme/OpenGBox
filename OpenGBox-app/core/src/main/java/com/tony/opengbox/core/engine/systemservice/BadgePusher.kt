@@ -79,7 +79,7 @@ class BadgePusher(private val context: Context) {
     fun onNotify(guestPackage: String, requestedNumber: Int) {
         val next = if (requestedNumber > 0) requestedNumber else (counts[guestPackage] ?: 0) + 1
         counts[guestPackage] = next
-        push(next)
+        push(counts.values.sum())
     }
 
     @Synchronized
@@ -87,6 +87,11 @@ class BadgePusher(private val context: Context) {
         val next = ((counts[guestPackage] ?: 1) - 1).coerceAtLeast(0)
         if (next == 0) counts.remove(guestPackage) else counts[guestPackage] = next
         push(counts.values.sum())
+    }
+
+    @Synchronized
+    fun clear(guestPackage: String) {
+        if (counts.remove(guestPackage) != null) push(counts.values.sum())
     }
 
     @Synchronized

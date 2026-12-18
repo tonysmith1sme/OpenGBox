@@ -185,6 +185,76 @@ class GuestNotificationTest {
         }
     }
 
+    @Test fun bulkCancelChecksOwnerAndCompleteParcelAndRestoresCursor() = parcel {
+        assertFalse(GuestNotificationParcel.isCancelAll(this, pkg))
+        writeInt(0)
+        val after = dataPosition()
+        assertFalse(GuestNotificationParcel.isCancelAll(this, "fixture.other"))
+        assertTrue(GuestNotificationParcel.isCancelAll(this, pkg))
+        assertEquals(after, dataPosition())
+        writeInt(1)
+        assertFalse(GuestNotificationParcel.isCancelAll(this, pkg))
+        assertEquals(after + 4, dataPosition())
+    }
+
+    @Test fun bulkCancelRemovesOnlyAnInstallationsNonServiceNotifications() {
+        val active = mutableSetOf<Pair<String, Int>>()
+        val publish: (String, Int) -> Unit = { tag, id -> active.add(tag to id) }
+        val cancel: (String, Int) -> Unit = { tag, id -> assertTrue(active.remove(tag to id)) }
+        val current = scope.copy(installation = "current")
+        val others = listOf(scope, current.copy(instance = 1), current.copy(user = 0),
+            current.copy(pkg = "example.messenger.plus"), current.copy(installation = "previous"))
+        GuestNotificationLedger(context, null).use { db ->
+            for (owner in others) db.post(owner, "a", 81, false, publish)
+            assertTrue(db.post(current, "a", 81, false, publish))
+            assertFalse(db.post(current, "a", 81, false, publish))
+            db.post(current, "", 81, false, publish)
+            db.post(current, null, 81, false, publish)
+            db.post(current, "a|b", 82, false, publish)
+            db.post(current, null, 99, true, publish)
+            db.post(current, null, 99, false, publish)
+            db.cancel(current, "a|b", 82, cancel)
+            assertEquals(3, db.cancelAll(current, remove = cancel))
+            assertEquals(0, db.cancelAll(current, remove = cancel))
+            assertTrue(current.tag(null) to 99 in active)
+            assertEquals(1, db.cancelAll(current, true, cancel))
+            assertEquals(others.map { it.tag("a") to 81 }.toSet(), active)
+        }
+    }
+
+    @Test fun interruptedPostAndFailedCancellationCanBeRetriedAfterReopen() {
+        val name = "fixture-notifications-${UUID.randomUUID()}.db"
+        check(!context.getDatabasePath(name).exists())
+        try {
+            GuestNotificationLedger(context, name).use { db ->
+                assertTrue(runCatching { db.post(scope, null, 1, false) { _, _ -> error("publish") } }.isFailure)
+                db.post(scope, "inbox", 2, false) { _, _ -> }
+                db.post(scope, null, 3, false) { _, _ -> }
+                assertEquals(1, db.cancelAll(scope) { _, id -> if (id == 2) error("remove") })
+            }
+            GuestNotificationLedger(context, name).use { db ->
+                val removed = mutableListOf<Int>()
+                assertEquals(1, db.cancelAll(scope) { _, id -> removed.add(id) })
+                assertEquals(listOf(2), removed)
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
+    @Test fun earlierBulkCancellationCannotEraseAReplacementWithTheSameAddress() {
+        GuestNotificationLedger(context, null).use { db ->
+            db.post(scope, null, 1, false) { _, _ -> }
+            db.post(scope, null, 2, false) { _, _ -> }
+            val removed = mutableListOf<Int>()
+            assertEquals(1, db.cancelAll(scope) { _, id ->
+                removed.add(id)
+                if (id == 1) db.post(scope, null, 2, false) { _, _ -> }
+            })
+            assertEquals(listOf(1), removed)
+            assertEquals(1, db.cancelAll(scope) { _, id -> removed.add(id) })
+            assertEquals(listOf(1, 2), removed)
+        }
+    }
+
     @Test fun typedChannelListOnlyMatchesItsOwnPackageAndCompletePayload() = parcel {
         writeInt(1)
         writeInt(2)
