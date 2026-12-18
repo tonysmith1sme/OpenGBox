@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.tony.opengbox" />
+    </queries>
+    <application>
+        <!-- In the instrumentation APK's own UID. No providers are added to the product. -->
+        <provider android:name="com.tony.opengbox.ShareGrantFixture"
+            android:authorities="com.tony.opengbox.test.grantfixture" android:exported="true" />
+        <provider android:name="com.tony.opengbox.ShareGrantFixture$Images"
+            android:authorities="com.tony.opengbox.test.images" android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

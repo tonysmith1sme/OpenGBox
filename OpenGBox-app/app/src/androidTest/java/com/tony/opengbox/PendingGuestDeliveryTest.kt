@@ -62,6 +62,11 @@ class PendingGuestDeliveryTest {
     @Test fun textChooserTransfersOnlyTheSelectedPageInItsOwnCopy() = share("screenShare")
     @Test fun applicationCanOpenTheTextChooser() = share("screenContextShare")
     @Test fun cancellingTextChooserDoesNotSendAnything() = share("screenShareCancel")
+    @Test fun pickedGuestReadsOnlyTheGrantedImage() = withTestImages(context) { share("screenShareImage") }
+    @Test fun multipleImagesKeepClipOrderAndContent() = withTestImages(context) { share("screenContextShareImages") }
+    @Test fun selectionAfterImageRevocationDoesNotSendAnything() = withTestImages(context) {
+        share("screenShareRevokedImage")
+    }
 
     private fun share(kind: String) {
         val engine = ContainerEngine.get(context)
@@ -69,10 +74,11 @@ class PendingGuestDeliveryTest {
         withProbeCopy(engine, source) { copy -> send(kind, instance = copy.instanceId) }
     }
 
-    private fun chooseSyntheticPage(monitor: android.app.Instrumentation.ActivityMonitor, cancel: Boolean) {
+    private fun chooseSyntheticPage(monitor: android.app.Instrumentation.ActivityMonitor, kind: String) {
         val runner = InstrumentationRegistry.getInstrumentation()
         val page = requireNotNull(runner.waitForMonitorWithTimeout(monitor, 12000)) { "No local chooser" }
         runner.waitForIdleSync()
+        if (kind.contains("Revoked")) releaseTestImages(context)
         runner.runOnMainSync {
             val field = page.javaClass.getDeclaredField("dialog").apply { isAccessible = true }
             val dialog = field.get(page) as android.app.AlertDialog
@@ -82,7 +88,7 @@ class PendingGuestDeliveryTest {
             val item = list.adapter.getView(0, null, list)
             assertEquals("OpenGBox fixture", item.findViewById<android.widget.TextView>(android.R.id.text1).text)
             assertTrue(item.findViewById<android.widget.TextView>(android.R.id.text2).text.startsWith(pkg))
-            if (cancel) {
+            if (kind.endsWith("Cancel")) {
                 assertTrue(dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick())
             } else {
                 assertTrue(list.performItemClick(item, 0, list.adapter.getItemId(0)))
@@ -255,10 +261,10 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         if (monitor != null) {
-            try { chooseSyntheticPage(monitor, kind.endsWith("Cancel")) }
+            try { chooseSyntheticPage(monitor, kind) }
             finally { InstrumentationRegistry.getInstrumentation().removeMonitor(monitor) }
-            if (kind.endsWith("Cancel")) {
-                assertNull(results.poll(550, TimeUnit.MILLISECONDS))
+            if (kind.endsWith("Cancel") || kind.contains("Revoked")) {
+                assertNull(results.poll(1200, TimeUnit.MILLISECONDS))
                 return
             }
         }
@@ -292,11 +298,24 @@ class PendingGuestDeliveryTest {
                 with(result.second) {
                     assertEquals(if (alias) "$pkg.AliasEntry" else "$pkg.StateGuestActivity", getString("component"))
                     val sharing = kind.contains("Share")
-                    assertEquals(if (sharing) Intent.ACTION_SEND else if (alias) "fixture.ALIAS" else "fixture.IMPLICIT", getString("action"))
+                    val multiple = kind.endsWith("Images")
+                    val image = multiple || kind.endsWith("Image")
+                    assertEquals(when {
+                        multiple -> Intent.ACTION_SEND_MULTIPLE
+                        sharing -> Intent.ACTION_SEND
+                        alias -> "fixture.ALIAS"
+                        else -> "fixture.IMPLICIT"
+                    }, getString("action"))
                     assertEquals("guest-$request", getString("marker"))
-                    assertEquals("clip-$request", getString("clip"))
+                    if (!image) assertEquals("clip-$request", getString("clip"))
                     assertEquals("creator", getString("fixed"))
-                    if (sharing) {
+                    if (image) {
+                        assertEquals("image/png", getString("type"))
+                        assertNull(getString("data"))
+                        assertNull(getString("shared"))
+                        val colors = intArrayOf(android.graphics.Color.BLUE, android.graphics.Color.GREEN)
+                        assertArrayEquals(getString("imageError"), colors.copyOf(if (multiple) 2 else 1), getIntArray("colors"))
+                    } else if (sharing) {
                         assertEquals("text/x-opengbox-fixture", getString("type"))
                         assertEquals("fixture-$request", getString("shared"))
                         assertNull(getString("data"))

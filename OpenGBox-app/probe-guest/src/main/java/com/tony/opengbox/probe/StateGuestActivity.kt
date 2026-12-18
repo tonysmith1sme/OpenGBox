@@ -1,6 +1,8 @@
 package com.tony.opengbox.probe
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +29,24 @@ class StateGuestActivity : Activity() {
     private var created: String? = null
     private var restored: String? = null
     private var reported = false
+
+    private fun imageColors(): IntArray {
+        val images = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            requireNotNull(intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))
+        } else listOf(requireNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)))
+        val clip = requireNotNull(intent.clipData)
+        check(images.size in 1..2 && clip.itemCount == images.size)
+        check(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        check(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0)
+        return images.mapIndexed { index, uri ->
+            check(uri == Uri.parse("content://com.tony.opengbox.test.images/${index + 1}"))
+            check(clip.getItemAt(index).uri == uri)
+            requireNotNull(applicationContext.contentResolver.openInputStream(uri)).use {
+                val bitmap = requireNotNull(android.graphics.BitmapFactory.decodeStream(it))
+                try { bitmap.getPixel(0, 0) } finally { bitmap.recycle() }
+            }
+        }.toIntArray()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +107,10 @@ class StateGuestActivity : Activity() {
                     putString("marker", intent.getParcelableExtra<ScreenMarker>("page-marker")?.value)
                     putString("clip", intent.clipData?.getItemAt(0)?.text?.toString())
                     putString("shared", intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+                    if (intent.type == "image/png" && intent.hasCategory("$packageName.LOCAL_ONLY")) {
+                        try { putIntArray("colors", imageColors()) }
+                        catch (failure: Exception) { putString("imageError", failure.javaClass.simpleName) }
+                    }
                 })
                 finish()
             }

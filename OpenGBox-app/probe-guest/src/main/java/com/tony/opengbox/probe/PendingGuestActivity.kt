@@ -90,6 +90,21 @@ class PendingGuestActivity : Activity() {
                             .setDataAndType(null, "text/x-opengbox-fixture")
                             .addCategory("$packageName.LOCAL_ONLY")
                             .putExtra(Intent.EXTRA_TEXT, "fixture-$request")
+                        if (kind.endsWith("Image") || kind.endsWith("Images")) {
+                            val multiple = kind.endsWith("Images")
+                            val images = (1..(if (multiple) 2 else 1)).mapTo(ArrayList()) {
+                                android.net.Uri.parse("content://com.tony.opengbox.test.images/$it")
+                            }
+                            share.removeExtra(Intent.EXTRA_TEXT)
+                            share.type = "image/png"
+                            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            share.clipData = android.content.ClipData.newRawUri("fixture", images.first()).apply {
+                                images.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                            }
+                            if (multiple) share.setAction(Intent.ACTION_SEND_MULTIPLE)
+                                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, images)
+                            else share.putExtra(Intent.EXTRA_STREAM, images.first())
+                        }
                         val chooser = Intent.createChooser(share, "Fixture").apply {
                             putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
                                 arrayOf(android.content.ComponentName(packageName, "$packageName.AliasEntry")))

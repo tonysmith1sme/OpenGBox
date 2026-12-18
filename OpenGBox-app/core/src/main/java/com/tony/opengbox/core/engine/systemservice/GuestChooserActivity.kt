@@ -24,7 +24,8 @@ class GuestChooserActivity : Activity() {
 
     private data class Choice(val app: InstalledApp, val component: ComponentName, val label: String)
     private data class Options(
-        val owner: InstalledApp, val pm: GuestPackageManager, val picker: Intent, val entries: List<Choice>,
+        val owner: InstalledApp, val pm: GuestPackageManager, val picker: Intent, val request: Intent,
+        val entries: List<Choice>,
     )
 
     @Suppress("DEPRECATION")
@@ -34,18 +35,18 @@ class GuestChooserActivity : Activity() {
         require(owner.userId == engine.settings.currentUserId && owner.userId == intent.getIntExtra(GuestShareChooser.USER, -1))
         require(owner.installationId == intent.getStringExtra(GuestShareChooser.INSTALLATION))
         val picker = requireNotNull(intent.getParcelableExtra<Intent>(GuestShareChooser.PICKER))
-        requireNotNull(GuestShareChooser.request(picker))
+        val request = requireNotNull(GuestShareChooser.request(picker, this))
         val state = engine.gmsPackageState().forCaller(owner)
         val apps = state.visibleApps.associateBy { it.packageName }
         val pm = GuestPackageManager(packageManager, state, owner.virtualUid,
             engine.paths.componentStateDir(owner.userId, owner.instanceId))
-        val matches = GuestShareChooser.candidates(pm, owner, apps.keys, picker)
+        val matches = GuestShareChooser.candidates(pm, owner, apps.keys, picker, request)
         val entries = matches.mapNotNull { match ->
             val info = match.activityInfo
             val app = apps[info.packageName] ?: return@mapNotNull null
             Choice(app, ComponentName(info.packageName, info.name), label(match, app))
         }.sortedWith(compareBy({ it.label.lowercase() }, { it.component.flattenToString() }))
-        return Options(owner, pm, picker, entries)
+        return Options(owner, pm, picker, request, entries)
     }
 
     private fun label(match: ResolveInfo, app: InstalledApp): String {
@@ -79,7 +80,7 @@ class GuestChooserActivity : Activity() {
                 return row
             }
         }
-        val sharing = GuestShareChooser.request(options.picker)?.action == Intent.ACTION_SEND
+        val sharing = options.request.action != Intent.ACTION_VIEW
         dialog = builder.setTitle(if (sharing) R.string.guest_share_to else R.string.guest_open_with)
             .setAdapter(adapter) { _, index -> select(options.entries[index]) }
             .setPositiveButton(R.string.guest_system_choices) { _, _ -> select(null) }
@@ -99,8 +100,7 @@ class GuestChooserActivity : Activity() {
                 }
                 val route = requireNotNull(engine.guestDestination(target.app.packageName, current.owner))
                 check(route.instance == target.app.instanceId && route.installation == target.app.installationId)
-                val original = Intent(requireNotNull(GuestShareChooser.request(current.picker)))
-                    .setComponent(target.component)
+                val original = Intent(current.request).setComponent(target.component)
                 GuestActivityLaunch.wrap(original, packageName, route, current.pm, engine.settings.activityThreadHosting)
             }
             if (callingActivity != null) page.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)

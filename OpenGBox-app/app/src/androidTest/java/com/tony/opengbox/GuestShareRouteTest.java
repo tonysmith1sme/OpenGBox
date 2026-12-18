@@ -9,6 +9,10 @@ import static org.junit.Assert.*;
 
 /** Pure routing checks. No external chooser, URI or target is ever opened. */
 public final class GuestShareRouteTest {
+    static Intent parse(android.content.Context context, Intent picker) {
+        return GuestShareChooser.INSTANCE.request(picker, context);
+    }
+
     private static Intent text() {
         return new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "fixture");

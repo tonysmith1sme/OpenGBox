@@ -26,6 +26,7 @@ class AmHook(
     /** Resolve explicit activity and delayed callback destinations together. */
     private val pendingTarget: (String, String?) -> PendingIntentRoute.Target?,
     private val activityPackages: () -> android.content.pm.PackageManager,
+    private val shareContext: android.content.Context,
     /**
      * 容器内 Service 宿主（前台服务 / 自停的回调目标）。
      *
@@ -677,7 +678,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
                 // The local picker lives in the host. Its platform option must not loop back.
                 if (!com.tony.opengbox.core.engine.proxy.LiveProcessSlot.isRunningSlot()) return request
                 val owner = com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp ?: return request
-                val chooser = GuestShareChooser.wrap(request, hostPackage, owner, activityPackages(), containers)
+                val chooser = GuestShareChooser.wrap(request, hostPackage, owner, activityPackages(), containers, shareContext)
                 if (chooser != null) changed = true
                 return chooser ?: request
             }

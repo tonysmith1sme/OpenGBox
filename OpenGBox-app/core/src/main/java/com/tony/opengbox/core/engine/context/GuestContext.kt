@@ -956,7 +956,7 @@ class GuestContext(
             val caller = com.tony.opengbox.core.ContainerEngine.get(baseContext)
                 .registry.find(guestPackage, instanceId)?.takeIf { it.userId == (storage?.userId ?: 0) }
             return com.tony.opengbox.core.engine.systemservice.GuestShareChooser.wrap(
-                request, baseContext.packageName, caller, packageManager, containerPackages(),
+                request, baseContext.packageName, caller, packageManager, containerPackages(), baseContext,
             ) ?: Intent(request)
         }
         val intent = com.tony.opengbox.core.engine.systemservice.GuestActivityLaunch.local(request, packageManager)

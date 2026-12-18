@@ -317,6 +317,7 @@ class ContainerEngine private constructor(context: Context) {
             pendingTarget = { pkg, caller ->
                 guestDestination(pkg, com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp, caller)
             },
+            shareContext = appContext,
             activityPackages = {
                 val runtime = com.tony.opengbox.core.engine.client.GuestAppRuntime
                 val owner = runtime.processApp

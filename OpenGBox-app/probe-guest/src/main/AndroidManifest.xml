@@ -48,6 +48,13 @@
         <activity android:name=".StateGuestActivity" android:exported="false">
             <intent-filter android:label="OpenGBox fixture">
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="com.tony.opengbox.probe.LOCAL_ONLY" />
+                <data android:mimeType="image/png" />
+            </intent-filter>
+            <intent-filter android:label="OpenGBox fixture">
+                <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="com.tony.opengbox.probe.LOCAL_ONLY" />
                 <data android:mimeType="text/x-opengbox-fixture" />
