@@ -53,7 +53,8 @@
     "sha256": "0db70efde0f4654a56e0a002f2608b0c24a899a929242dba911798d02d0cd820",
     "bytes": 12220,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected lines 59–66 conditionally assign an API 28+ WebView data directory suffix with colon replacement. context/i.p() is the server predicate, not a general guarantee about every guest. Other startup paths remain open."
   },
   {
     "source": "client/a.java",
@@ -3234,7 +3235,8 @@
     "sha256": "7c5b7be8b22ec02bc39809b9bc618d1ea654cdcf8864210692e8131a85e3dfef",
     "bytes": 4541,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Paired ActivityInfo and Intent in Parcelable construction and read/write methods. Launch metadata and original payload are also coupled in OpenGBox. Cross-version parcel compatibility is untested."
   },
   {
     "source": "server/virtualservice/am/m.java",
@@ -3511,14 +3513,16 @@
     "sha256": "a7b79acd5ccba6c58c5039369eb37c7006121c2fa4ea06090957c198667653cf",
     "bytes": 61442,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected resolver comparator and filter path, lines 150-188 and 1472-1496. Checks IntentFilter.match and the DEFAULT restriction, orders by default and match before component package tie breaks. Full index construction and OEM branches remain open."
   },
   {
     "source": "server/virtualservice/pm/d.java",
     "sha256": "b2b0e05b8682fe9a1c3fd5bc212aa680369d1165f10e5f1ec2d1575c813d36ab",
     "bytes": 22418,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Activity intent result fields at 355-371 include the optional filter, priority, preferred order, match, default and presentation. Other user and component state paths remain open."
   },
   {
     "source": "server/virtualservice/pm/Dex2OatManager.java",
@@ -3554,14 +3558,16 @@
     "sha256": "a030548e31aa890e18a0ba32790740452f0983ed84e1e133c30c4e61d56601ae",
     "bytes": 70411,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected PackageInfo assembly at 434-502, 773-777 and 925-958 includes service/provider arrays, split names and activity entries. Obfuscated flag and user branches need further smali review."
   },
   {
     "source": "server/virtualservice/pm/k.java",
     "sha256": "b3c412ecb9203bb0f73901780af981135ccffcdf8a82e84eb37d78cff4915f41",
     "bytes": 91590,
     "decompileGaps": 2,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected package setup at 716-731 assigns ApplicationInfo split names and copies split and public paths. Other install and upgrade branches not yet audited."
   },
   {
     "source": "server/virtualservice/pm/l.java",
@@ -3638,14 +3644,16 @@
     "sha256": "774b48b2cf4f39f6aa2b8e1c917a0a83f16868d94053fb0754db30ee7fc4a027",
     "bytes": 13996,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Provider intent result assembly at 123-137 copies the filter when flag 64 is set and supplies priority, default, matched values and presentation metadata. Provider visibility and indexing need separate checks."
   },
   {
     "source": "server/virtualservice/pm/t.java",
     "sha256": "afcd36fad71355991d651a280381336f9611f2eb9f6963ac2a6f0284a66e81e6",
     "bytes": 13113,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Service intent resolution at 187-202 fills priority, preferred order, match, default, optional filter and presentation fields. Remaining service registration and lifecycle calls still open."
   },
   {
     "source": "server/virtualservice/pm/TaskDescription.java",
@@ -3673,7 +3681,8 @@
     "sha256": "85568ea0d5c61b5cb2176b6af38292004c7ef7e4cfc4741841d8c3d9e6d71946",
     "bytes": 173865,
     "decompileGaps": 4,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Component registration at 827-884 supplies missing process names and indexes activities, services, receivers and provider authorities. Duplicate authorities keep the earlier entry in this path. Remaining server methods and other branches open."
   },
   {
     "source": "server/virtualservice/pm/z.java",
@@ -4746,7 +4755,8 @@
     "sha256": "45a095b03b40012b1165800ecaf1b1e1e2901a2c15ae61ae14b3556d3497acb2",
     "bytes": 170,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected the enum for main, server and app roles and cross-checked context/i.java lines 95–107, 122–135 and 152–172. Other lifecycle transitions remain open."
   },
   {
     "source": "context/p.java",
@@ -4974,7 +4984,8 @@
     "sha256": "a852e58a7f3630558314ba40836cbff0f964121b18db4c8f606669684f08a28f",
     "bytes": 3792,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Activity dispatcher resolves absent ActivityInfo before start, forwards virtual user, options, request and token, and checks live owner before delivering a result. Pending result persistence across process death remains open."
   },
   {
     "source": "p000/a6.java",
@@ -6207,7 +6218,8 @@
     "sha256": "259e91411cfa2092920c31cfb172a0a5e44fee88ae17dfbab732b44ae6d916b6",
     "bytes": 24047,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected activity and service facade calls around 87-116, 265-272, 329-338, 524-553 and 592-625. Arrays and resolved types are parallel, and activity history and broadcast completion have separate calls. Full facade coverage remains open."
   },
   {
     "source": "p000/t4.java",
@@ -7079,7 +7091,8 @@
     "sha256": "ae869efa880670f5aa9d740a31a1b12d83eba841c212b57e2a78cbc05ff66cf8",
     "bytes": 18083,
     "decompileGaps": 2,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Compared shortcut recovery in b and d against SIMPLE output for missing methods a and c. The outbound form retains data, categories, action, package and component in extras, with reconstruction on entry. Legacy shortcuts need device tests."
   },
   {
     "source": "proxy/GPAddAccountActivity.java",
@@ -7100,7 +7113,8 @@
     "sha256": "140df2ba628257def76693ef475b25f256e73170869940e212ef3a528df3f697",
     "bytes": 6868,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected onCreate lines 82-151, nested target and initial-intent type checking, title defaults and transfer to ResolverActivity. Mixed host and guest selection UI remains open."
   },
   {
     "source": "proxy/NotificationServiceStub.java",
@@ -7163,21 +7177,24 @@
     "sha256": "9c7b41ecb7e5a74f66e73fbaf31252148e74d2724c15d0481bc5d98db7ee2a22",
     "bytes": 2533,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected data and ClipData iteration, current URI permission checks and forwarding via t3.t at lines 27-60. OpenGBox currently preserves in-container payloads. Grants to outside content providers remain unverified."
   },
   {
     "source": "proxy/ShortcutForwardActivity.java",
     "sha256": "83d37e920b21c87bf1983a9d3778b5bc33650fc1eee1ecaa125ef9d189052144",
     "bytes": 4423,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Creation and new-intent paths call g.b and forward via t3.t. Version-dependent flag handling contains contradictory decompiler branches. Verify on pinned and legacy shortcuts."
   },
   {
     "source": "proxy/ShortcutHandleActivity.java",
     "sha256": "83fe62342283cac41a8e63d31f46db7c301222838ee00423530036a7329f07b2",
     "bytes": 2520,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Reads saved destination and optional splash URIs, removes selectors, then either launches an intermediate screen or delegates to t3.t. OpenGBox launches the selected instance directly. Extra splash semantics remain open."
   },
   {
     "source": "proxy/StubContentProvider.java",

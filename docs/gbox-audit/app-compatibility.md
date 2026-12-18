@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 启动应用 | `android/activities/LaunchAppActivity.java:561–595` 先检查环境。YouTube 进入 `compact.k.b`，Play 进入 `compact.d.d0` | 不能把所有普通应用都绑定到商店或 Google 服务预热 |
 | YouTube、Play 冷启动 | SIMPLE 的 `android/compact/k.java:49–111` 和 `android/compact/d.java:275–343` 先判断条件，再循环检查服务初始化文件。两个循环的间隔均为 200 毫秒，上限 150 次。Play 还区分账户状态 | 这是有条件的等待，上限约 30 秒。尚未在 OpenGBox 插入固定等待。只观察初始化条件，不读取用户凭据 |
-| 商店下载状态 | 内嵌 Play 的清单分别声明 DownloadServiceReceiver 和 DownloadServiceBackgroundReceiver，WAKING 动作有普通和 BACKGROUND 两种。两者均未导出，后者指定 :background 进程 | 包内广播需要保留动作、所属实例和目标，不能无条件重写成另一种广播。实际下载安装仍需验证 |
+| 商店下载状态 | 内嵌 Play 的清单分别声明 DownloadServiceReceiver 和 DownloadServiceBackgroundReceiver，WAKING 动作有普通和 BACKGROUND 两种。两者均未导出，后者指定 :background 进程 | 包内广播需要保留动作、所属实例和目标，不能无条件重写成另一种广播。模拟器上已用 GuestPlayManifestTest 只读核对两条声明及所属进程。实际下载安装仍需验证 |
 | 通信应用 | `android/compact/j.java:43–82` 根据 WhatsApp 的不同 Activity 区分流程。`android/utils/j.java` 也出现了分享用包名 | 包名与页面名引用不等于后台消息已可用。本机没有完成这些应用的登录或消息测试 |
 | 安装与更新 | `android/components/f.java:17,159–221,1088–1122` 和 `android/model/GpUpdateInfo.java:7–14` 按版本、来源、是否已安装和目标区分决策。存在从配置获取规则的路径 | [内置表](install-rule-index.tsv)的 47 个包都是阈值 0、类型 2。该分支要求目标版本高于阈值、已有安装且来源标记为 false。仅有包名无法确定最终决策，未对 OpenGBox 用户自动禁用这些包的更新 |
 

@@ -1,5 +1,7 @@
 # OpenGBox
 
+[容器工作进度与复测方法](docs/gbox-audit/current-progress.md)汇总了已验证的应用、最近的兼容性修改和仍待核对的范围。
+
 在**没有 Google 服务的设备**上，用一个「容器」把依赖 GMS 的普通应用跑起来：不需要 root、不刷机、不改系统，卸载应用即完全清除。
 
 > 例：华为 / 荣耀（HarmonyOS 兼容层）、刷了开源 ROM 的手机、厂商 ROM 里 GMS 被裁掉的机型 —— 这些设备上很多应用装不上、打开就闪退、或者卡在「需要 Google Play 服务」。

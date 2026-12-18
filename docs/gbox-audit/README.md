@@ -1,5 +1,7 @@
 # GBox 容器全面审计与融合
 
+从[接续工作与复测说明](current-progress.md)查看当前进度、关键提交和测试范围。
+
 2026-12-18 的接续工作见[应用启动、存储和语言](guest-apps.md)、[容器回调](guest-callbacks.md)、[服务和任务分身路由](service-instance-routing.md)、[容器安装与更新](guest-installation.md)和[反编译缺失方法定位](decompilation.md)。原审计记录保留当时的结论，后续变更以分项验证记录为准。
 
 目标保持为：审查 GBox 全部容器代码，识别 App 优化与身份伪装流程，逐项融合并验证。当前未完成，不以源码扫描或编译成功代替全面验收。
