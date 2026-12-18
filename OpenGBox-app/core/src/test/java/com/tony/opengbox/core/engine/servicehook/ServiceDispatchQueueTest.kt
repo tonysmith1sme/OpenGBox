@@ -9,6 +9,19 @@ class ServiceDispatchQueueTest {
     private val queue = ServiceDispatchQueue(Executor { ready.addLast(it) })
     private val target = ServiceDispatchQueue.Target(0, "probe", 1, null)
 
+    @Test fun aStopCanFollowAStartBeforeTheWorkerGetsItsSlot() {
+        val worker = target.copy(process = "probe:worker")
+        assertFalse(queue.hasPending(worker))
+        queue.execute(worker) { assertTrue(queue.hasPending(worker)) }
+        assertTrue(queue.hasPending(worker))
+        assertFalse(queue.hasPending(target))
+        queue.execute(worker) { assertTrue(queue.hasPending(worker)) }
+        ready.removeFirst().run()
+        assertTrue(queue.hasPending(worker))
+        ready.removeFirst().run()
+        assertFalse(queue.hasPending(worker))
+    }
+
     @Test fun serializeExactlyOneDestination() {
         val order = arrayListOf<String>()
         queue.execute(target) { order += "bind" }

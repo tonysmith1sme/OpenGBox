@@ -11,6 +11,8 @@ internal class ServiceDispatchQueue(private val workers: Executor = pool) {
     data class Target(val user: Int, val pkg: String, val instance: Int, val process: String?)
     private val pending = mutableMapOf<Target, ArrayDeque<() -> Unit>>()
 
+    fun hasPending(target: Target): Boolean = synchronized(pending) { target in pending }
+
     fun execute(target: Target, task: () -> Unit) {
         val first = synchronized(pending) {
             val queue = pending.getOrPut(target) { ArrayDeque() }

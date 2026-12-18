@@ -30,12 +30,12 @@ class GuestJobExecutionTest {
         String::class.java, Integer.TYPE, Integer.TYPE)
         .newInstance(context, pkg, host, null, app.userId, app.instanceId) as JobScheduler
 
-    private fun schedule(target: JobScheduler, marker: String) {
+    private fun schedule(target: JobScheduler, marker: String, service: ComponentName = component) {
         val extras = PersistableBundle().apply {
             putString("marker", marker)
             putString("opengbox.job.package", "guest-owned")
         }
-        val job = JobInfo.Builder(id, component).setMinimumLatency(3600000).setExtras(extras).build()
+        val job = JobInfo.Builder(id, service).setMinimumLatency(3600000).setExtras(extras).build()
         if (marker == "work") {
             for (value in listOf("one", "two")) {
                 val intent = android.content.Intent("fixture.WORK").setPackage(pkg).putExtra("payload", value)
@@ -45,7 +45,7 @@ class GuestJobExecutionTest {
         val pending = requireNotNull(target.getPendingJob(id))
         assertEquals(marker, pending.extras.getString("marker"))
         assertEquals("guest-owned", pending.extras.getString("opengbox.job.package"))
-        assertEquals(component, pending.service)
+        assertEquals(service, pending.service)
     }
 
     private fun output(app: InstalledApp) =
@@ -93,6 +93,25 @@ class GuestJobExecutionTest {
 
     @Test fun queuedWorkKeepsItsConnectionUntilEveryItemIsCompleted() = delayed("work")
     @Test fun asynchronousFinishRestoresTheGuestNamespace() = delayed("async")
+
+    @Test fun jobStartsInTheDeclaredWorkerOfItsOwnInstallation() {
+        withProbeCopy(engine, prepare()) { copy ->
+            val target = scheduler(copy)
+            val process = "$pkg:job"
+            val worker = ComponentName(pkg, "$pkg.WorkerJobService")
+            check(target.getPendingJob(id) == null && !output(copy).exists())
+            try {
+                schedule(target, "worker", worker)
+                runJob(copy, "worker", extra = listOf("WorkerJobService",
+                    if (android.os.Build.VERSION.SDK_INT >= 28) process else "legacy"))
+                assertNotNull(engine.processSlots.indexOf(copy.processKeyFor(process)))
+                assertNull(engine.processSlots.indexOf(copy.processKey))
+            } finally {
+                target.cancel(id)
+                output(copy).delete()
+            }
+        }
+    }
 
     @Test fun systemJobRunsWhileAnotherInstanceIsWaitingInBind() {
         val original = prepare()

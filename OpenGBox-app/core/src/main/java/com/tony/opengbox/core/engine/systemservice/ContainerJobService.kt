@@ -48,6 +48,9 @@ class ContainerJobService : JobService() {
             com.tony.opengbox.core.engine.logger.Logger.w("Job invalid registration ${params.jobId}")
             return false
         }
+        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+        val owner = engine.registry.find(pkg, scope.instance) ?: return false
+        val declared = engine.services.declaredService(owner, cls) ?: return false
         active[params.jobId]?.let { previous ->
             try {
                 binders[params.jobId]?.let { binder ->
@@ -80,7 +83,9 @@ class ContainerJobService : JobService() {
             // Execute the validated guest job as its own owner. An ordinary
             // foreign request must still fail for a private service.
             client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, pkg, pkg,
-                targetInstanceId = scope.instance, targetUserId = scope.user)
+                targetInstanceId = scope.instance, targetUserId = scope.user,
+                processName = declared.processName?.takeUnless { it == pkg },
+                installationId = JobRoutingExtras.installation(params.extras))
         }.onFailure {
             com.tony.opengbox.core.engine.logger.Logger.w("Job bind ${params.jobId} failed (${it.javaClass.simpleName})")
         }.getOrDefault(false)

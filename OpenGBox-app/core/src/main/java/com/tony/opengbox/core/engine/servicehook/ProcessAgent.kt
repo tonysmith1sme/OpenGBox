@@ -59,6 +59,11 @@ class ProcessAgent(
         val target = requireNotNull(request.target(engine)) { "Stale service destination" }
         val index = requireNotNull(engine.processSlots.indexOf(request.slotKey(target)))
         require(slotClass == SlotProcesses.serviceClassName(index)) { "Wrong service process" }
+        if (code != CrossProcProtocol.CODE_UNBIND && !request.matchesService(engine, target)) {
+            reply?.writeNoException()
+            reply?.writeInt(0)
+            return true
+        }
         // Even an early resolution failure leaves a live Android Service
         // in this slot. Observe retirement before constructing guest code.
         com.tony.opengbox.core.engine.proxy.LiveProcessSlot.observeUninstall(engine, target)
@@ -77,7 +82,7 @@ class ProcessAgent(
                     }
                     state.death = death
                     token.linkToDeath(death, 0)
-                    val result = guestServices.bindResolved(intent, request.callerPackage, target)
+                    val result = guestServices.bindResolved(intent, request.callerPackage, target, request.callerInstanceId)
                     val canceled = synchronized(state) {
                         if (!state.canceled) state.binding = result
                         state.canceled
@@ -104,8 +109,11 @@ class ProcessAgent(
                 return true
             }
 
-            CrossProcProtocol.CODE_START -> {
-                val ok = guestServices.startAndForget(intent, request.callerPackage, target)
+            CrossProcProtocol.CODE_START, CrossProcProtocol.CODE_STOP -> {
+                val ok = if (code == CrossProcProtocol.CODE_STOP) {
+                    guestServices.stop(intent, request.callerPackage, request.callerInstanceId, target)
+                } else guestServices.startAndForget(intent, request.callerPackage, target,
+                    request.callerInstanceId, request.foreground)
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
                 return true

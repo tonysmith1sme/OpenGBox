@@ -87,6 +87,38 @@ class GuestPeerTest {
         val hello = receive()
         assertEquals(4, hello.first)
         val sender = hello.second.getInt("pid")
+        if (kind == "Lifecycle") {
+            val events = arrayListOf<Bundle>()
+            var started: Bundle? = null
+            var stopped: Bundle? = null
+            while (events.size < 5 || started == null || stopped == null) {
+                val (code, data) = receive()
+                when (code) {
+                    10 -> started = data
+                    11 -> events.add(data)
+                    12 -> {
+                        assertTrue("Worker service stop was not delivered", data.getBoolean("stopped"))
+                        stopped = data
+                    }
+                    else -> fail("Service lifecycle error $code")
+                }
+            }
+            assertEquals(emptyList<String>(), started.getStringArrayList("denied"))
+            assertTrue(started.getBoolean("names") && stopped.getBoolean("name"))
+            assertEquals(listOf("start", "start", "bind", "unbind", "destroy"), events.map { it.getString("step") })
+            assertEquals(listOf("one", "two"), events.take(2).map { it.getString("marker") })
+            assertTrue(events[0].getInt("id") > 0 && events[1].getInt("id") > events[0].getInt("id"))
+            val first = events.first()
+            assertNotEquals(sender, first.getInt("pid"))
+            for (event in events) {
+                assertTrue(event.getBoolean("main"))
+                assertEquals(first.getInt("pid"), event.getInt("pid"))
+                assertEquals(first.getInt("identity"), event.getInt("identity"))
+                assertEquals(File(engine.paths.dataDir(0, peer), "files").absolutePath, event.getString("path"))
+                if (android.os.Build.VERSION.SDK_INT >= 28) assertEquals("$peer:worker", event.getString("process"))
+            }
+            return first
+        }
         var response = receive()
         if (response.first == 3) {
             if (!allow) {
@@ -117,6 +149,11 @@ class GuestPeerTest {
     }
 
     @Test fun crossPackagePagesRespectVisibility() = verifyComponent("Page")
+    @Test fun startedAndBoundServiceSharesWorkerUntilStopAndFinalUnbind() = withPeer { caller, app ->
+        request(caller, "Lifecycle")
+        assertNotNull(engine.processSlots.indexOf(app.processKeyFor("$peer:worker")))
+        assertNull(engine.processSlots.indexOf(app.processKey))
+    }
     @Test fun idleCallerCanBeRemovedAfterItsPageFinishes() = withPeer { caller, _ ->
         val result = request(caller)
         assertNotNull(result.getBundle("first"))

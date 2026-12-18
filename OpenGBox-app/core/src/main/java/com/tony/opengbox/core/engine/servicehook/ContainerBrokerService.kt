@@ -51,9 +51,7 @@ class CrossProcessBroker(
             return true
         }
         val opening = code == CrossProcProtocol.CODE_BIND || code == CrossProcProtocol.CODE_START
-        if (opening && engine.services.resolveForDispatch(
-                request.serviceIntent(), request.callerPackage, target.instanceId,
-            )?.packageName != target.packageName) {
+        if ((opening || code == CrossProcProtocol.CODE_STOP) && !request.matchesService(engine, target)) {
             reply?.writeNoException()
             reply?.writeInt(0)
             return true
@@ -100,7 +98,8 @@ class CrossProcessBroker(
             return true
         }
 
-        val agent = agentFor(processIndex)
+        // A late stop/unbind must never wake a process with no active service.
+        val agent = if (opening) agentFor(processIndex) else agents[processIndex]?.takeIf { it.isBinderAlive }
         if (agent == null) {
             log("broker: 无法连接 :g$processIndex")
             when (code) {
@@ -136,11 +135,11 @@ class CrossProcessBroker(
                 return true
             }
 
-            CrossProcProtocol.CODE_START -> {
+            CrossProcProtocol.CODE_START, CrossProcProtocol.CODE_STOP -> {
                 val ok = BinderCall.transactVoid(
                     agent,
                     CrossProcProtocol.AGENT_DESCRIPTOR,
-                    CrossProcProtocol.CODE_START,
+                    code,
                 ) { CrossProcProtocol.writePayload(it, request) }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)

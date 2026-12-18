@@ -53,6 +53,7 @@ object CrossProcProtocol {
 
     /** 注销死亡观察。 */
     const val CODE_UNWATCH = 6
+    const val CODE_STOP = 7
 
     /** notifier 上的方法：`onDied(targetPackage, className)`。 */
     const val NOTIFIER_CODE_DIED = 1
@@ -68,17 +69,28 @@ object CrossProcProtocol {
         val bindingToken: IBinder? = null,
         val targetUserId: Int = 0,
         val targetInstanceId: Int = 1,
+        val callerInstanceId: Int = if (callerPackage == targetPackage) targetInstanceId else 1,
+        val installationId: String? = null,
+        val foreground: Boolean = false,
     ) {
         init {
-            require(targetUserId >= 0 && targetInstanceId > 0)
+            require(targetUserId >= 0 && targetInstanceId > 0 && callerInstanceId > 0)
             require(intent?.component?.packageName?.let { it == targetPackage } != false)
             require(intent?.`package`?.let { it == targetPackage } != false)
         }
 
         fun target(engine: com.tony.opengbox.core.ContainerEngine) =
             engine.registry.find(targetPackage, targetInstanceId)?.takeIf {
-                it.userId == targetUserId && it.userId == engine.settings.currentUserId
+                it.userId == targetUserId && it.userId == engine.settings.currentUserId &&
+                    (installationId == null || it.installationId == installationId)
             }
+
+        internal fun matchesService(engine: com.tony.opengbox.core.ContainerEngine,
+                                    app: com.tony.opengbox.core.engine.model.InstalledApp): Boolean {
+            val resolved = engine.services.destination(serviceIntent(), callerPackage, callerInstanceId) ?: return false
+            return resolved.app.processKey == app.processKey && resolved.app.installationId == app.installationId &&
+                app.processKeyFor(resolved.process) == slotKey(app)
+        }
 
         /** Both broker and slot must resolve the very same component. Keep
          * implicit requests scoped to the target, even without an explicit class. */
@@ -99,11 +111,14 @@ object CrossProcProtocol {
     }
 
     fun writePayload(data: Parcel, request: Request) {
-        data.writeInt(6) // protocol version; all in-app endpoints upgrade together
+        data.writeInt(7) // protocol version; all in-app endpoints upgrade together
         data.writeString(request.callerPackage)
         data.writeString(request.targetPackage)
         data.writeInt(request.targetUserId)
         data.writeInt(request.targetInstanceId)
+        data.writeInt(request.callerInstanceId)
+        data.writeString(request.installationId)
+        data.writeInt(if (request.foreground) 1 else 0)
         data.writeString(request.className)
         data.writeStrongBinder(request.bindingToken)
         data.writeString(request.processName)
@@ -111,16 +126,20 @@ object CrossProcProtocol {
     }
 
     fun readRequest(data: Parcel): Request {
-        require(data.readInt() == 6) { "Unsupported cross-process request version" }
+        require(data.readInt() == 7) { "Unsupported cross-process request version" }
         val caller = data.readString().orEmpty()
         val target = data.readString().orEmpty()
         val user = data.readInt()
         val instance = data.readInt()
+        val callerInstance = data.readInt()
+        val installation = data.readString()
+        val foreground = data.readInt() == 1
         val className = data.readString()
         val bindingToken = data.readStrongBinder()
         val processName = data.readString()
         val intent = data.readTypedObject(Intent.CREATOR)
-        return Request(caller, target, className, null, intent, processName, bindingToken, user, instance)
+        return Request(caller, target, className, null, intent, processName, bindingToken, user, instance,
+            callerInstance, installation, foreground)
     }
 
     /** 把 Intent 序列化成可跨进程传输的形式（失败返回 null，由调用方降级）。 */
@@ -272,9 +291,11 @@ object BinderCall {
         return try {
             data.writeInterfaceToken(descriptor)
             writeArgs(data)
-            val ok = target.transact(code, data, reply, 0)
+            if (!target.transact(code, data, reply, 0)) return false
             reply.readException()
-            ok
+            // Some older endpoints only acknowledge the transaction. A
+            // service operation can explicitly reject a stale destination.
+            reply.dataAvail() == 0 || reply.readInt() == 1
         } catch (t: Throwable) {
             false
         } finally {

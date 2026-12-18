@@ -1,6 +1,5 @@
 package com.tony.opengbox.core.engine.context
 
-import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -20,7 +19,6 @@ import android.view.Display
 import android.view.LayoutInflater
 import androidx.annotation.RequiresApi
 import com.tony.opengbox.core.engine.gms.proxy.IntegrityBindInterceptor
-import com.tony.opengbox.core.engine.servicehook.ServiceRoute
 import java.io.File
 import java.util.concurrent.Executor
 import com.tony.opengbox.core.engine.client.*
@@ -517,37 +515,9 @@ class GuestContext(
             customConnections.add(conn)
             return true
         }
-        // **同包优先本进程**。
-        //
-        // 原来只看 ServiceRoute.decide 的判定，它会因为"目标包 != 当前包"而走跨进程，
-        // 于是 Play Store 的 BackgroundProcessEndpointService 被转发到 :g2 槽进程 ——
-        // 那里没有 vending 的 Application 上下文，Service 的 onCreate 里的依赖注入
-        // 全部拿不到，bindAndGet 只能返回 null，gRPC 端点起不来，
-        // InstallQueue/Init 永久 PENDING，首页永远转圈（docs/47）。
-        //
-        // 真机上同应用的服务就在同进程创建（除非 manifest 里显式写 android:process）。
-        // 这里先尝试在本进程建；建不出来再退回跨进程。
-        if (bindDeclaredRemoteProcess(service, conn)) return true
-        val targetPkg = service.component?.packageName ?: service.`package`
-        if (targetPkg == guestPackage) {
-            if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
+        return bindGuestService(service, conn) {
+            bindFramework(conn, service) { super.bindService(service, it, flags) }
         }
-        when (routeOf(service)) {
-            ServiceRoute.Kind.SAME_PROCESS ->
-                if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
-
-            ServiceRoute.Kind.CROSS_PROCESS -> {
-                val target = service.component?.packageName ?: service.`package`
-                if (target != null) {
-                    onLog("bindService 跨进程：$target/${service.component?.className}")
-                    crossProc().bind(service, conn, guestPackage, target)
-                    return true
-                }
-            }
-
-            ServiceRoute.Kind.SYSTEM -> Unit
-        }
-        return bindFramework(conn, service) { super.bindService(service, it, flags) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -572,26 +542,9 @@ class GuestContext(
             customConnections.add(conn)
             return true
         }
-        if (bindDeclaredRemoteProcess(service, conn)) return true
-        val targetPkg4 = service.component?.packageName ?: service.`package`
-        if (targetPkg4 == guestPackage) {
-            if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
+        return bindGuestService(service, conn) {
+            bindFramework(conn, service) { super.bindService(service, flags, executor, it) }
         }
-        when (routeOf(service)) {
-            ServiceRoute.Kind.SAME_PROCESS ->
-                if (serviceHost?.bind(service, conn, guestPackage, instanceId) == true) return true
-
-            ServiceRoute.Kind.CROSS_PROCESS -> {
-                val target = service.component?.packageName ?: service.`package`
-                if (target != null) {
-                    crossProc().bind(service, conn, guestPackage, target)
-                    return true
-                }
-            }
-
-            ServiceRoute.Kind.SYSTEM -> Unit
-        }
-        return bindFramework(conn, service) { super.bindService(service, flags, executor, it) }
     }
 
     /**
@@ -612,19 +565,6 @@ class GuestContext(
      * 它**先于** AmHook 的 `bindServiceInstance` 代理命中（同进程 Service 直接在本进程建），
      * 所以只在 AmHook 里拦，槽进程/新进程里的调用会漏过去。
      */
-    private fun bindDeclaredRemoteProcess(service: Intent, conn: ServiceConnection): Boolean {
-        val component = service.component ?: return false
-        if (component.packageName != guestPackage) return false
-        val info = runCatching {
-            val installed = com.tony.opengbox.core.ContainerEngine.get(baseContext).registry.find(guestPackage, instanceId)
-                ?: return false
-            GuestApkFiles.packageInfo(baseContext.packageManager, installed, PackageManager.GET_SERVICES)
-                ?.services?.firstOrNull { it.name == component.className }
-        }.getOrNull() ?: return false
-        val process = info.processName ?: return false
-        if (process == guestPackage || process == android.app.Application.getProcessName()) return false
-        return crossProc().bind(service, conn, guestPackage, guestPackage, instanceId, processName = process)
-    }
     private fun interceptFdlEndpoint(service: Intent, conn: ServiceConnection): Boolean {
         // 判据不能只看 action：gRPC 的 binder 通道有时只 setComponent 不设 action，
         // 那样 service.action 是 null，只看 action 会整条漏掉（实测就是漏了）。
@@ -878,53 +818,55 @@ class GuestContext(
         return null
     }
 
-    private fun routeOf(service: Intent): ServiceRoute.Kind {        val target = service.component?.packageName ?: service.`package`
-        return ServiceRoute.decide(target, guestPackage, containerPackages())
+    /** A container package owns its service namespace, even if a system copy
+     * is installed. Explicit requests for a disabled or restricted service
+     * cannot fall through to that second copy. */
+    private inline fun <T> routeService(
+        service: Intent, denied: T, system: () -> T,
+        local: (GuestServiceHost) -> T,
+        remote: (GuestServiceHost.Destination) -> T,
+    ): T {
+        val selected = if (service.component == null) service.selector ?: service else service
+        val pkg = selected.component?.packageName ?: selected.`package`
+        val host = serviceHost ?: return system()
+        if (pkg != null && pkg != guestPackage && pkg !in containerPackages()) return system()
+        val destination = host.destination(service, guestPackage, instanceId)
+            ?: return if (pkg == null) system() else denied
+        val app = destination.app
+        if (app.userId != (storage?.userId ?: 0) ||
+            (app.packageName == guestPackage && app.instanceId != instanceId)) return denied
+        val process = GuestAppRuntime.requestedProcessName?.takeUnless { it == guestPackage }
+        return if (app.packageName == guestPackage && process == destination.process) local(host)
+            else remote(destination)
     }
 
-    private fun crossProc(): com.tony.opengbox.core.engine.servicehook.CrossProcClient =
-        com.tony.opengbox.core.engine.servicehook.CrossProcClient.of(baseContext) { onLog(it) }
+    private inline fun bindGuestService(service: Intent, conn: ServiceConnection, system: () -> Boolean): Boolean =
+        routeService(service, false, system, { it.bind(service, conn, guestPackage, instanceId) }) { route ->
+            val app = route.app
+            crossProc().bind(Intent(service).setComponent(route.component), conn, guestPackage,
+                app.packageName, app.instanceId, app.userId, route.process, instanceId, app.installationId)
+        }
 
-    // ---- M3.6：容器内 Service 启动/停止 ----
+    private fun crossProc(): CrossProcClient = CrossProcClient.of(baseContext) { onLog(it) }
 
-    override fun startService(service: Intent): ComponentName? {
-        val target = service.component?.packageName ?: service.`package`
-        if (ServiceRoute.decide(target, guestPackage, containerPackages()) == ServiceRoute.Kind.CROSS_PROCESS) {
-            target?.let {
-                onLog("startService 跨进程：$it/${service.component?.className}")
-                crossProc().start(service, guestPackage, it)
-                return ComponentName(it, service.component?.className ?: "")
+    override fun startService(service: Intent): ComponentName? = startRouted(service, false)
+
+    override fun startForegroundService(service: Intent): ComponentName? = startRouted(service, true)
+
+    private fun startRouted(service: Intent, foreground: Boolean): ComponentName? =
+        routeService(service, null, {
+            if (foreground) super.startForegroundService(service) else super.startService(service)
+        }, { it.start(service, guestPackage, instanceId, foreground) }) { route ->
+            route.component.takeIf {
+                crossProc().changeStartedState(service, guestPackage, instanceId, route, start = true, foreground = foreground)
             }
         }
-        serviceHost?.start(service, guestPackage, instanceId)?.let {
-            onLog("startService → 容器内：${it.flattenToShortString()}")
-            return it
-        }
-        return super.startService(service)
-    }
 
-    override fun stopService(service: Intent): Boolean {
-        if (serviceHost?.stop(service) == true) return true
-        return super.stopService(service)
-    }
-
-    /**
-     * `startForegroundService`：与 `startService` 同一条路，但记下"必须先给前台通知"。
-     *
-     * 不覆盖的话会落到宿主 ContextImpl → 系统按宿主包名找组件 → 找不到 → 应用崩在
-     * `Context.startForegroundService()` 这一行（音乐/下载/导航/推送类应用的首屏初始化）。
-     */
-    override fun startForegroundService(service: Intent): ComponentName? {
-        val target = service.component?.packageName ?: service.`package`
-        if (ServiceRoute.decide(target, guestPackage, containerPackages()) == ServiceRoute.Kind.CROSS_PROCESS) {
-            return startService(service)
+    override fun stopService(service: Intent): Boolean =
+        routeService(service, false, { super.stopService(service) },
+            { it.stop(service, guestPackage, instanceId) }) { route ->
+            crossProc().changeStartedState(service, guestPackage, instanceId, route, start = false)
         }
-        serviceHost?.startForegroundService(service, guestPackage, instanceId)?.let {
-            onLog("startForegroundService → 容器内：${it.flattenToShortString()}")
-            return it
-        }
-        return super.startForegroundService(service)
-    }
 
     // Unbinding a connection is voluntary. Never notify unrelated service
     // handlers: WebView drops its initial renderer binding while retaining

@@ -58,6 +58,8 @@ class CrossProcClient(
     fun bind(
         intent: Intent, conn: ServiceConnection?, callerPackage: String, targetPackage: String,
         targetInstanceId: Int = 1, targetUserId: Int = currentUser, processName: String? = null,
+        callerInstanceId: Int = if (callerPackage == targetPackage) targetInstanceId else 1,
+        installationId: String? = null,
     ): Boolean {
         lateinit var binding: Binding
         val notifier = DeathNotifierBinder { _, _ -> notifyDisconnectedOf(binding) }
@@ -71,6 +73,8 @@ class CrossProcClient(
             targetUserId = targetUserId,
             targetInstanceId = targetInstanceId,
             processName = processName,
+            callerInstanceId = callerInstanceId,
+            installationId = installationId,
         )
         val component = ComponentName(targetPackage, intent.component?.className ?: "")
         binding = Binding(request, component, notifier)
@@ -138,25 +142,33 @@ class CrossProcClient(
         return true
     }
 
-    fun start(
-        intent: Intent, callerPackage: String, targetPackage: String,
-        targetInstanceId: Int = 1, targetUserId: Int = currentUser, processName: String? = null,
+    /** Ordering is shared with bind and unbind. The return value indicates
+     * acceptance by this process. Do not block its UI waiting on another app. */
+    internal fun changeStartedState(
+        intent: Intent, callerPackage: String, callerInstanceId: Int,
+        route: com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost.Destination,
+        start: Boolean, foreground: Boolean = false,
     ): Boolean {
-        val snapshot = Intent(intent)
-        val className = intent.component?.className
-        io.execute(ServiceDispatchQueue.Target(targetUserId, targetPackage, targetInstanceId, processName)) {
+        val app = route.app
+        val request = CrossProcProtocol.Request(
+            callerPackage, app.packageName, route.component.className, null,
+            Intent(intent).setComponent(route.component), route.process,
+            targetUserId = app.userId, targetInstanceId = app.instanceId,
+            callerInstanceId = callerInstanceId, installationId = app.installationId, foreground = foreground,
+        )
+        val destination = request.destination()
+        if (!start && !io.hasPending(destination)) {
+            val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+            if (engine.processSlots.indexOf(request.slotKey(app)) == null) return false
+        }
+        io.execute(destination) {
             val b = connectBroker() ?: return@execute
-            BinderCall.transactVoid(
+            val ok = BinderCall.transactVoid(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
-                CrossProcProtocol.CODE_START,
-            ) { data ->
-                CrossProcProtocol.writePayload(data, CrossProcProtocol.Request(
-                    callerPackage, targetPackage, className, null, snapshot, processName,
-                    targetUserId = targetUserId, targetInstanceId = targetInstanceId,
-                ))
-            }
-            log("crossproc: start $targetPackage/$className")
+                if (start) CrossProcProtocol.CODE_START else CrossProcProtocol.CODE_STOP,
+            ) { data -> CrossProcProtocol.writePayload(data, request) }
+            log("crossproc: start=$start ${route.component.flattenToShortString()} ok=$ok")
         }
         return true
     }

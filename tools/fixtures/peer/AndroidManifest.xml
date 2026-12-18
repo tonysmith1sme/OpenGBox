@@ -13,6 +13,7 @@
         <receiver android:name="com.tony.opengbox.peer.Peer$ProtectedReceiver" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
         <receiver android:name="com.tony.opengbox.peer.Peer$DisabledReceiver" android:exported="true" android:enabled="false" />
         <service android:name="com.tony.opengbox.peer.Peer$Endpoint" android:exported="true" />
+        <service android:name="com.tony.opengbox.peer.Peer$WorkerEndpoint" android:process=":worker" android:exported="true" />
         <service android:name="com.tony.opengbox.peer.Peer$PrivateEndpoint" android:exported="false" />
         <service android:name="com.tony.opengbox.peer.Peer$ProtectedEndpoint" android:exported="true" android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
         <service android:name="com.tony.opengbox.peer.Peer$DisabledEndpoint" android:exported="true" android:enabled="false" />

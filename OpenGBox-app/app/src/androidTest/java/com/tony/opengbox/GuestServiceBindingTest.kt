@@ -78,6 +78,29 @@ class GuestServiceBindingTest {
         } finally { assertTrue(client.unbind(conn)) }
     }
 
+    @Test fun staleOrWrongProcessRequestsCannotReserveASlot() {
+        val engine = ContainerEngine.get(context)
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) { copy ->
+            val other = "$pkg:unrelated"
+            val wrong = copy.processKeyFor(other)
+            for (name in listOf(null, other)) {
+                val conn = Connection()
+                val stamp = if (name == null) copy.installationId + "-stale" else copy.installationId
+                try {
+                    val intent = Intent("fixture.DENIED").setComponent(worker).putExtra("reply", callback)
+                    assertTrue(client.bind(intent, conn, pkg, pkg, copy.instanceId, copy.userId, name,
+                        installationId = stamp))
+                    val (component, binder) = requireNotNull(conn.connected.poll(12, TimeUnit.SECONDS))
+                    assertEquals(worker, component)
+                    assertNull(binder)
+                } finally { assertTrue(client.unbind(conn)) }
+            }
+            assertNull(engine.processSlots.indexOf(wrong))
+            assertNull(engine.processSlots.indexOf(copy.processKey))
+            assertTrue(events.isEmpty())
+        }
+    }
+
     private fun expect(event: String, action: String? = null): Bundle {
         val data = requireNotNull(events.poll(6, TimeUnit.SECONDS)) { "Missing $event for $action" }
         assertEquals(event, data.getString("event"))

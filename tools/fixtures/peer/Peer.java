@@ -93,6 +93,45 @@ public class Peer extends ContentProvider {
             report(context, getClass().getSimpleName(), call.getParcelableExtra("reply"), call.getStringExtra("marker"));
         }
     }
+    public static final class WorkerEndpoint extends android.app.Service {
+        private android.os.ResultReceiver reply;
+        private String marker;
+
+        private void emit(String step, int id) {
+            Bundle data = new Bundle();
+            data.putString("step", step);
+            data.putString("marker", marker);
+            data.putInt("id", id);
+            data.putInt("pid", android.os.Process.myPid());
+            data.putInt("identity", System.identityHashCode(this));
+            data.putString("path", getFilesDir().getAbsolutePath());
+            data.putBoolean("main", android.os.Looper.myLooper() == getMainLooper());
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                data.putString("process", android.app.Application.getProcessName());
+            }
+            reply.send(11, data);
+        }
+
+        @Override public int onStartCommand(Intent request, int flags, int startId) {
+            reply = request.getParcelableExtra("reply");
+            marker = request.getStringExtra("marker");
+            emit("start", startId);
+            return START_NOT_STICKY;
+        }
+        @Override public android.os.IBinder onBind(Intent request) {
+            emit("bind", 0);
+            return new android.os.Binder();
+        }
+        @Override public boolean onUnbind(Intent request) {
+            emit("unbind", 0);
+            return false;
+        }
+        @Override public void onDestroy() {
+            emit("destroy", 0);
+            super.onDestroy();
+        }
+    }
+
     public static class Endpoint extends android.app.Service {
         @Override public android.os.IBinder onBind(Intent call) {
             return new android.os.Messenger(new android.os.Handler(getMainLooper(), message -> {

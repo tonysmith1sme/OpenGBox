@@ -61,7 +61,50 @@ class PeerProbe : Activity() {
         super.onDestroy()
     }
 
+    private fun lifecycle(peer: String, reply: ResultReceiver) {
+        val context = applicationContext
+        fun target(cls: String) = Intent().setClassName(peer, "com.tony.opengbox.peer.Peer\$$cls")
+            .putExtra("reply", reply)
+        val denied = listOf("Private", "Disabled", "Protected", "Missing").filter { prefix ->
+            val intent = target(prefix + "Endpoint")
+            try {
+                context.startService(intent) != null || context.stopService(intent)
+            } catch (_: SecurityException) { false }
+        }
+        val request = target("WorkerEndpoint")
+        val first = context.startService(request.putExtra("marker", "one"))
+        val second = context.startService(request.putExtra("marker", "two"))
+        reply.send(10, Bundle().apply {
+            putStringArrayList("denied", ArrayList(denied))
+            putBoolean("names", first == request.component && second == first)
+        })
+        val conn = object : ServiceConnection {
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+            override fun onNullBinding(name: ComponentName) {
+                reply.send(0, Bundle.EMPTY)
+                finish()
+            }
+            override fun onServiceConnected(name: ComponentName, binder: android.os.IBinder) {
+                val stopped = context.stopService(request)
+                reply.send(12, Bundle().apply {
+                    putBoolean("name", name == request.component)
+                    putBoolean("stopped", stopped)
+                })
+                context.unbindService(this)
+                connection = null
+                finish()
+            }
+        }
+        connection = conn
+        if (!context.bindService(request, conn, android.content.Context.BIND_AUTO_CREATE)) {
+            connection = null
+            reply.send(0, Bundle.EMPTY)
+            finish()
+        }
+    }
+
     private fun send(peer: String, kind: String, reply: ResultReceiver) {
+        if (kind == "Lifecycle") return lifecycle(peer, reply)
         require(kind.matches(Regex("(Private|Protected|Disabled)?(Page|Receiver|Endpoint)|Notice")))
         val marker = "${android.os.Process.myPid()}-$kind"
         val remote = Intent().apply {

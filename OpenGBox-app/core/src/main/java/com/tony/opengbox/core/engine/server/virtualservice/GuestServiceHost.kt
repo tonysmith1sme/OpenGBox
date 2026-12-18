@@ -359,14 +359,16 @@ class GuestServiceHost(
 
     // ---------------------------------------------------------------- start/stop
 
-    fun start(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
+    fun start(intent: Intent, callerPackage: String, callerInstanceId: Int = 1, foreground: Boolean = false): ComponentName? {
         if (Looper.myLooper() !== Looper.getMainLooper()) {
             val component = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return null
-            android.os.Handler(Looper.getMainLooper()).post { start(intent, callerPackage, callerInstanceId) }
+            val snapshot = Intent(intent)
+            main.post { start(snapshot, callerPackage, callerInstanceId, foreground) }
             return component
         }
         val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return null
         val r = ensureRunning(resolved, intent) ?: return null
+        if (foreground) markForegroundRequired(resolved)
         return deliverStart(r, intent)
     }
 
@@ -400,10 +402,22 @@ class GuestServiceHost(
         return r.component
     }
 
+    fun stop(intent: Intent, callerPackage: String? = null, callerInstanceId: Int = 1,
+             target: InstalledApp? = null): Boolean {
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            val task = java.util.concurrent.FutureTask { stop(intent, callerPackage, callerInstanceId, target) }
+            if (!main.post(task)) return false
+            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return false
+        return stopRunning(resolved, target)
+    }
+
     @Synchronized
-    fun stop(intent: Intent): Boolean {
-        val resolved = resolveForDispatch(intent, null) ?: return false
+    private fun stopRunning(resolved: ComponentName, target: InstalledApp?): Boolean {
         val r = running[key(resolved)] ?: return false
+        if (!r.started || (target != null && (r.instance.app.processKey != target.processKey ||
+                r.instance.app.installationId != target.installationId))) return false
         r.started = false
         registry.onStopStarted(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0) stopInstance(r)
@@ -470,9 +484,7 @@ class GuestServiceHost(
 
     /** 启动方式（`startForegroundService` 必须比 `startService` 更早给出前台通知才不算违规）。 */
     fun startForegroundService(intent: Intent, callerPackage: String, callerInstanceId: Int = 1): ComponentName? {
-        val cn = start(intent, callerPackage, callerInstanceId) ?: return null
-        markForegroundRequired(cn)
-        return cn
+        return start(intent, callerPackage, callerInstanceId, foreground = true)
     }
 
     private val foregroundRequired = HashSet<String>()
@@ -511,18 +523,19 @@ class GuestServiceHost(
     fun bindAndGet(intent: Intent, callerPackage: String): IBinder? =
         bindResolved(intent, callerPackage)?.binder
 
-    fun bindResolved(intent: Intent, callerPackage: String, target: InstalledApp? = null): RemoteBinding? {
+    fun bindResolved(intent: Intent, callerPackage: String, target: InstalledApp? = null,
+                     callerInstanceId: Int = target?.instanceId ?: 1): RemoteBinding? {
         // Never hold the host monitor on a Binder thread while waiting for main.
         // Guest Application/providers can synchronously start another service.
         if (Looper.myLooper() !== Looper.getMainLooper()) {
             val task = java.util.concurrent.FutureTask<RemoteBinding?> {
-                bindResolved(intent, callerPackage, target)
+                bindResolved(intent, callerPackage, target, callerInstanceId)
             }
             if (!android.os.Handler(Looper.getMainLooper()).post(task)) return null
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId = target?.instanceId ?: 1) ?: run {
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: run {
             log("crossproc: 无法解析目标（caller=$callerPackage action=${intent.action}）")
             return null
         }
@@ -545,16 +558,20 @@ class GuestServiceHost(
 
 
     /** 跨进程 startService：只起不回调。 */
-    fun startAndForget(intent: Intent, callerPackage: String, target: InstalledApp? = null): Boolean {
+    fun startAndForget(intent: Intent, callerPackage: String, target: InstalledApp? = null,
+                       callerInstanceId: Int = target?.instanceId ?: 1, foreground: Boolean = false): Boolean {
         if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val task = java.util.concurrent.FutureTask<Boolean> { startAndForget(intent, callerPackage, target) }
+            val task = java.util.concurrent.FutureTask<Boolean> {
+                startAndForget(intent, callerPackage, target, callerInstanceId, foreground)
+            }
             if (!main.post(task)) return false
             return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
         }
         return synchronized(this) {
-        val resolved = resolveForDispatch(intent, callerPackage, target?.instanceId ?: 1) ?: return false
+        val resolved = resolveForDispatch(intent, callerPackage, callerInstanceId) ?: return false
         if (target != null && target.packageName != resolved.packageName) return false
         val r = ensureRunning(resolved, intent, target) ?: return false
+        if (foreground) markForegroundRequired(resolved)
         deliverStart(r, intent)
         true
         }
@@ -1007,21 +1024,28 @@ class GuestServiceHost(
 
     /** The package query and the eventual bind/start must agree on filters,
      * component state and exported visibility. Never guess from a class suffix. */
-    fun resolveForDispatch(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
+    fun resolveForDispatch(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? =
+        destination(intent, callerPackage, callerInstanceId)?.component
+
+    internal data class Destination(val app: InstalledApp, val component: ComponentName, val process: String?)
+
+    internal fun destination(intent: Intent, callerPackage: String?, callerInstanceId: Int): Destination? {
         val selected = if (intent.component == null) intent.selector ?: intent else intent
         val explicit = selected.component
         val pkg = explicit?.packageName ?: selected.`package` ?: callerPackage ?: return null
         val owner = callerPackage ?: GuestAppRuntime.processApp?.packageName ?: pkg
         val base = hostContext.packageManager
         val lookup = lookupFor(owner, callerInstanceId)
-        fun resolveDeclared(request: Intent): ComponentName? {
+        fun resolveDeclared(request: Intent): Destination? {
             // A visible service is not necessarily bindable. The broker and
             // the receiving process both resolve with the original caller.
             val found = GuestManifestQuery.query(lookup.pm, base, lookup.state, request, 0,
                 GuestManifestQuery.Kind.SERVICE)?.asSequence()?.mapNotNull { it.serviceInfo }
                 ?.firstOrNull { it.packageName == owner || (it.exported && it.permission.isNullOrBlank()) }
                 ?: return null
-            return ComponentName(found.packageName, found.name)
+            val app = lookup.state.installed(found.packageName) ?: return null
+            val process = found.processName?.takeUnless { it.isBlank() || it == app.packageName }
+            return Destination(app, ComponentName(found.packageName, found.name), process)
         }
         // Some dispatchers use DummyService as an explicit placeholder for
         // action-based resolution. Only substitute an actual declared match.

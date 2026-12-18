@@ -98,6 +98,8 @@
         <service android:name=".RemoteWebViewGuestService" android:exported="false" android:process=":webview" />
         <service android:name=".ProbeJobService" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".WorkerJobService" android:exported="false" android:process=":job"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".PendingGuestReceiver" android:exported="false">
             <intent-filter android:priority="3">
                 <action android:name="fixture.IMPLICIT" />

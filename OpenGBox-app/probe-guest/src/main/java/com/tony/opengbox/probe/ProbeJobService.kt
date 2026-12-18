@@ -5,9 +5,16 @@ import android.app.job.JobService
 import java.io.File
 
 /** The test reads the result from each instance's own private directory. */
-class ProbeJobService : JobService() {
+class WorkerJobService : ProbeJobService()
+
+open class ProbeJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val marker = params.extras.getString("marker") ?: return false
+        if (marker == "worker") {
+            val process = if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else "legacy"
+            record(params, marker, listOf(javaClass.simpleName, process))
+            return false
+        }
         if (marker == "async" || marker == "work") {
             android.os.Handler(mainLooper).postDelayed({
                 val details = mutableListOf<String>()
