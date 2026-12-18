@@ -71,6 +71,7 @@ class InstrumentationProxy(
             val instance = GuestAppRuntime.get(app, hostContext) {
                 Logger.i("instrumentation: $it")
             }
+            instance.refreshLocales(engine)
             android.util.Log.i(
                 "OpenGBoxTrace",
                 "instrumentation.newActivity: ${className?.substringAfterLast('.')} → $target（${app.packageName}）",

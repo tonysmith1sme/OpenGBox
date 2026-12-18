@@ -193,6 +193,7 @@ fun OpenGBoxApp(
 
         AppDetailSheet(
             app = app,
+            localeStore = engine.guestLocales,
             onDismiss = { detail = null },
             onLaunch = {
                 vm.launch(app)

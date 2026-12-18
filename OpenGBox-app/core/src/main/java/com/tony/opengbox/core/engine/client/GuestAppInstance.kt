@@ -45,6 +45,12 @@ class GuestAppInstance(
     val application: android.app.Application,
     val componentFactory: GuestComponentFactory,
 ) {
+    /** Reload when a new screen or service enters an already running slot. */
+    fun refreshLocales(engine: ContainerEngine) {
+        val override = engine.guestLocales.get(app)
+        context.applyLanguage(override, engine.deviceProfile().locale)
+    }
+
     /** 供 `ActivityInfo/ServiceInfo.applicationInfo` 填的公共字段。 */
     fun fillApplicationInfo(info: ApplicationInfo) {
         info.sourceDir = apk.absolutePath
@@ -71,12 +77,12 @@ object GuestAppRuntime {
 
     val processOwner: String? get() = processApp?.packageName
 
-    // 键是 instanceKey（多开时同一包名的不同实例必须各自一份）
+    // Include the virtual user even if an instance number is reused.
     private val instances = InstanceInitialization<GuestAppInstance>()
 
     @Synchronized
     fun get(app: InstalledApp, hostContext: Context, log: (String) -> Unit = {}): GuestAppInstance {
-        return instances.get(app.instanceKey) { publish ->
+        return instances.get(app.processKey) { publish ->
             val first = processApp == null
             if (first) processApp = app
             try {
@@ -135,9 +141,7 @@ object GuestAppRuntime {
         // 3) 独立 Resources + 设备环境（Locale / 机型）
         val resources = buildResources(apks, host, log)
         val profile = engine.deviceProfile()
-        if (DeviceEnvInjector.applyLocale(resources, profile)) {
-            log("设备环境：Locale=${profile.locale}")
-        }
+        val override = engine.guestLocales.get(app)
         // 机型模板 → Build.*（只改本进程；SDK_INT/RELEASE 不动）
         runCatching {
             val build = DeviceEnvInjector.applyBuild(profile)
@@ -270,6 +274,7 @@ object GuestAppRuntime {
                 .getOrDefault(com.tony.opengbox.core.engine.spoof.SpoofConfig.DEFAULT),
             onLog = log,
         )
+        context.applyLanguage(override, profile.locale)
 
         val componentFactory = GuestComponentFactory(loader,
             host.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_META_DATA)?.applicationInfo)

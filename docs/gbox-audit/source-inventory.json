@@ -165,7 +165,8 @@
     "sha256": "d42929cea99996c9baad1276eaa484559554a4e800264b9c3b8d88f7c164112c",
     "bytes": 49532,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected lifecycle audit. Lines 95-149 apply the first language before YouTube Settings creation, 166-175 reapply Chrome settings on destruction, 416 calls o2.k before guest creation. Recovered f(Bundle) via SIMPLE:739 sets the guest loader when absent. Other instrumentation hooks, default locale and saved state propagation need independent tests."
   },
   {
     "source": "client/hook/service/wifi/a.java",
@@ -4865,7 +4866,8 @@
     "sha256": "fa40346158bf89f5fb950f9ee1b941c4c4b11fbc6c18959abe115cf714bdb5fa",
     "bytes": 2129,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Locale manager wrapper reads the virtual app and system locale lists, delegates per-user overrides and catches errors on some reads. OpenGBox currently exposes resource preferences in the host UI. Direct LocaleManager calls and overrideLocaleConfig still need separate coverage."
   },
   {
     "source": "context/systemservice/o.java",
@@ -5853,7 +5855,8 @@
     "sha256": "f022a5e4ca18ea297c7b8d4d5280a7fa1e25570db0baf38a2e363727e3521d2d",
     "bytes": 12999,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "ConfigurationHelper compares persisted languages with the current Configuration. h/k/l adjust resources and Activity/Application, e sets Chrome process LocaleList, g/j skip selected Chrome configuration transactions. Implemented scoped resource propagation without process-global defaults. Client transactions and live rotation still open."
   },
   {
     "source": "p000/o3.java",

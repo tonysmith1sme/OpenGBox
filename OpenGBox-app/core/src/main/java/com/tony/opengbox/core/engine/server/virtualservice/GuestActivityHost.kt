@@ -111,7 +111,7 @@ class GuestActivityHost(private val host: Activity) {
     fun dispatchConfigurationChanged(newConfig: android.content.res.Configuration): Boolean {
         val activity = guest ?: return false
         return runCatching {
-            activity.onConfigurationChanged(newConfig)
+            activity.onConfigurationChanged(guestContext?.applyGuestConfiguration(newConfig) ?: newConfig)
             // guest 的视图树也要重新测量，否则会沿用旧尺寸
             activity.window?.decorView?.requestLayout()
             logLine("onConfigurationChanged(orientation=${newConfig.orientation})")
@@ -240,6 +240,7 @@ class GuestActivityHost(private val host: Activity) {
 
             // 1) 应用级实例（存储/native 库/ClassLoader/Resources/Application，Activity 与 Service 共享）
             val instance = GuestAppRuntime.get(app, host) { logLine(it) }
+            instance.refreshLocales(engine)
             logLine("ClassLoader: ${instance.loader.javaClass.simpleName}")
             guestContext = instance.context
             // Service 宿主：让 guest 的 Context.bindService 能打到容器内的 microG 等服务

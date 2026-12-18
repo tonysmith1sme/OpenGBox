@@ -64,13 +64,21 @@ class GuestServiceBindingTest {
         val original = requireNotNull(engine.registry.find(pkg, 1))
         withProbeCopy(engine, original) { copy ->
             val instance = copy.instanceId
+            val before = engine.guestLocales.get(original)
+            val hostLocales = context.resources.configuration.locales
+            val tags = if (before.startsWith("zh-Hant-TW")) "fr-CA,en-US" else "zh-Hant-TW,en-US"
+            engine.guestLocales.set(copy, tags)
             val one = Connection()
             val two = Connection()
             try {
                 val first = bind(one, "original")
                 val firstDir = expect("bind", "original").getString("directory")
                 val second = bind(two, "copy", instance)
-                val copyDir = expect("bind", "copy").getString("directory")
+                val result = expect("bind", "copy")
+                val copyDir = result.getString("directory")
+                assertEquals(tags, result.getString("locales"))
+                assertEquals(before, engine.guestLocales.get(original))
+                assertEquals(hostLocales, context.resources.configuration.locales)
                 assertNotEquals(first, second)
                 assertNotEquals(firstDir, copyDir)
                 assertEquals(java.io.File(engine.paths.dataDir(copy.userId, pkg, instance), "files").absolutePath, copyDir)

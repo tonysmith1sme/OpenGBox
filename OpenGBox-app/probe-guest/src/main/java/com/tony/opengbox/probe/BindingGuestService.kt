@@ -16,6 +16,7 @@ class BindingGuestService : Service() {
             putString("event", event)
             putString("action", intent?.action)
             putString("directory", filesDir.absolutePath)
+            putString("locales", resources.configuration.locales.toLanguageTags())
         })
     }
 

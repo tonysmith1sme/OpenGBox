@@ -5,7 +5,8 @@ import android.content.res.Resources
 import android.os.Build
 import com.tony.opengbox.core.engine.model.DeviceProfile
 import com.tony.opengbox.core.engine.reflect.HiddenApi
-import java.util.Locale
+import android.os.LocaleList
+import com.tony.opengbox.core.storage.GuestLocaleStore
 
 /**
  * 设备环境注入（M3 的 Java 层部分）。
@@ -30,14 +31,14 @@ object DeviceEnvInjector {
         val note: String,
     )
 
-    fun applyLocale(resources: Resources, profile: DeviceProfile): Boolean {
-        val parts = profile.locale.split("-", "_")
-        if (parts.isEmpty() || parts[0].isBlank()) return false
-        val locale = if (parts.size > 1) Locale(parts[0], parts[1]) else Locale(parts[0])
-
+    fun applyLocale(resources: Resources, tags: String): Boolean {
+        if (tags.isBlank()) return false
         return runCatching {
+            val locales = LocaleList.forLanguageTags(GuestLocaleStore.normalize(tags))
+            if (locales.isEmpty) return false
+            if (resources.configuration.locales == locales) return true
             val cfg = Configuration(resources.configuration)
-            cfg.setLocale(locale)
+            cfg.setLocales(locales)
             @Suppress("DEPRECATION")
             resources.updateConfiguration(cfg, resources.displayMetrics)
             true

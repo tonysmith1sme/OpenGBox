@@ -112,6 +112,34 @@ class GuestContext(
     override fun getResources(): Resources = guestResources
     override fun getAssets(): AssetManager = guestResources.assets
 
+    @Volatile private var pinnedTags: String = ""
+    private var previouslyPinned = false
+
+    /** Change only this application's Resources. Other guests and the host may
+     * share the process, so changing the JVM default would affect them too. */
+    internal fun applyLanguage(override: String, profile: String) {
+        val tags = override.ifBlank { profile }
+        pinnedTags = tags
+        if (tags.isNotBlank()) {
+            DeviceEnvInjector.applyLocale(guestResources, tags)
+        } else if (previouslyPinned) {
+            DeviceEnvInjector.applyLocale(guestResources, baseContext.resources.configuration.locales.toLanguageTags())
+        }
+        previouslyPinned = tags.isNotBlank()
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun applyGuestConfiguration(incoming: Configuration): Configuration {
+        val adjusted = Configuration(incoming)
+        val tags = pinnedTags
+        if (tags.isNotBlank()) {
+            runCatching { com.tony.opengbox.core.storage.GuestLocaleStore.normalize(tags) }.getOrNull()
+                ?.let { adjusted.setLocales(android.os.LocaleList.forLanguageTags(it)) }
+        }
+        guestResources.updateConfiguration(adjusted, guestResources.displayMetrics)
+        return adjusted
+    }
+
     // Views query this on every construction. Parsing the APK here per call can
     // stall a large layout for minutes. Keep the snapshot with this loaded app,
     // like ContextImpl, and leave explicit PackageManager queries uncached.

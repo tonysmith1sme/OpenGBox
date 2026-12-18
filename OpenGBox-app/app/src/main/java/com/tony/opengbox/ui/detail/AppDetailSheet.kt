@@ -39,6 +39,7 @@ import com.tony.opengbox.ui.components.AppIcon
 @Composable
 fun AppDetailSheet(
     app: InstalledApp,
+    localeStore: com.tony.opengbox.core.storage.GuestLocaleStore,
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onUninstall: () -> Unit,
@@ -86,27 +87,28 @@ fun AppDetailSheet(
             InfoRow("启动组件", app.launchComponent ?: "未识别")
             InfoRow("签名", app.signatures.firstOrNull()?.take(16)?.plus("…") ?: "无")
 
-            Spacer(Modifier.height(8.dp))
+            AppLanguage(app, localeStore)
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onAddShortcut, modifier = Modifier.weight(1f)) {
-                Text("添加到桌面")
-            }
-            Button(onClick = onLaunch, modifier = Modifier.weight(1f)) {
+                Button(onClick = onLaunch, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("打开")
                 }
                 OutlinedButton(onClick = onClone, modifier = Modifier.weight(1f)) {
-                Text("多开")
+                    Text("多开")
+                }
             }
-            OutlinedButton(onClick = onUninstall, modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = onAddShortcut, modifier = Modifier.weight(1f)) {
+                    Text("添加到桌面")
+                }
+                OutlinedButton(onClick = onUninstall, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("移除")
                 }
             }
-
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text("关闭")
             }
