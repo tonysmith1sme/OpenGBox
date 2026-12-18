@@ -276,6 +276,22 @@ class ContainerEngine private constructor(context: Context) {
     @Volatile
     private var serviceTapResult: com.tony.opengbox.core.engine.systemservice.SystemServiceTapInstaller.Result? = null
 
+    internal fun guestDestination(
+        pkg: String,
+        owner: com.tony.opengbox.core.engine.model.InstalledApp?,
+        caller: String? = null,
+    ): com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target? {
+        val installed = if (owner?.packageName == pkg) registry.find(pkg, owner.instanceId) else registry.find(pkg)
+        val app = installed?.takeIf { it.userId == registryUser && (owner == null || it.userId == owner.userId) }
+            ?: return null
+        val index = processSlots.assignExclusive(
+            app.processKey, com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
+        ) ?: return null
+        return com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
+            pkg, app.instanceId, app.userId, index, owner?.instanceKey ?: caller ?: appContext.packageName,
+        )
+    }
+
     /**
      * 安装框架 Hook（幂等）。
      *
@@ -297,19 +313,17 @@ class ContainerEngine private constructor(context: Context) {
         val hook = com.tony.opengbox.core.engine.systemservice.AmHook(
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
-            // Resolve the instance and the slot from a single registry record.
-            pendingTarget = target@{ pkg, caller ->
-                val owner = com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp
-                val installed = if (owner?.packageName == pkg) {
-                    registry.find(pkg, owner.instanceId)?.takeIf { it.userId == owner.userId }
-                } else registry.find(pkg)
-                val app = installed ?: return@target null
-                val index = processSlots.assignExclusive(
-                    app.processKey, com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
-                ) ?: return@target null
-                com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
-                    pkg, app.instanceId, app.userId, index, owner?.instanceKey ?: caller ?: appContext.packageName,
-                )
+            pendingTarget = { pkg, caller ->
+                guestDestination(pkg, com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp, caller)
+            },
+            activityPackages = {
+                val runtime = com.tony.opengbox.core.engine.client.GuestAppRuntime
+                val owner = runtime.processApp
+                owner?.let { runtime.peek(it.processKey)?.packageManager }
+                    ?: com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(
+                        appContext.packageManager,
+                        gmsPackageState().let { if (owner == null) it else it.forCaller(owner) },
+                    )
             },
             hostingEnabled = { runCatching { settings.activityThreadHosting }.getOrDefault(false) },
             log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },

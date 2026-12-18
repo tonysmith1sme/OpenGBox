@@ -13,6 +13,7 @@ import com.tony.opengbox.core.engine.client.GuestAppRuntime
 import com.tony.opengbox.core.engine.client.*
 import com.tony.opengbox.core.engine.proxy.*
 import com.tony.opengbox.core.engine.logger.Logger
+import com.tony.opengbox.core.engine.systemservice.PendingIntentRoute
 
 /**
  * Instrumentation 代理（对应 GBox `com.vlite.sdk.application.InstrumentationProxy`）。
@@ -74,6 +75,13 @@ class InstrumentationProxy(
             val app = engine.registry.find(guestPkg, intent?.getIntExtra(EXTRA_INSTANCE, 1) ?: 1)
                 ?.takeIf { it.userId == engine.settings.currentUserId }
                 ?: error("guest 不在容器库：$guestPkg")
+            val envelope = requireNotNull(intent)
+            require(envelope.getIntExtra(PendingIntentRoute.KEY_USER, app.userId) == app.userId)
+            if (envelope.hasExtra(PendingIntentRoute.KEY_SLOT)) {
+                val slot = envelope.getIntExtra(PendingIntentRoute.KEY_SLOT, 0)
+                require(engine.processSlots.indexOf(app.processKey) == slot &&
+                    className == StubRegistry.activityClass(slot))
+            }
             val instance = GuestAppRuntime.get(app, hostContext) {
                 Logger.i("instrumentation: $it")
             }
@@ -82,9 +90,10 @@ class InstrumentationProxy(
                 "OpenGBoxTrace",
                 "instrumentation.newActivity: ${className?.substringAfterLast('.')} → $target（${app.packageName}）",
             )
-            val envelope = requireNotNull(intent)
             val original = GuestIntentEnvelope.restore(envelope, instance.loader)
-            instance.componentFactory.activity(instance.loader, target, original).also { pages[it] = instance }
+            val info = instance.packageManager.getActivityInfo(android.content.ComponentName(guestPkg, target), 0)
+            instance.componentFactory.activity(instance.loader, info.targetActivity ?: target, original)
+                .also { pages[it] = instance }
         }.getOrElse { t ->
             android.util.Log.i(
                 "OpenGBoxTrace",
@@ -250,6 +259,7 @@ class InstrumentationProxy(
         }
         val owner = instance.app
         if (LaunchClassResolver.guestPackage(intent) != owner.packageName ||
+            intent.getIntExtra(PendingIntentRoute.KEY_USER, owner.userId) != owner.userId ||
             intent.getIntExtra(EXTRA_INSTANCE, 1) != owner.instanceId) return
         val original = GuestIntentEnvelope.restore(intent, instance.loader)
         base.callActivityOnNewIntent(activity, original)

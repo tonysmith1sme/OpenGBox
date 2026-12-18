@@ -46,6 +46,21 @@ class PendingGuestDeliveryTest {
         }
     }
     @Test fun directPackageBroadcast() = send("direct", true)
+    @Test fun applicationContextPreservesActivityPayload() = send("screenContext")
+    @Test fun activityResolvesAPackageScopedAlias() = send("screenActivityAlias")
+    @Test fun missingPackageLinksDoNotLaunchAnUnrelatedScreen() {
+        send("screenContextMissing")
+        send("screenActivityMissing")
+    }
+    @Test fun applicationContextLaunchesAStack() = send("screenContextStack")
+    @Test fun activityLaunchesAStack() = send("screenActivityStack")
+    @Test fun launchingFromACloneKeepsThePrivateDirectoryAndActivityClassLoader() {
+        val engine = ContainerEngine.get(context)
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) {
+            send("screenContextAlias", instance = it.instanceId)
+            send("screenActivity", instance = it.instanceId)
+        }
+    }
     @Test fun guestReceivesSuccessfulInstallResult() = send("install")
     @Test fun guestReceivesFailedInstallResult() = send("invalidInstall")
     @Test fun reinstallOfTemporaryCopyPreservesItsDataAndOriginalRegistration() {
@@ -121,6 +136,31 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        if (kind.startsWith("screen")) {
+            if (kind.endsWith("Missing")) {
+                assertEquals(created.second.getString("error"), 7, created.first)
+                return
+            }
+            fun checkPage(result: Pair<Int, Bundle>, alias: Boolean) {
+                assertEquals(result.second.getString("error"), 2, result.first)
+                with(result.second) {
+                    assertEquals(if (alias) "$pkg.AliasEntry" else "$pkg.StateGuestActivity", getString("component"))
+                    assertEquals(if (alias) "fixture.ALIAS" else "fixture.IMPLICIT", getString("action"))
+                    assertEquals("guest-$request", getString("marker"))
+                    assertEquals("clip-$request", getString("clip"))
+                    assertEquals("creator", getString("fixed"))
+                    assertEquals("text/plain", getString("type"))
+                    assertEquals("fixture://pending/$request", getString("data"))
+                    assertEquals(java.io.File(engine.paths.dataDir(app.userId, pkg, instance), "files").absolutePath,
+                        getString("directory"))
+                    assertFalse(getBoolean("hostExtras"))
+                }
+            }
+            val stack = kind.endsWith("Stack")
+            checkPage(created, kind.endsWith("Alias") || stack)
+            if (stack) checkPage(requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "Back stack lost its parent" }, false)
+            return
+        }
         if (kind == "launch") {
             assertEquals(created.second.getString("error"), 5, created.first)
             val sender = requireNotNull(created.second.getParcelable<android.content.IntentSender>("sender"))

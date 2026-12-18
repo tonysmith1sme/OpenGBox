@@ -39,6 +39,32 @@ class PendingGuestActivity : Activity() {
             .putExtra("reply", reply)
             .putExtra("fixed", "creator")
         try {
+            if (kind?.startsWith("screen") == true) {
+                val requestFrom = if (kind.startsWith("screenContext")) applicationContext else this
+                val page = Intent(callback).apply {
+                    setClass(this@PendingGuestActivity, StateGuestActivity::class.java)
+                    action = "fixture.IMPLICIT"
+                    clipData = android.content.ClipData.newPlainText("fixture", "clip-$request")
+                    putExtra("page-marker", ScreenMarker("guest-$request"))
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                }
+                val alias = Intent(page).setComponent(null).setPackage(packageName).setAction("fixture.ALIAS")
+                when {
+                    kind.endsWith("Missing") -> {
+                        try {
+                            requestFrom.startActivity(alias.setAction("fixture.MISSING"))
+                            reply.send(-1, Bundle().apply { putString("error", "Unmatched page launched") })
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            reply.send(7, Bundle.EMPTY)
+                        }
+                    }
+                    kind.endsWith("Stack") -> requestFrom.startActivities(arrayOf(page, alias.setFlags(0)))
+                    kind.endsWith("Alias") -> requestFrom.startActivity(alias)
+                    else -> requestFrom.startActivity(page)
+                }
+                return
+            }
             if (kind?.startsWith("implicit") == true || kind == "alias" || kind == "direct") {
                 callback.component = null
                 callback.setPackage(packageName)

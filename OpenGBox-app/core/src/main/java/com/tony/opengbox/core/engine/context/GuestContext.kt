@@ -923,51 +923,33 @@ class GuestContext(
 
     // ---- M2 续：Activity 跳转（Context 路径）----
 
-    override fun startActivity(intent: Intent) {
-        startActivity(intent, null)
+    private fun routeActivity(intent: Intent): Intent {
+        val pkg = intent.component?.packageName ?: intent.`package` ?: return Intent(intent)
+        if (pkg != guestPackage && pkg !in containerPackages()) return Intent(intent)
+        val engine = com.tony.opengbox.core.ContainerEngine.get(baseContext)
+        val caller = engine.registry.find(guestPackage, instanceId)
+            ?.takeIf { it.userId == (storage?.userId ?: 0) }
+            ?: throw ActivityNotFoundException("Guest is no longer installed")
+        val target = engine.guestDestination(pkg, caller)
+            ?: throw ActivityNotFoundException("No guest activity slot for $pkg")
+        return com.tony.opengbox.core.engine.systemservice.GuestActivityLaunch.wrap(
+            intent, baseContext.packageName, target, packageManager, engine.settings.activityThreadHosting,
+        )
     }
+
+    override fun startActivity(intent: Intent) = startActivity(intent, null)
 
     override fun startActivity(intent: Intent, options: android.os.Bundle?) {
-        val target = intent.component
-        if (target != null && target.packageName == guestPackage) {
-            // guest 内部页面：同一个窗口里再叠一页。
-            // 必须用**本进程对应的槽位页**（affinity `win.gN`），这样新页落在 guest 应用
-            // 自己的 task 里 —— 用 ProxyActivity 会跑到主进程/宿主 task，后台就变成两个窗口了。
-            val slot = com.tony.opengbox.core.engine.proxy.SlotProcesses
-                .currentIndex(baseContext.packageName)
-            val proxy = Intent().apply {
-                if (slot > 0) {
-                    component = com.tony.opengbox.core.engine.proxy.SlotProcesses
-                        .componentForIndex(baseContext.packageName, slot)
-                } else {
-                    setClassName(baseContext, ProxyActivity::class.java.name)
-                }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (intent.flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK != 0) {
-                    addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                }
-                putExtra(ProxyActivity.EXTRA_PACKAGE, guestPackage)
-                putExtra(ProxyActivity.EXTRA_COMPONENT, target.flattenToString())
-            }
-            onLog("startActivity → 容器页（槽位 $slot）：${target.flattenToShortString()}")
-            runCatching { baseContext.startActivity(proxy) }
-                .onFailure { onLog("启动容器页失败：${it.javaClass.simpleName}") }
-            return
-        }
-
-        // 目标在容器外：交给宿主
-        onLog(
-            "startActivity → 宿主：comp=${intent.component?.flattenToShortString() ?: "(无)"} " +
-                "action=${intent.action} pkg=${intent.`package`}",
-        )
-        runCatching {
-            baseContext.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
-        }.onFailure {
-            if (it is ActivityNotFoundException) onLog("容器外没有可处理的应用：${intent.action}")
-            else onLog("宿主 startActivity 失败：${it.javaClass.simpleName}: ${it.message}")
-        }
+        baseContext.startActivity(routeActivity(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
     }
 
+    override fun startActivities(intents: Array<out Intent>) = startActivities(intents, null)
+
+    override fun startActivities(intents: Array<out Intent>, options: android.os.Bundle?) {
+        val stack = intents.map(::routeActivity).toTypedArray()
+        stack.firstOrNull()?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        baseContext.startActivities(stack, options)
+    }
     /** guest 的 LayoutInflater 必须绑定 guest Resources，否则布局里的自定义 View 找不到。 */
     fun inflater(): LayoutInflater = guestInflater
 

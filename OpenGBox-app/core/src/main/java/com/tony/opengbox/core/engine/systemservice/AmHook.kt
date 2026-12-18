@@ -25,6 +25,7 @@ class AmHook(
     private val containerPackages: () -> Set<String>,
     /** Resolve explicit activity and delayed callback destinations together. */
     private val pendingTarget: (String, String?) -> PendingIntentRoute.Target?,
+    private val activityPackages: () -> android.content.pm.PackageManager,
     /**
      * 容器内 Service 宿主（前台服务 / 自停的回调目标）。
      *
@@ -650,81 +651,43 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         val pipResult = interceptPictureInPicture(method, args, label)
         if (pipResult !== FORWARD) return pipResult
 
-        if (!method.name.startsWith("startActivity")) return null
-        val intentIdx = args.indexOfFirst { it is Intent }
-        if (intentIdx < 0) return null
-        val original = args[intentIdx] as? Intent ?: return null
-
+        val stack = method.name == "startActivities" || method.name == "startActivitiesAsUser"
+        if (!stack && (!method.name.startsWith("startActivity") || method.name == "startActivityIntentSender")) return null
+        val idx = if (stack) method.parameterTypes.indexOfFirst { it == Array<Intent>::class.java }
+            else args.indexOfFirst { it is Intent }
+        if (idx < 0) return null
         val containers = containerPackages()
-        val callingIdx = args.indexOfFirst { it is String && it in containers }
-        val spec = IntentSpec(
-            componentPackage = original.component?.packageName,
-            componentClass = original.component?.className,
-            action = original.action,
-            callingPackage = callingIdx.takeIf { it >= 0 }?.let { args[it] as? String },
-            packageName = original.`package`,
-        )
-
-        when (val route = GuestIntentRouter.route(spec, containers, hostPackage)) {
-            IntentRoute.PassThrough -> {
-                log(". 放行: comp= " +
-                    "action= pkg= caller=")
-                // 仍需把"guest 自称的 callingPackage"改成宿主包名，否则 AMS 会拒绝
-                if (callingIdx >= 0) args[callingIdx] = hostPackage
-                return null
-            }
-
-            is IntentRoute.Guest -> {
-                val proxyIntent = buildProxyIntent(route, original)
-                if (proxyIntent == null) {
-                    log("$label.${method.name} 改写失败（无法序列化原始 Intent），放行")
-                    return null
-                }
-                args[intentIdx] = proxyIntent
-                if (callingIdx >= 0) args[callingIdx] = hostPackage
-                com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.bump()
-                log(
-                    "$label.${method.name} 容器跳转：${route.guestPackage}/${route.componentClass ?: "(默认)"} " +
-                        "→ ProxyActivity",
-                )
-                return null
-            }
+        val calling = args.indexOfFirst { it is String && it in containers }
+        val caller = if (calling < 0) null else args[calling] as String
+        var changed = false
+        fun route(original: Intent): Intent {
+            val spec = IntentSpec(original.component?.packageName, original.component?.className,
+                original.action, caller, original.`package`)
+            val guest = GuestIntentRouter.route(spec, containers, hostPackage) as? IntentRoute.Guest
+                ?: return original
+            val target = pendingTarget(guest.guestPackage, null)
+                ?: throw android.content.ActivityNotFoundException("No guest destination")
+            changed = true
+            return GuestActivityLaunch.wrap(original, hostPackage, target, activityPackages(), hostingEnabled())
         }
+        // Construct the entire stack first so a failed entry never partially launches.
+        try {
+            args[idx] = if (stack) {
+                val inputs = args[idx] as? Array<*> ?: return null
+                inputs.map { route(it as? Intent ?: return null) }.toTypedArray()
+            } else route(args[idx] as? Intent ?: return null)
+        } catch (_: android.content.ActivityNotFoundException) {
+            return if (method.returnType == Integer.TYPE) -92 else FrameworkProxy.THROW
+        } catch (_: SecurityException) {
+            return if (method.returnType == Integer.TYPE) -94 else FrameworkProxy.THROW
+        }
+        if (calling >= 0) args[calling] = hostPackage
+        if (changed) {
+            ContainerLaunchSignal.bump()
+            log("$label.${method.name} 已解析容器页面")
+        }
+        return null
     }
-
-    private fun buildProxyIntent(route: IntentRoute.Guest, original: Intent): Intent? {
-        val encoded = runCatching {
-            original.toUri(Intent.URI_INTENT_SCHEME)
-        }.getOrNull()
-
-        // 目标应用所在实例 → 对应的独立进程入口页（进程独占分配表优先）
-        val destination = pendingTarget(route.guestPackage, null) ?: return null
-        val instance = destination.instance
-        val index = destination.index
-        val hosting = runCatching { hostingEnabled() }.getOrDefault(false)
-        val page = if (hosting) {
-            // 托管：交给组件桩，系统 newActivity 时换成 guest 真实类（GBox 的做法）
-            android.content.ComponentName(
-                hostPackage,
-                com.tony.opengbox.core.engine.proxy.StubRegistry.activityClass(index),
-            )
-        } else {
-            com.tony.opengbox.core.engine.proxy.SlotProcesses.componentForIndex(hostPackage, index)
-        }
-
-        return Intent().apply {
-            component = page
-            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE, route.guestPackage)
-            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT, route.componentClass)
-            putExtra("opengbox.extra.original_intent", Intent(original))
-            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_ORIGINAL_URI, encoded)
-            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_SLOT, index)
-            putExtra(com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_INSTANCE, instance)
-            // 保持调用方期望的任务/清除行为，但不要 NEW_TASK：同任务才有正确的返回栈
-            addFlags(original.flags and (Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        }
-    }
-
     private companion object {
         /**
          * 子拦截器的"继续往下判定"哨兵。

@@ -71,6 +71,9 @@ class StateGuestActivity : Activity() {
                     putString("created", created)
                     putString("restored", restored)
                     putString("lifecycle", events.joinToString(","))
+                    putString("directory", applicationContext.filesDir.absolutePath)
+                    putString("marker", intent.getParcelableExtra<ScreenMarker>("page-marker")?.value)
+                    putString("clip", intent.clipData?.getItemAt(0)?.text?.toString())
                 })
                 finish()
             }

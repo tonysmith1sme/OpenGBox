@@ -164,9 +164,20 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             return delivery.instance.app to info.name
         }
         val pkg = envelope.getStringExtra(EXTRA_PACKAGE) ?: return null
-        return engine.registry.find(pkg, envelope.getIntExtra(EXTRA_INSTANCE, 1))
-            ?.takeIf { it.userId == engine.settings.currentUserId }
-            ?.let { it to envelope.getStringExtra(EXTRA_COMPONENT) }
+        val app = engine.registry.find(pkg, envelope.getIntExtra(EXTRA_INSTANCE, 1)) ?: return null
+        if (app.userId != engine.settings.currentUserId ||
+            envelope.getIntExtra(PendingIntentRoute.KEY_USER, app.userId) != app.userId) return null
+        if (envelope.hasExtra(EXTRA_SLOT)) {
+            val index = envelope.getIntExtra(EXTRA_SLOT, 0)
+            if (engine.processSlots.indexOf(app.processKey) != index ||
+                javaClass.name != SlotProcesses.activityClassName(index)) return null
+        }
+        val component = envelope.getStringExtra(EXTRA_COMPONENT)?.let {
+            val explicit = android.content.ComponentName.unflattenFromString(it)
+            if (explicit != null && explicit.packageName != pkg) return null
+            explicit?.className ?: it
+        }
+        return app to component
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -24,7 +24,7 @@ class ShortcutPublisher(private val context: Context) {
 
     data class Result(val ok: Boolean, val note: String)
 
-    fun shortcutId(app: InstalledApp): String = "opengbox://${app.instanceKey}"
+    fun shortcutId(app: InstalledApp): String = "opengbox://${app.processKey}"
 
     fun publish(app: InstalledApp): Result {
         val launched = app.launchComponent
@@ -44,6 +44,7 @@ class ShortcutPublisher(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
             putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
+            putExtra(PendingIntentRoute.KEY_USER, app.userId)
         }
 
         val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(app))
