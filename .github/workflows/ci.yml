@@ -127,9 +127,17 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: ./gradlew :core:testDebugUnitTest "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
 
-      - name: 构建 debug + release（均不签名）
+      - name: 构建调试包与未签名正式包
         working-directory: ${{ env.APP_DIR }}
         run: ./gradlew :app:assembleDebug :app:assembleRelease "-Popengbox.compileSdk=${{ steps.sdk.outputs.compile_sdk }}" --stacktrace
+
+      - name: 检查合并后的 APK 是否占用其他应用的 Provider 名称
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          AAPT2=$(find "${{ steps.sdk.outputs.sdk_root }}/build-tools" -type f -name aapt2 | sort -V | tail -n1)
+          python3 ../tools/check_apk_providers.py --aapt2 "$AAPT2" \
+            app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
       - name: 收集 APK 并生成校验和
         id: collect
@@ -191,7 +199,7 @@ jobs:
             echo "- 版本：\`${{ steps.collect.outputs.version }}\`"
             echo "- 提交：\`${{ steps.collect.outputs.sha }}\`"
             echo "- compileSdk：\`${{ steps.sdk.outputs.compile_sdk }}\`"
-            echo "- 签名：**CI 不签名**（发布签名在本机完成，见 README「发布签名」）"
+            echo "- 正式版由维护者在本机签名。调试包使用调试证书。"
             echo ""
             echo "| 文件 | 说明 |"
             echo "|---|---|"
@@ -199,7 +207,8 @@ jobs:
               [ -e "$f" ] || continue
               size=$(du -h "$f" | cut -f1)
               case "$f" in
-                *.apk) echo "| \`$(basename "$f")\`（$size） | 未签名产物 |" ;;
+                *-debug-*.apk) echo "| \`$(basename "$f")\`（$size） | 调试包 |" ;;
+                *.apk) echo "| \`$(basename "$f")\`（$size） | 未签名正式包 |" ;;
                 SHA256SUMS.txt) echo "| \`SHA256SUMS.txt\` | 校验和（签名前） |" ;;
               esac
             done

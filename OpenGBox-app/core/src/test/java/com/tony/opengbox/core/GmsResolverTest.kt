@@ -3,6 +3,7 @@ package com.tony.opengbox.core
 import android.content.pm.ApplicationInfo
 import com.tony.opengbox.core.engine.gms.compat.GmsPackageState
 import com.tony.opengbox.core.engine.gms.compat.GmsPackageSynthesizer
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.model.GmsProfile
 import com.tony.opengbox.core.engine.model.InstalledApp
 import org.junit.Assert.assertEquals
@@ -11,6 +12,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GmsResolverTest {
+    @Test fun deviceServicesStayAvailableWithoutAGuestServicePackage() {
+        val state = GmsPackageState(listOf(app("com.android.vending")), GmsProfile())
+        for (name in GoogleProviderScope.authorities) {
+            assertFalse(GoogleProviderScope.isGuestOnly(name, state))
+            assertFalse(GoogleProviderScope.shadowsDevice(name, state))
+        }
+    }
+
+    @Test fun guestGmsOwnsAllThreeNamesButNoPrefixOrSuffixMatches() {
+        val state = GmsPackageState(listOf(app(GmsPackageState.GMS_PACKAGE)), GmsProfile())
+        val reserved = setOf("com.google.android.gsf.gservices", "com.google.android.gms.phenotype",
+            "com.google.android.gms.chimera")
+        assertEquals(reserved, GoogleProviderScope.authorities)
+        for (authority in reserved) {
+            assertTrue(GoogleProviderScope.isGuestOnly(authority, state))
+            assertTrue(GoogleProviderScope.shadowsDevice("other; $authority", state))
+            assertFalse(GoogleProviderScope.isGuestOnly("$authority.suffix", state))
+            assertFalse(GoogleProviderScope.isGuestOnly("other.$authority", state))
+        }
+        assertFalse(GoogleProviderScope.isGuestOnly(null, state))
+        assertFalse(GoogleProviderScope.shadowsDevice("settings;media", state))
+    }
+
+    @Test fun separateGsfOwnsOnlyGservicesAndOnlyForTheCurrentUser() {
+        val caller = app("example.guest")
+        val state = GmsPackageState(listOf(caller, app(GmsPackageState.GSF_PACKAGE),
+            app(GmsPackageState.GMS_PACKAGE).copy(userId = 1)), GmsProfile())
+        val view = state.forCaller(caller)
+        assertTrue(GoogleProviderScope.isGuestOnly("com.google.android.gsf.gservices", view))
+        assertFalse(GoogleProviderScope.isGuestOnly("com.google.android.gms.phenotype", view))
+        assertFalse(GoogleProviderScope.isGuestOnly("com.google.android.gms.chimera", view))
+    }
+
+    @Test fun eachProviderAliasMustBelongToTheGuestPackage() {
+        for (name in GoogleProviderScope.authorities) {
+            assertTrue(GoogleProviderScope.mayDeclare(name, GmsPackageState.GMS_PACKAGE))
+            assertFalse(GoogleProviderScope.mayDeclare("example.public; $name", "example.app"))
+            assertFalse(GoogleProviderScope.mayDeclare("$name;example.public", null))
+        }
+        assertTrue(GoogleProviderScope.mayDeclare("com.google.android.gsf.gservices", GmsPackageState.GSF_PACKAGE))
+        assertFalse(GoogleProviderScope.mayDeclare("com.google.android.gms.chimera", GmsPackageState.GSF_PACKAGE))
+        assertTrue(GoogleProviderScope.mayDeclare("example.a;example.b", "example.app"))
+    }
+
     @Test fun aRunningStoreSeesOtherInstallsUpdatesAndRemovalsWithoutSwitchingClones() {
         val dir = java.nio.file.Files.createTempDirectory("store-view").toFile()
         try {

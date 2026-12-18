@@ -144,7 +144,7 @@ object SpoofRuntime {
         }
         activityService = activityServiceSpoofer
 
-        val packageServiceSpoofer = PackageServiceSpoofer { line ->
+        val packageServiceSpoofer = PackageServiceSpoofer(context) { line ->
             log(line)
             notes += line
         }

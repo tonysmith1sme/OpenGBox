@@ -6,6 +6,7 @@ import android.content.pm.ProviderInfo
 import android.content.pm.PackageManager
 import android.os.Parcel
 import com.tony.opengbox.core.engine.client.GuestApkFiles
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.model.InstalledApp
 
 /** Lazily scan each visible installation at most once per registry snapshot.
@@ -24,6 +25,7 @@ object ContainerProviderIndex {
                 } catch (_: Exception) { null }
                 next++
                 archive?.providers?.forEach { info ->
+                    if (!GoogleProviderScope.mayDeclare(info.authority, app.packageName)) return@forEach
                     info.authority?.split(';')?.forEach { name ->
                         if (name.isNotBlank()) providers.putIfAbsent(name.trim(), info)
                     }

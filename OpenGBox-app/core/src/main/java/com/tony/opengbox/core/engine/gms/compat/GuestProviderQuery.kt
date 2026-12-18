@@ -25,8 +25,9 @@ internal object GuestProviderQuery {
             }
             info
         }
-        base.queryContentProviders(process, uid, flags).orEmpty()
-            .filterTo(result) { it.packageName !in packages }
+        base.queryContentProviders(process, uid, flags).orEmpty().filterTo(result) { provider ->
+            provider.packageName !in packages && !GoogleProviderScope.shadowsDevice(provider.authority, state)
+        }
         return result.sortedByDescending { it.initOrder }
     }
 }

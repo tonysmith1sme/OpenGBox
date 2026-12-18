@@ -8,10 +8,15 @@ import org.junit.Test
 class GuestProviderRegistryContractTest {
     @Test fun internalAuthoritiesResolveOnlyToPrivateHostComponents() {
         val host = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        // GSF/GMS may be installed on the device. Never require their authorities
+        // to resolve to null or to any component of OpenGBox.
+        val declared = host.packageManager.getPackageInfo(
+            host.packageName, android.content.pm.PackageManager.GET_PROVIDERS,
+        ).providers.orEmpty().flatMap { it.authority.split(';') }
+        for (authority in declared) {
+            assertTrue(authority, authority.startsWith("${host.packageName}."))
+        }
         val services = mapOf(
-            "com.google.android.gsf.gservices" to "GservicesRelay",
-            "com.google.android.gms.phenotype" to "PhenotypeRelay",
-            "com.google.android.gms.chimera" to "ChimeraRelay",
             "${host.packageName}.guestalarms" to "GuestAlarmRegistry",
             "${host.packageName}.guestchanges" to "GuestChangeEndpoint",
         )

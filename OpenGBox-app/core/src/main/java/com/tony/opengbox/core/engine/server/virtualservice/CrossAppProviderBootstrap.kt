@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import android.content.pm.ProviderInfo
 import com.tony.opengbox.core.engine.client.GuestAppRuntime
@@ -44,8 +45,6 @@ import java.io.File
 object CrossAppProviderBootstrap {
 
     private val loaders = HashMap<String, Pair<InstalledApp, ClassLoader>>()
-    private val storeAuthorities = setOf("com.google.android.gsf.gservices", "com.google.android.gms.phenotype",
-        "com.google.android.gms.chimera")
 
     /** Active bootstrap calls only; failed lookups must be retryable after installation. */
     private val inFlight = HashSet<String>()
@@ -61,35 +60,14 @@ object CrossAppProviderBootstrap {
      */
     @Synchronized
     fun preBootstrap(hostContext: Context, log: (String) -> Unit = {}): Int {
-        val booted = storeAuthorities.count { ensure(it, hostContext, log) }
-        if (booted > 0) {
-            // 立刻自证：注册进注册表 ≠ ContentResolver 能用（mProviderMap / AMS 应答两条路都要通）
-            val probe = runCatching {
-                hostContext.contentResolver.call(
-                    android.net.Uri.parse("content://com.google.android.gsf.gservices"),
-                    "getString",
-                    "android_id",
-                    null,
-                )
-            }
-            log(
-                "跨应用 provider：预热 $booted 个 authority（基础服务应用）；" +
-                    "gservices 自证=" + (probe.getOrNull() ?: probe.exceptionOrNull()?.let {
-                        "${it.javaClass.simpleName}: ${it.message?.take(80)}"
-                    }),
-            )
-        }
+        // Only inspect guest instances. A host ContentResolver probe would query
+        // the device's GSF if another provider started but guest GServices did not.
+        val booted = GoogleProviderScope.authorities.count { ensure(it, hostContext, log) }
+        log("商店预热完成，容器内已就绪的 Provider 数量为 $booted")
         return booted
     }
 
-    /** 基础设施类包名（GMS 家族）：它们的 provider 是别家启动时就要用的。 */
-    private fun isInfrastructure(packageName: String): Boolean =
-        packageName == "com.google.android.gms" ||
-            packageName == "com.google.android.gsf"
-
-    /**
-     * 取（必要时现建）某个容器 authority 对应的 provider 实例，给宿主中继 provider 用。
-     */
+    /** Return a local guest instance. Remote providers are acquired through GuestProviderPort. */
     fun ensureProvider(
         authority: String,
         hostContext: Context,
@@ -150,7 +128,7 @@ object CrossAppProviderBootstrap {
         val state = engine.gmsPackageState().let { if (caller != null) it.forCaller(caller) else it }
         val info = ContainerProviderIndex.declared(host.packageManager, state.visibleApps, authority) ?: return null
         val app = state.installed(info.packageName) ?: return null
-        if (authority in storeAuthorities && !isInfrastructure(app.packageName)) return null
+        if (!GoogleProviderScope.mayDeclare(authority, app.packageName)) return null
 
         // This bridge loads an external provider in the caller's Android UID.
         // A restricted transport cannot be safely published this way. Check

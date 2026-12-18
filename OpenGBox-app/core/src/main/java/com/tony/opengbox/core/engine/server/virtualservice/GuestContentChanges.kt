@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.IInterface
 import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import com.tony.opengbox.core.engine.model.InstalledApp
 import java.lang.reflect.InvocationTargetException
@@ -31,6 +32,9 @@ internal class GuestContentChanges private constructor(
     private val relays = ConcurrentHashMap<IBinder, Relay>()
 
     private data class Address(val source: String, val prefix: String, val mapped: Uri)
+
+    private fun guestOnly(uri: Uri) =
+        uri.scheme == "content" && GoogleProviderScope.isGuestOnly(uri.authority, state)
 
     private fun address(uri: Uri): Address? {
         val authority = uri.authority ?: return null
@@ -82,7 +86,7 @@ internal class GuestContentChanges private constructor(
         when (method.name) {
             "registerContentObserver" -> {
                 val uri = args.getOrNull(0) as? Uri ?: return forward()
-                val mapped = address(uri) ?: return forward()
+                val mapped = address(uri) ?: return if (guestOnly(uri)) null else forward()
                 val tree = args.getOrNull(1) as? Boolean ?: return forward()
                 val observer = args.getOrNull(2) as? IInterface ?: return forward()
                 val user = args.getOrNull(3) as? Int ?: return forward()
@@ -121,14 +125,16 @@ internal class GuestContentChanges private constructor(
                 val remaining = ArrayList<Uri>()
                 for (value in values) {
                     val addr = address(value)
-                    if (addr == null) remaining.add(value) else mapped.add(addr.mapped)
+                    if (addr != null) mapped.add(addr.mapped)
+                    else if (!guestOnly(value)) remaining.add(value)
                 }
-                if (mapped.isEmpty()) return forward()
+                if (remaining.size == values.size) return forward()
+                if (mapped.isEmpty() && remaining.isEmpty()) return null
                 val relay = (args[1] as? IInterface)?.let { relays[it.asBinder()] }
                 val localFlags = flags and ContentResolver.NOTIFY_SYNC_TO_NETWORK.inv()
                 relay?.notifySelf?.set(self)
                 try {
-                    if (Build.VERSION.SDK_INT >= 30) resolver.notifyChange(mapped, relay, localFlags)
+                    if (Build.VERSION.SDK_INT >= 30 && mapped.isNotEmpty()) resolver.notifyChange(mapped, relay, localFlags)
                     else mapped.forEach { resolver.notifyChange(it, relay, localFlags) }
                 } finally { relay?.notifySelf?.remove() }
                 if (remaining.isEmpty()) return null

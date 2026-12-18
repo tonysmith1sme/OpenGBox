@@ -972,6 +972,7 @@ public final class GuestPackageManager extends PackageManager {
         final android.content.pm.ProviderInfo runtime =
                 com.tony.opengbox.core.engine.server.virtualservice.GuestProviderRegistry.INSTANCE.infoOf(authority);
         if (runtime != null && state.installed(runtime.packageName) == null) return runtime;
+        if (GoogleProviderScope.isGuestOnly(authority, state)) return null;
         android.content.pm.ProviderInfo system = base.resolveContentProvider(authority, flags);
         // A second system installation must not resurrect a removed guest split.
         return system != null && state.installed(system.packageName) != null ? null : system;

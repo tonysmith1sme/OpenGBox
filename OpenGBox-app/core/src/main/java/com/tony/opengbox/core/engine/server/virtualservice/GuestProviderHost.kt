@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
 import com.tony.opengbox.core.engine.client.GuestApkFiles
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import android.content.ContentProvider
 import android.content.Context
 import android.content.pm.PackageManager
@@ -63,6 +64,11 @@ class GuestProviderHost(
         val registered = mutableListOf<ProviderInfo>()
         providers.forEach { info ->
             val className = info.name ?: return@forEach
+            // attachInfo and the framework provider cache publish every alias.
+            if (!GoogleProviderScope.mayDeclare(info.authority, app.packageName)) {
+                failed += className to "Provider 名称与容器内 Google 服务冲突"
+                return@forEach
+            }
             val owner = info.authority?.let {
                 com.tony.opengbox.core.engine.server.proxy.ServerProxyConfig.ownerPackage(it)
             }

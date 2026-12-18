@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.app.PictureInPictureParams
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import java.lang.reflect.Method
 import com.tony.opengbox.core.engine.reflect.*
@@ -644,6 +645,13 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             if (holder != null) {
                 log("$label.${method.name} 容器应答：$authority")
                 return holder
+            }
+            // A null interceptor result delegates to Android. A failed lookup for
+            // guest Google services must not acquire the device's provider instead.
+            if (authority in GoogleProviderScope.authorities &&
+                com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp != null) {
+                val packages = containerPackages()
+                if (GoogleProviderScope.isGuestOnly(authority, packages::contains)) return FrameworkProxy.HANDLED
             }
             if (providerLookups <= 40) {
                 log("$label.${method.name} 未命中：$authority（转发给系统）")

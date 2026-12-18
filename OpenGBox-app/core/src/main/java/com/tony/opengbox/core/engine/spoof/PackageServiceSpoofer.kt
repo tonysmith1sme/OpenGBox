@@ -1,6 +1,12 @@
 package com.tony.opengbox.core.engine.spoof
 
+import android.content.Context
 import android.content.pm.ProviderInfo
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.client.GuestAppRuntime
+import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
+import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
+import com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex
 
 /**
  * 容器内的 **PackageManagerService 应答**（`package` 服务 / `IPackageManager`）。
@@ -16,12 +22,11 @@ import android.content.pm.ProviderInfo
  * 也解释了为什么我们前面把 provider 建好、ContentResolver 自检都通，它仍然报错：
  * 它查的是 PMS，不是 ContentResolver。
  *
- * 应答规则：
- * - `resolveContentProvider` / `resolveContentProviderAsync` 之类：先让系统答，
- *   答不上再查容器里的 provider 索引（[ContainerProviderIndex]）；
- * - `queryContentProviders`：系统结果 + 容器声明合并。
+ * Guest Google services and the system can declare identical provider names.
+ * Resolve those through the caller's guest package view first.
  */
 class PackageServiceSpoofer(
+    private val context: Context,
     private val log: (String) -> Unit,
 ) {
 
@@ -62,16 +67,25 @@ class PackageServiceSpoofer(
         returnType: Class<*>?,
         forward: () -> Any?,
     ): ServiceBinderSpoofer.Fabricated? {
-        if (!method.startsWith("resolveContentProvider")) return null
-        // 系统要是知道这个 provider（宿主自己的），保持原样
-        val real = runCatching { forward() }.getOrNull()
-        if (real != null) return null
-
+        if (method != "resolveContentProvider" || returnType != ProviderInfo::class.java) return null
         val authority = args?.filterIsInstance<String>()?.firstOrNull() ?: return null
-        val info = com.tony.opengbox.core.engine.server.virtualservice.ContainerProviderIndex
-            .resolve(authority) ?: return null
+        val caller = GuestAppRuntime.processApp
+        if (caller != null && authority in GoogleProviderScope.authorities) {
+            val engine = ContainerEngine.get(context)
+            val state = engine.gmsPackageState().forCaller(caller)
+            if (GoogleProviderScope.isGuestOnly(authority, state)) {
+                val pm = GuestPackageManager(context.packageManager, state, caller.virtualUid,
+                    engine.paths.componentStateDir(caller.userId, caller.instanceId))
+                val flags = (args.getOrNull(1) as? Number)?.toInt() ?: 0
+                return ServiceBinderSpoofer.fabricated(pm.resolveContentProvider(authority, flags))
+            }
+        }
+        // Return the original result once, including null when neither side knows the name.
+        val real = forward()
+        if (real != null) return ServiceBinderSpoofer.fabricated(real)
+        val info = ContainerProviderIndex.resolve(authority) ?: return ServiceBinderSpoofer.fabricated(null)
         answered++
         if (answered <= 5) log("包管理应答：$authority → ${info.packageName}/${info.name}")
-        return ServiceBinderSpoofer.fabricated(info as ProviderInfo)
+        return ServiceBinderSpoofer.fabricated(info)
     }
 }
