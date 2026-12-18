@@ -6,6 +6,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuestProviderRegistryContractTest {
+    @Test fun internalAuthoritiesResolveOnlyToPrivateHostComponents() {
+        val host = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val services = mapOf(
+            "com.google.android.gsf.gservices" to "GservicesRelay",
+            "com.google.android.gms.phenotype" to "PhenotypeRelay",
+            "com.google.android.gms.chimera" to "ChimeraRelay",
+            "${host.packageName}.guestalarms" to "GuestAlarmRegistry",
+        )
+        for ((authority, suffix) in services) {
+            val provider = requireNotNull(host.packageManager.resolveContentProvider(authority, 0))
+            assertEquals(host.packageName, provider.packageName)
+            assertTrue(provider.name.endsWith(".$suffix"))
+            assertTrue(provider.enabled)
+            assertFalse(authority, provider.exported)
+            assertFalse(authority, provider.grantUriPermissions)
+        }
+    }
+
     @Test fun replacedRegistrationCannotPublishOrReturnOldFactoryResult() {
         val authority = "fixture.replaced.${java.util.UUID.randomUUID()}"
         val replacement = CountingProvider()
