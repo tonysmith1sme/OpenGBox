@@ -27,6 +27,24 @@ class GuestManifestQueryTest {
 
     @After fun cleanup() { scratch.deleteRecursively() }
 
+    @Test fun callerCannotMutateCachedComponentsOrApplicationMetadata() {
+        val component = ComponentName(pkg, "$pkg.StateGuestActivity")
+        val flags = PackageManager.GET_META_DATA
+        val first = pm.getActivityInfo(component, flags)
+        first.name = "broken"
+        first.enabled = false
+        first.applicationInfo.metaData.putBoolean("mutation", true)
+        first.applicationInfo.sourceDir = "/broken"
+        val second = pm.getActivityInfo(component, flags)
+        assertEquals(component.className, second.name)
+        assertTrue(second.enabled)
+        assertEquals(app.apkPath, second.applicationInfo.sourceDir)
+        assertFalse(second.applicationInfo.metaData.containsKey("mutation"))
+        val service = ComponentName(pkg, "$pkg.PendingGuestService")
+        pm.getServiceInfo(service, flags).exported = true
+        assertFalse(pm.getServiceInfo(service, flags).exported)
+    }
+
     @Test fun launchResolvesInfoThenLauncherAndKeepsLeanbackSeparate() {
         val info = ComponentName(pkg, "$pkg.LaunchProbeActivity")
         val tv = ComponentName(pkg, "$pkg.TvEntry")

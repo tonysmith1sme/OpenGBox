@@ -50,6 +50,7 @@ public final class GuestPackageManager extends PackageManager {
         return getProviderInfo(name, (int) flags.getValue());
     }
     private final PackageManager base;
+    private final GuestArchiveIndex archiveIndex = new GuestArchiveIndex();
     private final GmsPackageState state;
 
     /**
@@ -302,16 +303,10 @@ public final class GuestPackageManager extends PackageManager {
     public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
         com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
         if (app != null) {
-            PackageInfo archive = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_ACTIVITIES | MATCH_DISABLED_COMPONENTS);
-            if (archive != null && archive.activities != null) {
-                for (android.content.pm.ActivityInfo info : archive.activities) {
-                    if (p0.getClassName().equals(info.name)) {
-                        info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
-                        return visibleComponent(info, p1);
-                    }
-                }
-            }
-            throw new PackageManager.NameNotFoundException(p0.flattenToShortString());
+            android.content.pm.ActivityInfo info = (android.content.pm.ActivityInfo) archiveIndex.component(
+                base, app, p0.getClassName(), p1, PackageManager.GET_ACTIVITIES);
+            info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+            return visibleComponent(info, p1);
         }
         return base.getActivityInfo(p0, p1);
     }
@@ -360,6 +355,8 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ApplicationInfo getApplicationInfo(java.lang.String p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
+        com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0);
+        if (app != null) return withFakeUid(archiveIndex.application(base, state, app, p1));
         return withFakeUid(GmsResolver.getApplicationInfo(base, state, p0, p1));
     }
 
@@ -605,16 +602,10 @@ public final class GuestPackageManager extends PackageManager {
     public android.content.pm.ProviderInfo getProviderInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
         com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
         if (app != null) {
-            PackageInfo info = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_PROVIDERS | MATCH_DISABLED_COMPONENTS);
-            if (info != null && info.providers != null) {
-                for (android.content.pm.ProviderInfo provider : info.providers) {
-                    if (p0.getClassName().equals(provider.name)) {
-                        provider.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
-                        return visibleComponent(provider, p1);
-                    }
-                }
-            }
-            throw new PackageManager.NameNotFoundException(p0.flattenToShortString());
+            android.content.pm.ProviderInfo info = (android.content.pm.ProviderInfo) archiveIndex.component(
+                base, app, p0.getClassName(), p1, PackageManager.GET_PROVIDERS);
+            info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+            return visibleComponent(info, p1);
         }
         return base.getProviderInfo(p0, p1);
     }
@@ -623,16 +614,10 @@ public final class GuestPackageManager extends PackageManager {
     public android.content.pm.ActivityInfo getReceiverInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
         com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
         if (app != null) {
-            PackageInfo archive = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_RECEIVERS | MATCH_DISABLED_COMPONENTS);
-            if (archive != null && archive.receivers != null) {
-                for (android.content.pm.ActivityInfo info : archive.receivers) {
-                    if (p0.getClassName().equals(info.name)) {
-                        info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
-                        return visibleComponent(info, p1);
-                    }
-                }
-            }
-            throw new PackageManager.NameNotFoundException(p0.flattenToShortString());
+            android.content.pm.ActivityInfo info = (android.content.pm.ActivityInfo) archiveIndex.component(
+                base, app, p0.getClassName(), p1, PackageManager.GET_RECEIVERS);
+            info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+            return visibleComponent(info, p1);
         }
         return base.getReceiverInfo(p0, p1);
     }
@@ -688,15 +673,10 @@ public final class GuestPackageManager extends PackageManager {
     public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName p0, int p1) throws android.content.pm.PackageManager.NameNotFoundException {
         com.tony.opengbox.core.engine.model.InstalledApp app = state.installed(p0.getPackageName());
         if (app != null) {
-            PackageInfo info = base.getPackageArchiveInfo(app.getApkPath(), p1 | PackageManager.GET_SERVICES | MATCH_DISABLED_COMPONENTS);
-            if (info != null && info.services != null) {
-                for (android.content.pm.ServiceInfo service : info.services) {
-                    if (p0.getClassName().equals(service.name)) {
-                        service.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
-                        return visibleComponent(service, p1);
-                    }
-                }
-            }
+            android.content.pm.ServiceInfo info = (android.content.pm.ServiceInfo) archiveIndex.component(
+                base, app, p0.getClassName(), p1, PackageManager.GET_SERVICES);
+            info.applicationInfo = getApplicationInfo(app.getPackageName(), p1);
+            return visibleComponent(info, p1);
         }
         return base.getServiceInfo(p0, p1);
     }
