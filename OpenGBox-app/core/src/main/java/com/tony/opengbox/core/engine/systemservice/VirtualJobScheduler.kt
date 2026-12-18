@@ -2,8 +2,6 @@ package com.tony.opengbox.core.engine.systemservice
 
 import android.app.job.JobInfo
 import android.content.*
-import android.os.Parcel
-import android.os.PersistableBundle
 import com.tony.opengbox.core.engine.reflect.HiddenApi
 import java.lang.reflect.Proxy
 
@@ -40,19 +38,13 @@ internal object VirtualJobScheduler {
                 val guest = values!![index] as JobInfo
                 val hostPackage = context.applicationInfo.packageName
                 if (guest.service.packageName != hostPackage) {
-                    val parcel = Parcel.obtain()
-                    val copy = try {
-                        guest.writeToParcel(parcel, 0); parcel.setDataPosition(0)
-                        JobInfo.CREATOR.createFromParcel(parcel)
-                    } finally { parcel.recycle() }
-                    val extras = PersistableBundle(guest.extras).apply {
-                        putString("opengbox.job.package", guest.service.packageName)
-                        putString("opengbox.job.class", guest.service.className)
+                    val app = requireNotNull(com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp) {
+                        "Missing scheduling guest"
                     }
-                    check(HiddenApi.setInstanceObject(copy, "extras", extras))
-                    check(HiddenApi.setInstanceObject(copy, "service", ComponentName(hostPackage, ContainerJobService::class.java.name)))
-                    com.tony.opengbox.core.engine.logger.Logger.i("job rewrite ${guest.service.flattenToShortString()} id=${guest.id}")
-                    values[index] = copy
+                    val scheduler = context.getSystemService(android.app.job.JobScheduler::class.java)
+                    values[index] = GuestJobScheduler(context, app.packageName, scheduler,
+                        userId = app.userId, instanceId = app.instanceId,
+                        installation = app.installationId).rewrite(guest)
                 }
             }
             try { method.invoke(original, *(values ?: emptyArray())) }

@@ -41,12 +41,11 @@ class ContainerJobService : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
-        android.util.Log.i("OpenGBoxJob", "start ${params.jobId}")
         val scope = JobRoutingExtras.scope(params.extras) ?: return false
         val pkg = scope.pkg
         val cls = params.extras.getString("opengbox.job.class") ?: return false
         if (!JobServiceRoute.matches(this, scope, params.extras, params.jobId)) {
-            android.util.Log.w("OpenGBoxJob", "invalid registration ${params.jobId}")
+            com.tony.opengbox.core.engine.logger.Logger.w("Job invalid registration ${params.jobId}")
             return false
         }
         active[params.jobId]?.let { previous ->
@@ -65,14 +64,14 @@ class ContainerJobService : JobService() {
                 binders[params.jobId] = service
                 runCatching { dispatch(service, requireNotNull(startTransaction) { "Missing startJob contract" }, params) }
                     .onFailure {
-                        android.util.Log.w("OpenGBoxJob", "dispatch ${params.jobId} failed (${it.javaClass.simpleName})")
+                        com.tony.opengbox.core.engine.logger.Logger.w("Job dispatch ${params.jobId} failed (${it.javaClass.simpleName})")
                         fail(params)
                     }
             }
             override fun onServiceDisconnected(name: ComponentName?) { fail(params) }
             override fun onBindingDied(name: ComponentName?) { fail(params) }
             override fun onNullBinding(name: ComponentName?) {
-                android.util.Log.w("OpenGBoxJob", "null binding ${params.jobId}")
+                com.tony.opengbox.core.engine.logger.Logger.w("Job null binding ${params.jobId}")
                 fail(params)
             }
         }
@@ -83,7 +82,7 @@ class ContainerJobService : JobService() {
             client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, pkg, pkg,
                 targetInstanceId = scope.instance, targetUserId = scope.user)
         }.onFailure {
-            android.util.Log.w("OpenGBoxJob", "bind ${params.jobId} failed (${it.javaClass.simpleName})")
+            com.tony.opengbox.core.engine.logger.Logger.w("Job bind ${params.jobId} failed (${it.javaClass.simpleName})")
         }.getOrDefault(false)
         if (!bound) {
             cleanup(params)

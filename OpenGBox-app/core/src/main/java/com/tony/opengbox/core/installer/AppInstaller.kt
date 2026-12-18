@@ -262,6 +262,18 @@ class AppInstaller(
                 registry.upsert(app)
                 return@exclusive false
             }
+            // The registration is gone, and no surviving guest can enqueue more work.
+            // Each pending job must match the retired installation before cancellation.
+            try {
+                val scheduler = context.getSystemService(android.app.job.JobScheduler::class.java)
+                com.tony.opengbox.core.engine.systemservice.GuestJobScheduler(
+                    context, packageName, scheduler, userId = userId, instanceId = instanceId,
+                    installation = app.installationId,
+                ).cancelInAllNamespaces()
+            } catch (failure: Exception) {
+                // Delivery also validates installation identity after a scheduler failure.
+                com.tony.opengbox.core.engine.logger.Logger.w("Failed to retire jobs: ${failure.javaClass.simpleName}")
+            }
             com.tony.opengbox.core.storage.GuestLocaleStore(paths.root).set(app, "")
             com.tony.opengbox.core.engine.gms.compat.ComponentStateStore(
                 paths.componentStateDir(app.userId, app.instanceId),

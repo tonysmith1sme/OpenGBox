@@ -8,8 +8,11 @@ internal object JobRoutingExtras {
     private const val VERSION = "opengbox.job.version"
     private const val USER = "opengbox.job.user"
     private const val INSTANCE = "opengbox.job.instance"
+    private const val INSTALLATION = "opengbox.job.installation"
 
-    fun wrap(scope: JobScope, cls: String, id: Int, guest: PersistableBundle) = PersistableBundle().apply {
+    fun installation(source: PersistableBundle) = source.getString(INSTALLATION).orEmpty()
+
+    fun wrap(scope: JobScope, cls: String, id: Int, guest: PersistableBundle, installation: String) = PersistableBundle().apply {
         putInt(VERSION, 2)
         putString("opengbox.job.package", scope.pkg)
         putString("opengbox.job.class", cls)
@@ -17,6 +20,7 @@ internal object JobRoutingExtras {
         putString("opengbox.job.namespace", scope.namespace.orEmpty())
         putInt(USER, scope.user)
         putInt(INSTANCE, scope.instance)
+        putString(INSTALLATION, installation)
         putPersistableBundle(PAYLOAD, PersistableBundle(guest))
     }
 

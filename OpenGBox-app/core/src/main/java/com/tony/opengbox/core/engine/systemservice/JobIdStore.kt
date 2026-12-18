@@ -49,9 +49,4 @@ internal class JobIdStore(context: Context) : SQLiteOpenHelper(context, "contain
             return id
         } finally { db.endTransaction() }
     }
-    fun ids(scope: JobScope): List<Int> = readableDatabase.query(
-        "mappings", arrayOf("identity", "host_id"), null, null, null, null, null,
-    ).use { cursor -> buildList {
-        while (cursor.moveToNext()) if (scope.ownsKey(cursor.getString(0))) add(cursor.getInt(1))
-    } }
 }

@@ -118,6 +118,68 @@ class GuestJobExecutionTest {
         }
     }
 
+    @Test fun staleSchedulerCannotChangeANewInstallationsJob() {
+        val original = prepare()
+        lateinit var old: JobScheduler
+        var instance = 0
+        withProbeCopy(engine, original) { copy ->
+            instance = copy.instanceId
+            old = scheduler(copy)
+            schedule(old, "retire")
+        }
+        withProbeCopy(engine, original) { fresh ->
+            assertEquals(instance, fresh.instanceId)
+            val active = scheduler(fresh)
+            try {
+                schedule(active, "keep")
+                assertNull(old.getPendingJob(id))
+                assertTrue(old.allPendingJobs.isEmpty())
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    assertEquals(JobScheduler.PENDING_JOB_REASON_INVALID_JOB_ID, old.getPendingJobReason(id))
+                }
+                old.cancel(id)
+                old.cancelAll()
+                if (android.os.Build.VERSION.SDK_INT >= 34) old.cancelInAllNamespaces()
+                val request = JobInfo.Builder(id, component).setMinimumLatency(3600000).build()
+                assertTrue(runCatching { old.schedule(request) }.exceptionOrNull() is IllegalArgumentException)
+                assertEquals("keep", active.getPendingJob(id)!!.extras.getString("marker"))
+            } finally { active.cancel(id) }
+        }
+    }
+
+    @Test fun uninstallRetiresOnlyItsOwnScheduledWork() {
+        val original = prepare()
+        val first = scheduler(original)
+        check(first.getPendingJob(id) == null)
+        val created = mutableListOf<Pair<JobScheduler, Int>>()
+        try {
+            schedule(first, "retained")
+            withProbeCopy(engine, original) { copy ->
+                val second = scheduler(copy)
+                val namespaces = if (android.os.Build.VERSION.SDK_INT >= 34) listOf(null, "offline") else listOf(null)
+                for (name in namespaces) {
+                    val target = if (name == null) second else second.forNamespace(name)
+                    val actual = if (name == null) host else host.forNamespace("opengbox.u0:i${copy.instanceId}:$pkg.$name")
+                    check(target.getPendingJob(id) == null)
+                    schedule(target, "retired")
+                    val job = actual.allPendingJobs.single {
+                        it.extras.getString("opengbox.job.package") == pkg &&
+                            it.extras.getInt("opengbox.job.instance") == copy.instanceId &&
+                            it.extras.getInt("opengbox.job.id") == id
+                    }
+                    created += actual to job.id
+                }
+            }
+            assertEquals("retained", first.getPendingJob(id)!!.extras.getString("marker"))
+            for ((manager, systemId) in created) {
+                assertNull("Retired job still pending", manager.getPendingJob(systemId))
+            }
+        } finally {
+            first.cancel(id)
+            for ((manager, systemId) in created) manager.cancel(systemId)
+        }
+    }
+
     @Test fun sameJobIdExecutesAndCompletesInEachInstance() {
         val original = prepare()
         val first = scheduler(original)
