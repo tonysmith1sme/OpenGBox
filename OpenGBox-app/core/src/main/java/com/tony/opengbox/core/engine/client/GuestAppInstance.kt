@@ -66,36 +66,48 @@ object GuestAppRuntime {
     var requestedProcessName: String? = null
 
     @Volatile
-    var processOwner: String? = null
+    var processApp: InstalledApp? = null
         private set
 
+    val processOwner: String? get() = processApp?.packageName
+
     // 键是 instanceKey（多开时同一包名的不同实例必须各自一份）
-    private val instances = HashMap<String, GuestAppInstance>()
+    private val instances = InstanceInitialization<GuestAppInstance>()
 
     @Synchronized
     fun get(app: InstalledApp, hostContext: Context, log: (String) -> Unit = {}): GuestAppInstance {
-        if (processOwner == null) processOwner = app.packageName
-        instances[app.instanceKey]?.let { return it }
-        return build(app, hostContext, log).also { instances[app.instanceKey] = it }
+        return instances.get(app.instanceKey) { publish ->
+            val first = processApp == null
+            if (first) processApp = app
+            try {
+                build(app, hostContext, log, publish)
+            } catch (failure: Throwable) {
+                if (first) processApp = null
+                throw failure
+            }
+        }
     }
 
     @Synchronized
-    fun peek(instanceKey: String): GuestAppInstance? = instances[instanceKey]
+    fun peek(instanceKey: String): GuestAppInstance? = instances.peek(instanceKey)
 
     @Synchronized
     fun evict(instanceKey: String) {
-        instances.remove(instanceKey)
+        instances.evict(instanceKey)
     }
 
-    private fun build(app: InstalledApp, host: Context, log: (String) -> Unit): GuestAppInstance {
+    private fun build(
+        app: InstalledApp, host: Context, log: (String) -> Unit, publish: (GuestAppInstance) -> Unit,
+    ): GuestAppInstance {
         val engine = ContainerEngine.get(host)
 
         // **最先**预热基础服务应用（microG）的 provider：Play Store 的
         // `ClassicApplication` 一被类加载/实例化就会去提交"读 GServices 配置"的后台任务，
         // 那个任务拿不到 provider 就会把失败的 Future 留给 onCreate —— 之后再补已经晚了。
-        runCatching {
-            com.tony.opengbox.core.engine.server.virtualservice.CrossAppProviderBootstrap
-                .preBootstrap(host, log)
+        // Unrelated apps resolve providers on demand. Eagerly starting the
+        // store companion in every slot can recursively start its own services.
+        if (app.packageName == "com.android.vending") runCatching {
+            CrossAppProviderBootstrap.preBootstrap(host, log)
         }.onFailure { log("跨应用 provider 预热失败：${it.javaClass.simpleName}") }
         val apk = File(app.apkPath)
         require(apk.isFile) { "APK 不存在：${app.apkPath}" }
@@ -261,33 +273,21 @@ object GuestAppRuntime {
 
         val componentFactory = GuestComponentFactory(loader,
             host.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_META_DATA)?.applicationInfo)
-        return GuestAppInstance(
-            app = app,
-            apk = apk,
-            storage = storage,
-            nativeLibs = nativeLibs,
-            loader = loader,
-            resources = resources,
-            packageManager = packageManager,
-            integrity = integrity,
-            traceSink = traceSink,
-            context = context,
-            componentFactory = componentFactory,
-            application = createApplication(apk, host, loader, context, componentFactory, log) {
-                // Provider 必须在 Application.onCreate 之前初始化（与真实顺序一致）
+        lateinit var instance: GuestAppInstance
+        createApplication(apk, host, loader, context, componentFactory, log) { application ->
+            instance = GuestAppInstance(
+                app, apk, storage, nativeLibs, loader, resources, packageManager, integrity,
+                traceSink, context, application, componentFactory,
+            )
+            publish(instance)
+            runCatching {
                 GuestProviderHost(host, log).install(
-                    app = app,
-                    loader = loader,
-                    context = context,
-                    componentFactory = componentFactory,
-                    fillApplicationInfo = { info ->
-                        info.sourceDir = apk.absolutePath
-                        info.publicSourceDir = apk.absolutePath
-                        nativeLibs.libDir?.let { info.nativeLibraryDir = it.absolutePath }
-                    },
+                    app = app, loader = loader, context = context, componentFactory = componentFactory,
+                    fillApplicationInfo = instance::fillApplicationInfo,
                 )
-            },
-        )
+            }.onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
+        }
+        return instance
     }
 
     /**
@@ -363,8 +363,7 @@ object GuestAppRuntime {
         // （Play Store 取图标失败 → SIGKILL → 首页永远转圈，就是这个坑）。
         runCatching { GuestCrashGuard.install(log) }
             .onFailure { log("容错网安装失败：${it.javaClass.simpleName}") }
-        runCatching { onBeforeOnCreate(target) }
-            .onFailure { log("provider 初始化异常：${it.javaClass.simpleName}: ${it.message}") }
+        onBeforeOnCreate(target)
         // 关掉 Play Store 的 FDL（grpc over binder）数据面，逼它用 Cronet 走 HTTP。
         //
         // 逆向依据（docs/44 §6）：HttpStack 选择器 `Lmtp.a()` 的第一道判据是
@@ -408,17 +407,6 @@ object GuestAppRuntime {
         }.onFailure {
             log("Settings 写入口接管失败：${it.javaClass.simpleName}: ${it.message?.take(100)}")
         }
-        // 门禁自检：Application.onCreate 之前 gservices 是否真的可读（区分"注册了"与"用得上"）
-        runCatching {
-            val r = ctx.contentResolver.call(
-                android.net.Uri.parse("content://com.google.android.gsf.gservices"),
-                "getString",
-                "android_id",
-                null,
-            )
-            log("门禁: gservices call=$r")
-        }.onFailure { log("门禁: gservices 失败 ${it.javaClass.simpleName}: ${it.message?.take(120)}") }
-
         runCatching { target.onCreate() }
             .onFailure { e ->                log("guest Application.onCreate 异常：${e.javaClass.simpleName}: ${e.message}")
                 // 前 8 帧足够区分"容器没应答"还是应用自己缺东西

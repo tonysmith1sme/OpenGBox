@@ -89,8 +89,7 @@ object CrossAppProviderBootstrap {
     /** 基础设施类包名（GMS 家族）：它们的 provider 是别家启动时就要用的。 */
     private fun isInfrastructure(packageName: String): Boolean =
         packageName == "com.google.android.gms" ||
-            packageName == "com.google.android.gsf" ||
-            packageName == "com.android.vending.mgc"
+            packageName == "com.google.android.gsf"
 
     /**
      * 取（必要时现建）某个容器 authority 对应的 provider 实例，给宿主中继 provider 用。
