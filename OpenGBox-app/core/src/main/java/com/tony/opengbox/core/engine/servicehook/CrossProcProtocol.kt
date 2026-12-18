@@ -80,6 +80,13 @@ object CrossProcProtocol {
                 it.userId == targetUserId && it.userId == engine.settings.currentUserId
             }
 
+        /** Both broker and slot must resolve the very same component. Keep
+         * implicit requests scoped to the target, even without an explicit class. */
+        fun serviceIntent(): Intent = (intent?.let { Intent(it) } ?: Intent()).apply {
+            if (component == null && className != null) setClassName(targetPackage, className)
+            if (component == null && `package` == null && selector == null) setPackage(targetPackage)
+        }
+
         fun slotKey(app: com.tony.opengbox.core.engine.model.InstalledApp): String {
             require(app.userId == targetUserId && app.instanceId == targetInstanceId && app.packageName == targetPackage)
             return app.processKeyFor(processName)

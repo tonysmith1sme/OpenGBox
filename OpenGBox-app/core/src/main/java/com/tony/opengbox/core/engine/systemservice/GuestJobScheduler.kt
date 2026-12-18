@@ -22,6 +22,9 @@ internal class GuestJobScheduler @JvmOverloads constructor(
         if (job.service.packageName != guestPackage) {
             throw SecurityException("Job service must belong to the scheduling guest")
         }
+        if (!JobServiceRoute.eligible(host, scope, job.service.className)) {
+            throw IllegalArgumentException("Job needs a declared service with BIND_JOB_SERVICE")
+        }
         val extras = JobRoutingExtras.wrap(scope, job.service.className, job.id, job.extras)
         val parcel = Parcel.obtain()
         val copy = try {

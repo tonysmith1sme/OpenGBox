@@ -1,6 +1,5 @@
 package com.tony.opengbox.core.engine.servicehook
 
-import android.content.Intent
 import android.os.IBinder
 import android.os.Parcel
 import com.tony.opengbox.core.engine.server.virtualservice.GuestServiceHost
@@ -55,16 +54,14 @@ class ProcessAgent(
         val request = CrossProcProtocol.readRequest(data)
         log("agent(${SlotProcesses.currentProcessName("?")}) code=$code target=${request.targetPackage}/${request.className}")
 
-        val intent = request.intent ?: Intent().apply {
-            request.className?.let { setClassName(request.targetPackage, it) }
-        }
-        if (intent.component == null && request.className != null) {
-            intent.setClassName(request.targetPackage, request.className)
-        }
+        val intent = request.serviceIntent()
 
         val target = requireNotNull(request.target(engine)) { "Stale service destination" }
         val index = requireNotNull(engine.processSlots.indexOf(request.slotKey(target)))
         require(slotClass == SlotProcesses.serviceClassName(index)) { "Wrong service process" }
+        // Even an early resolution failure leaves a live Android Service
+        // in this slot. Observe retirement before constructing guest code.
+        com.tony.opengbox.core.engine.proxy.LiveProcessSlot.observeUninstall(engine, target)
         if (code == CrossProcProtocol.CODE_BIND || code == CrossProcProtocol.CODE_START) {
             com.tony.opengbox.core.engine.client.GuestAppRuntime.requestedProcessName = request.processName
         }

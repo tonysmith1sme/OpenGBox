@@ -11,7 +11,7 @@ class ContainerJobService : JobService() {
     private val binders = HashMap<Int, IBinder>()
     private val active = HashMap<Int, JobParameters>()
     private val work = HashMap<Int, WorkInProgress>()
-    private val client by lazy { CrossProcClient(this) }
+    private val client by lazy { CrossProcClient.of(applicationContext) }
     private fun transaction(name: String, descriptor: String = "android.app.job.IJobCallback"): Int? =
         runCatching {
             com.tony.opengbox.core.engine.reflect.NativeFields.find(
@@ -41,12 +41,14 @@ class ContainerJobService : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
+        android.util.Log.i("OpenGBoxJob", "start ${params.jobId}")
         val scope = JobRoutingExtras.scope(params.extras) ?: return false
         val pkg = scope.pkg
         val cls = params.extras.getString("opengbox.job.class") ?: return false
-        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
-        if (scope.user != engine.settings.currentUserId ||
-            engine.registry.find(pkg, scope.instance)?.userId != scope.user) return false
+        if (!JobServiceRoute.matches(this, scope, params.extras, params.jobId)) {
+            android.util.Log.w("OpenGBoxJob", "invalid registration ${params.jobId}")
+            return false
+        }
         active[params.jobId]?.let { previous ->
             try {
                 binders[params.jobId]?.let { binder ->
@@ -61,16 +63,27 @@ class ContainerJobService : JobService() {
                 if (active[params.jobId] !== params) return
                 if (service == null) { fail(params); return }
                 binders[params.jobId] = service
-                runCatching { dispatch(service, requireNotNull(startTransaction) { "Missing startJob contract" }, params) }.onFailure { fail(params) }
+                runCatching { dispatch(service, requireNotNull(startTransaction) { "Missing startJob contract" }, params) }
+                    .onFailure {
+                        android.util.Log.w("OpenGBoxJob", "dispatch ${params.jobId} failed (${it.javaClass.simpleName})")
+                        fail(params)
+                    }
             }
             override fun onServiceDisconnected(name: ComponentName?) { fail(params) }
             override fun onBindingDied(name: ComponentName?) { fail(params) }
-            override fun onNullBinding(name: ComponentName?) { fail(params) }
+            override fun onNullBinding(name: ComponentName?) {
+                android.util.Log.w("OpenGBoxJob", "null binding ${params.jobId}")
+                fail(params)
+            }
         }
         connections[params.jobId] = conn
         val bound = runCatching {
-            client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, packageName, pkg,
+            // Execute the validated guest job as its own owner. An ordinary
+            // foreign request must still fail for a private service.
+            client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, pkg, pkg,
                 targetInstanceId = scope.instance, targetUserId = scope.user)
+        }.onFailure {
+            android.util.Log.w("OpenGBoxJob", "bind ${params.jobId} failed (${it.javaClass.simpleName})")
         }.getOrDefault(false)
         if (!bound) {
             cleanup(params)

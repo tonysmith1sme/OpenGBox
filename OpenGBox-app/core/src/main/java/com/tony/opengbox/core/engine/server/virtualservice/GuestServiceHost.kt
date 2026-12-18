@@ -984,16 +984,10 @@ class GuestServiceHost(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Caller, Lookup>?) = size > 8
     }
 
-    /** The package query and the eventual bind/start must agree on filters,
-     * component state and exported visibility. Never guess from a class suffix. */
-    fun resolveForDispatch(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
-        val selected = if (intent.component == null) intent.selector ?: intent else intent
-        val explicit = selected.component
-        val pkg = explicit?.packageName ?: selected.`package` ?: callerPackage ?: return null
-        val owner = callerPackage ?: GuestAppRuntime.processApp?.packageName ?: pkg
+    private fun lookupFor(owner: String, callerInstanceId: Int): Lookup {
         val caller = Caller(engine.settings.currentUserId, owner, callerInstanceId)
         val base = hostContext.packageManager
-        val lookup = synchronized(lookups) {
+        return synchronized(lookups) {
             lookups.getOrPut(caller) {
                 val state = engine.gmsPackageState().copy(callerPackage = owner, callerInstanceId = callerInstanceId)
                 val id = state.installed(owner)?.virtualUid ?: -1
@@ -1001,6 +995,25 @@ class GuestServiceHost(
                     engine.paths.componentStateDir(caller.userId, callerInstanceId)), state)
             }
         }
+    }
+
+    internal fun declaredService(app: InstalledApp, className: String): ServiceInfo? {
+        val lookup = lookupFor(app.packageName, app.instanceId)
+        if (lookup.state.installed(app.packageName) != app) return null
+        return try {
+            lookup.pm.getServiceInfo(ComponentName(app.packageName, className), 0)
+        } catch (_: PackageManager.NameNotFoundException) { null }
+    }
+
+    /** The package query and the eventual bind/start must agree on filters,
+     * component state and exported visibility. Never guess from a class suffix. */
+    fun resolveForDispatch(intent: Intent, callerPackage: String?, callerInstanceId: Int = 1): ComponentName? {
+        val selected = if (intent.component == null) intent.selector ?: intent else intent
+        val explicit = selected.component
+        val pkg = explicit?.packageName ?: selected.`package` ?: callerPackage ?: return null
+        val owner = callerPackage ?: GuestAppRuntime.processApp?.packageName ?: pkg
+        val base = hostContext.packageManager
+        val lookup = lookupFor(owner, callerInstanceId)
         fun resolveDeclared(request: Intent): ComponentName? {
             val found = GuestManifestQuery.query(lookup.pm, base, lookup.state, request, 0,
                 GuestManifestQuery.Kind.SERVICE)?.firstOrNull()?.serviceInfo ?: return null

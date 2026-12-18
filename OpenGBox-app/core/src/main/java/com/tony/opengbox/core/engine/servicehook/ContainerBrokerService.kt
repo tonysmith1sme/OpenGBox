@@ -50,9 +50,18 @@ class CrossProcessBroker(
             reply?.writeInt(0)
             return true
         }
-        val processIndex = engine.processSlots.assignExclusive(
-            request.slotKey(target), SlotProcesses.indexForInstance(target.instanceId),
-        ) ?: run {
+        val opening = code == CrossProcProtocol.CODE_BIND || code == CrossProcProtocol.CODE_START
+        if (opening && engine.services.resolveForDispatch(
+                request.serviceIntent(), request.callerPackage, target.instanceId,
+            )?.packageName != target.packageName) {
+            reply?.writeNoException()
+            reply?.writeInt(0)
+            return true
+        }
+        val slotKey = request.slotKey(target)
+        val processIndex = (if (opening) engine.processSlots.assignExclusive(
+            slotKey, SlotProcesses.indexForInstance(target.instanceId),
+        ) else engine.processSlots.indexOf(slotKey)) ?: run {
             reply?.writeNoException()
             reply?.writeInt(0)
             return true

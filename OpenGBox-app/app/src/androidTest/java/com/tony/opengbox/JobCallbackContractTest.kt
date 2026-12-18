@@ -5,23 +5,48 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobCallbackContractTest {
+    private val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+    private val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+    private val pkg = "com.tony.opengbox.probe"
+    private val component = android.content.ComponentName(pkg, "$pkg.ProbeJobService")
+    private val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
+
+    private fun withScheduler(test: (android.app.job.JobScheduler) -> Unit) {
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) { app ->
+            val ctor = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
+                .getDeclaredConstructor(android.content.Context::class.java, String::class.java,
+                    android.app.job.JobScheduler::class.java, String::class.java, Integer.TYPE, Integer.TYPE)
+            test(ctor.newInstance(context, pkg, delegate, null, app.userId, app.instanceId) as android.app.job.JobScheduler)
+        }
+    }
+
+    @Test fun schedulingRejectsOrdinaryAndMissingServices() = withScheduler { scheduler ->
+        for (cls in listOf("PendingGuestService", "UnknownService")) {
+            val job = android.app.job.JobInfo.Builder(74, android.content.ComponentName(pkg, "$pkg.$cls"))
+                .setMinimumLatency(3600000).build()
+            try {
+                scheduler.schedule(job)
+                scheduler.cancel(74)
+                fail("Expected JobService validation for $cls")
+            } catch (_: IllegalArgumentException) { }
+            assertNull(scheduler.getPendingJob(74))
+        }
+    }
+
     @Test fun allNamespaceOperationsAreIsolatedByInstanceAndSupportTheDefaultKey() {
         if (android.os.Build.VERSION.SDK_INT < 34) return
-        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
-        val ctor = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
-            .getDeclaredConstructor(android.content.Context::class.java, String::class.java,
-                android.app.job.JobScheduler::class.java, String::class.java, Integer.TYPE, Integer.TYPE)
-        val pkg = "fixture.scope"
-        fun scheduler(id: Int) = ctor.newInstance(context, pkg, delegate, null, 0, id) as android.app.job.JobScheduler
-        val first = scheduler(1)
-        val second = scheduler(2)
+        withScheduler { first ->
+            withScheduler { second -> checkNamespaces(first, second) }
+        }
+    }
+
+    private fun checkNamespaces(first: android.app.job.JobScheduler, second: android.app.job.JobScheduler) {
         val name = "work/fetch"
         val jobs = listOf(first, first.forNamespace(name), first.forNamespace("other"),
             second, second.forNamespace(name))
         try {
             for ((marker, scheduler) in jobs.withIndex()) {
-                val job = android.app.job.JobInfo.Builder(72, android.content.ComponentName(pkg, "$pkg.Worker"))
+                val job = android.app.job.JobInfo.Builder(72, component)
                     .setMinimumLatency(3600000)
                     .setExtras(android.os.PersistableBundle().apply { putInt("marker", marker) }).build()
                 assertEquals(1, scheduler.schedule(job))
@@ -109,17 +134,14 @@ class JobCallbackContractTest {
 
     @Test fun namespacesKeepSameGuestJobIdsIndependent() {
         if (android.os.Build.VERSION.SDK_INT < 34) return
-        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
-        val ctor = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
-            .getDeclaredConstructor(android.content.Context::class.java, String::class.java,
-                android.app.job.JobScheduler::class.java, String::class.java)
-        ctor.isAccessible = true
-        val root = ctor.newInstance(context, "fixture.namespaces", delegate, null) as android.app.job.JobScheduler
+        withScheduler { root -> checkIndependent(root) }
+    }
+
+    private fun checkIndependent(root: android.app.job.JobScheduler) {
         val first = root.forNamespace("first")
         val second = root.forNamespace("second")
         fun job(marker: String) = android.app.job.JobInfo.Builder(77,
-            android.content.ComponentName("fixture.namespaces", "fixture.namespaces.Worker"))
+            component)
             .setMinimumLatency(3600000)
             .setExtras(android.os.PersistableBundle().apply { putString("marker", marker) }).build()
         try {
@@ -133,14 +155,7 @@ class JobCallbackContractTest {
             assertNotNull(second.getPendingJob(77))
         } finally { first.cancelAll(); second.cancelAll() }
     }
-    @Test fun pendingJobQueriesRestoreGuestIdentity() {
-        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val delegate = context.getSystemService(android.app.job.JobScheduler::class.java)
-        val type = Class.forName("com.tony.opengbox.core.engine.systemservice.GuestJobScheduler")
-        val ctor = type.getDeclaredConstructor(android.content.Context::class.java, String::class.java,
-            android.app.job.JobScheduler::class.java, String::class.java)
-        ctor.isAccessible = true
-        val scheduler = ctor.newInstance(context, "fixture.jobs", delegate, null) as android.app.job.JobScheduler
+    @Test fun pendingJobQueriesRestoreGuestIdentity() = withScheduler { scheduler ->
         val prefs = context.getSharedPreferences("container_jobs", android.content.Context.MODE_PRIVATE)
         val foreignJob = android.app.job.JobInfo.Builder(991,
             android.content.ComponentName("fixture.other", "fixture.other.Worker"))
@@ -152,7 +167,6 @@ class JobCallbackContractTest {
         scheduler.cancel(2147000001)
         assertEquals(before, prefs.all)
         val extras = android.os.PersistableBundle().apply { putString("payload", "preserved") }
-        val component = android.content.ComponentName("fixture.jobs", "fixture.jobs.Worker")
         val job = android.app.job.JobInfo.Builder(31415, component).setExtras(extras)
             .setMinimumLatency(3600000)
             .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY).setEstimatedNetworkBytes(123456, 7890)

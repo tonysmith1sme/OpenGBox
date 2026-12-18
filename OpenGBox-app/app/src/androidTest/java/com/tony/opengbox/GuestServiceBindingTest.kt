@@ -58,10 +58,19 @@ class GuestServiceBindingTest {
     }
 
     @Test fun foreignCallerCannotBindThePrivateWorkerThroughTheBroker() {
+        val engine = ContainerEngine.get(context)
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) { copy ->
+            val before = engine.processSlots.indexOf(copy.processKey)
+            expectDenied(copy.instanceId)
+            assertEquals(before, engine.processSlots.indexOf(copy.processKey))
+        }
+    }
+
+    private fun expectDenied(instance: Int) {
         val conn = Connection()
         val intent = Intent("fixture.DENIED").setComponent(worker).putExtra("reply", callback)
         try {
-            assertTrue(client.bind(intent, conn, context.packageName, pkg))
+            assertTrue(client.bind(intent, conn, context.packageName, pkg, instance))
             val (name, binder) = requireNotNull(conn.connected.poll(25, TimeUnit.SECONDS))
             assertEquals(worker, name)
             assertNull(binder)
@@ -212,6 +221,22 @@ class GuestServiceBindingTest {
                 client.unbind(two)
             }
         }
+    }
+
+    @Test fun waitingOnOneGuestDoesNotBlockAnother() = withBlockedProbeBind(context) {
+        val fast = Connection()
+        val quick = Intent("fixture.independent").setComponent(worker).putExtra("reply", callback)
+        try {
+            assertTrue(client.bind(quick, fast, pkg, pkg, 1))
+            val ready = requireNotNull(fast.connected.poll(6, TimeUnit.SECONDS)) {
+                "Independent instance blocked behind delayed onBind"
+            }
+            assertNotNull(ready.second)
+            expect("bind", "fixture.independent")
+            assertTrue(client.unbind(fast))
+            expect("unbind", "fixture.independent")
+            expect("destroy")
+        } finally { client.unbind(fast) }
     }
 
     @Test fun separateFiltersRebindWithoutRecreatingTheService() {

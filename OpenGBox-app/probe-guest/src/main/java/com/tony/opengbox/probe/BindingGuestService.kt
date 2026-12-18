@@ -72,6 +72,15 @@ class BindingGuestService : Service() {
     override fun onBind(intent: Intent): Binder {
         signal(intent, "bind")
         val name = intent.action.orEmpty()
+        if (name == "fixture.delayed") {
+            val gate = requireNotNull(intent.extras?.getBinder("test-gate"))
+            val data = android.os.Parcel.obtain()
+            val result = android.os.Parcel.obtain()
+            try {
+                check(gate.transact(android.os.IBinder.FIRST_CALL_TRANSACTION, data, result, 0))
+                result.readException()
+            } finally { result.recycle(); data.recycle() }
+        }
         if (name.matches(Regex("broadcast-[0-9a-f-]{36}"))) return listen(name)
         if (name.matches(Regex("prefs-[0-9a-f-]{36}"))) {
             val settings = getSharedPreferences(name, MODE_PRIVATE)

@@ -9,7 +9,6 @@ import android.os.IBinder
 import android.os.Looper
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 
 /**
  * **调用方一侧**的跨进程客户端（跑在 guest 进程 `:gN` 里）。
@@ -34,11 +33,14 @@ class CrossProcClient(
 ) {
 
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "opengbox-crossproc").apply { isDaemon = true } }
+    private val io = ServiceDispatchQueue()
     private val connector = SelfServiceConnector(context)
 
     @Volatile
-    private var broker: IBinder? = null
+    private var brokerConnection: SelfServiceConnector.Result? = null
+
+    private fun CrossProcProtocol.Request.destination() =
+        ServiceDispatchQueue.Target(targetUserId, targetPackage, targetInstanceId, processName)
 
     private data class Binding(
         val request: CrossProcProtocol.Request,
@@ -74,15 +76,13 @@ class CrossProcClient(
         binding = Binding(request, component, notifier)
         conn?.let { bindings[it] = binding }
 
-        io.execute {
-            val b = broker ?: connectBroker()
+        io.execute(request.destination()) {
+            val b = connectBroker()
             if (b == null) {
                 log("crossproc: Broker 不可用（target=$targetPackage）")
                 fail(conn, binding)
                 return@execute
             }
-            broker = b
-
             val binder = BinderCall.transactBinder(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
@@ -113,11 +113,11 @@ class CrossProcClient(
     fun unbind(conn: ServiceConnection?): Boolean {
         val binding = conn?.let { bindings.remove(it) } ?: return false
         // This runs after the bind transaction, including when unbind races it.
-        io.execute {
+        io.execute(binding.request.destination()) {
             binding.binder?.let { binder ->
                 binding.recipient?.let { recipient -> runCatching { binder.unlinkToDeath(recipient, 0) } }
             }
-            val b = broker ?: return@execute
+            val b = brokerConnection?.binder ?: return@execute
             if (binding.binder == null) return@execute
             BinderCall.transactVoid(
                 b,
@@ -144,9 +144,8 @@ class CrossProcClient(
     ): Boolean {
         val snapshot = Intent(intent)
         val className = intent.component?.className
-        io.execute {
-            val b = broker ?: connectBroker() ?: return@execute
-            broker = b
+        io.execute(ServiceDispatchQueue.Target(targetUserId, targetPackage, targetInstanceId, processName)) {
+            val b = connectBroker() ?: return@execute
             BinderCall.transactVoid(
                 b,
                 CrossProcProtocol.BROKER_DESCRIPTOR,
@@ -215,7 +214,13 @@ class CrossProcClient(
     }
 
     /** 绑定主进程的 Broker（本进程内第一次调用时建立）。 */
+    @Synchronized
     private fun connectBroker(): IBinder? {
+        brokerConnection?.let { previous ->
+            previous.binder?.takeIf { it.isBinderAlive }?.let { return it }
+            brokerConnection = null
+            previous.close()
+        }
         val component = ComponentName(
             context.packageName,
             ContainerBrokerService::class.java.name,
@@ -223,7 +228,7 @@ class CrossProcClient(
         val result = connector.bindAndWait(component)
         if (result.binder == null) {
             log("crossproc: 连接 Broker 失败：${result.note}")
-        }
+        } else brokerConnection = result
         return result.binder
     }
 
@@ -231,6 +236,6 @@ class CrossProcClient(
         private val instances = ConcurrentHashMap<String, CrossProcClient>()
 
         fun of(context: Context, log: (String) -> Unit = {}): CrossProcClient =
-            instances.getOrPut(context.packageName) { CrossProcClient(context, log) }
+            instances.getOrPut(context.packageName) { CrossProcClient(context.applicationContext ?: context, log) }
     }
 }

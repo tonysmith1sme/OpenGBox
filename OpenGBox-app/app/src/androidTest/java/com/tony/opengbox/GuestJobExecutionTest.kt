@@ -94,8 +94,12 @@ class GuestJobExecutionTest {
     @Test fun queuedWorkKeepsItsConnectionUntilEveryItemIsCompleted() = delayed("work")
     @Test fun asynchronousFinishRestoresTheGuestNamespace() = delayed("async")
 
-    private fun delayed(marker: String) {
+    @Test fun systemJobRunsWhileAnotherInstanceIsWaitingInBind() {
         val original = prepare()
+        withBlockedProbeBind(context) { delayed("async", original) }
+    }
+
+    private fun delayed(marker: String, original: InstalledApp = prepare()) {
         val namespace = if (android.os.Build.VERSION.SDK_INT >= 34) "fixture.callback" else null
         val root = scheduler(original)
         val target = if (namespace != null && android.os.Build.VERSION.SDK_INT >= 34) root.forNamespace(namespace) else root
