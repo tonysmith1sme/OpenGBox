@@ -67,18 +67,31 @@ class ProcessSlotTableTest {
         assertTrue(table.isExclusive("com.a#2"))
     }
 
-    @Test
-    fun `进程用尽后退化为共享`() {
-        val table = ProcessSlotTable(count = 2)
-        table.assign("com.a", hint = 1)
-        table.assign("com.b", hint = 2)
-        val (index, exclusive) = table.assign("com.c", hint = null)
-        assertTrue(index in 1..2)
-        assertFalse(exclusive)
-        // 共享时占用最少的那个进程会有两个 owner
-        assertEquals(2, table.ownersOf(index).size)
+    @Test fun releasedLiveProcessCannotBeReusedEvenWithIdenticalKey() {
+        val table = ProcessSlotTable(2)
+        val live = mutableSetOf(1)
+        table.assign("older", 1)
+        table.release("older")
+        assertEquals(2, table.assignExclusive("a", 1) { it !in live })
+        assertNull(table.assignExclusive("b") { it !in live })
+        live.clear()
+        assertEquals(1, table.assignExclusive("b") { it !in live })
+        assertNull(table.assignExclusive("c"))
+        assertTrue(table.isExclusive("a") && table.isExclusive("b"))
+        table.release("b")
+        live.add(1)
+        assertNull(table.assignExclusive("b") { it !in live })
     }
 
+    @Test fun uninstallDropsOnlyTheSelectedInstanceAndItsChildProcesses() {
+        val table = ProcessSlotTable()
+        val keys = listOf("a", "a@process:a:s", "a#2", "a#2@process:a:p", "user:1/a", "ab")
+        keys.forEach { table.assignExclusive(it) }
+        table.releaseInstance("a")
+        assertEquals(keys.drop(2), table.snapshot().keys.toList())
+        table.releaseInstance("a#2")
+        assertEquals(keys.drop(4), table.snapshot().keys.toList())
+    }
     @Test
     fun `释放后进程可复用`() {
         val table = ProcessSlotTable(count = 2)

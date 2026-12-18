@@ -106,6 +106,9 @@ object GuestAppRuntime {
         app: InstalledApp, host: Context, log: (String) -> Unit, publish: (GuestAppInstance) -> Unit,
     ): GuestAppInstance {
         val engine = ContainerEngine.get(host)
+        if (processApp?.processKey == app.processKey) {
+            com.tony.opengbox.core.engine.proxy.LiveProcessSlot.observeUninstall(engine, app)
+        }
 
         // **最先**预热基础服务应用（microG）的 provider：Play Store 的
         // `ClassicApplication` 一被类加载/实例化就会去提交"读 GServices 配置"的后台任务，

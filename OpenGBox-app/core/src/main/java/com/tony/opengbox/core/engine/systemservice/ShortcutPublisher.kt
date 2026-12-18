@@ -30,7 +30,10 @@ class ShortcutPublisher(private val context: Context) {
         val launched = app.launchComponent
             ?: return Result(false, "该应用没有可启动的 Activity")
 
-        val page = SlotProcesses.componentForInstance(context.packageName, app.instanceId)
+        val index = com.tony.opengbox.core.ContainerEngine.get(context).processSlots.assignExclusive(
+            app.processKey, SlotProcesses.indexForInstance(app.instanceId),
+        ) ?: return Result(false, "没有空闲的独立进程槽位")
+        val page = SlotProcesses.componentForIndex(context.packageName, index)
         val intent = Intent().apply {
             component = page
             action = Intent.ACTION_MAIN
@@ -39,7 +42,7 @@ class ShortcutPublisher(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_COMPONENT,
                 ComponentName.unflattenFromString(launched)?.flattenToString() ?: launched)
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
-            putExtra(ProxyActivity.EXTRA_SLOT, SlotProcesses.indexForInstance(app.instanceId))
+            putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
         }
 

@@ -19,8 +19,7 @@ import java.io.File
  *
  * 约定：
  * - 宿主 UI 始终在**主进程**；
- * - 每个 guest 实例尽量独占一个 `:gN`（见 [ProcessSlotStore]），
- *   数量超过 [COUNT] 时才按"最少占用"共享；
+ * - 每个 guest 进程独占一个 `:gN`（见 [ProcessSlotStore]），槽位耗尽时明确报告失败；
  * - 同包名不同实例**必须**不同进程（它们 guest 侧路径完全相同，无法靠映射区分）。
  */
 object SlotProcesses {

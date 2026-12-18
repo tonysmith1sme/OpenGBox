@@ -2,21 +2,7 @@ package com.tony.opengbox.core.engine.proxy
 
 import android.content.Context
 
-/**
- * 进程独占分配表（纯逻辑部分，可 JVM 单测）。
- *
- * 目标：**尽量让每个 guest 实例独占一个 `:gN`**。
- * 独占之后 native hook（IO/属性）集合只属于该应用，等价于 GBox 的"一 App 一进程"。
- *
- * 分配规则：
- * 1. 已分配过的实例号直接复用（重启进程后仍指向同一进程）；
- * 2. 优先用调用方给的 hint（通常是实例号），空着就给；
- * 3. 否则取编号最小的空闲进程；
- * 4. 全占满时退化为"占用最少的进程"（共享），并把这情况暴露给调用方记日志。
- *
- * 同包名不同实例：hint 阶段就已经不同（实例号不同），全满退化的极端情况才会撞车，
- * 由调用方（[ProcessSlotStore.assign] 的调用点）检测并告警。
- */
+/** Existing destinations are stable. A free index must also have no live Android process. */
 class ProcessSlotTable(private val count: Int = SlotProcesses.COUNT) {
 
     private val byInstance = LinkedHashMap<String, Int>()
@@ -39,28 +25,25 @@ class ProcessSlotTable(private val count: Int = SlotProcesses.COUNT) {
         return ownersOf(index).size <= 1
     }
 
-    fun assignExclusive(instanceKey: String): Int? {
+    fun assignExclusive(
+        instanceKey: String,
+        hint: Int? = null,
+        available: (Int) -> Boolean = { true },
+    ): Int? {
         byInstance[instanceKey]?.let { return it.takeIf { isExclusive(instanceKey) } }
-        val free = (1..count).firstOrNull { it !in byInstance.values } ?: return null
+        val used = byInstance.values.toSet()
+        val free = hint?.takeIf { it in 1..count && it !in used && available(it) }
+            ?: (1..count).firstOrNull { it !in used && it != hint && available(it) }
+            ?: return null
         byInstance[instanceKey] = free
         return free
     }
 
-    /**
-     * @return (进程下标, 是否独占)
-     */
-    fun assign(instanceKey: String, hint: Int? = null): Pair<Int, Boolean> {
-        byInstance[instanceKey]?.let { return it to (ownersOf(it).size <= 1) }
+    fun assign(instanceKey: String, hint: Int? = null): Pair<Int, Boolean> =
+        checkNotNull(assignExclusive(instanceKey, hint)) { "没有空闲的独立进程槽位" } to true
 
-        val used = byInstance.values.toSet()
-        val preferred = hint?.takeIf { it in 1..count && it !in used }
-        val chosen = preferred
-            ?: (1..count).firstOrNull { it !in used }
-            ?: (1..count).minByOrNull { index -> ownersOf(index).size }
-            ?: 1
-
-        byInstance[instanceKey] = chosen
-        return chosen to (ownersOf(chosen).size <= 1)
+    fun releaseInstance(key: String) {
+        byInstance.keys.removeAll { it == key || it.startsWith("$key@process:") }
     }
 
     fun release(instanceKey: String) {
@@ -81,19 +64,31 @@ class ProcessSlotStore(context: Context) {
     private val atomic = android.util.AtomicFile(file)
     private val lock = java.io.File(root, "opengbox-process-slots.lock")
 
-    data class Assignment(val index: Int, val exclusive: Boolean)
+    data class Assignment(val index: Int)
 
-    fun assign(instanceKey: String, hint: Int? = null): Assignment = transaction { table ->
+    fun assign(instanceKey: String, hint: Int? = null): Assignment =
+        Assignment(checkNotNull(assignExclusive(instanceKey, hint)) { "没有空闲的独立进程槽位" })
+
+    fun assignExclusive(instanceKey: String, hint: Int? = null): Int? = transaction { table ->
         require(instanceKey.isNotEmpty() && instanceKey.none { it == '\n' || it == '\r' || it == '=' })
-        val (index, exclusive) = table.assign(instanceKey, hint)
-        Assignment(index, exclusive)
+        table.assignExclusive(instanceKey, hint) { LiveProcessSlot.available(root, it) }
     }
 
-    fun assignExclusive(instanceKey: String): Int? = transaction { table ->
-        require(instanceKey.isNotEmpty() && instanceKey.none { it == '\n' || it == '\r' || it == '=' })
-        table.assignExclusive(instanceKey)
+    /** Called with the install lock held, after the atomic registry removal.
+     * Keep the mapping until delayed writers have stopped. Never erase live data. */
+    internal fun retireInstance(key: String): Boolean {
+        val owned = snapshot().filterKeys { it == key || it.startsWith("$key@process:") }
+        val deadline = android.os.SystemClock.elapsedRealtime() + 2_000L
+        while (owned.values.any { !LiveProcessSlot.available(root, it) }) {
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) return false
+            android.os.SystemClock.sleep(10)
+        }
+        return transaction { table ->
+            if (owned.any { (name, index) -> table.indexOf(name) != index }) return@transaction false
+            table.releaseInstance(key)
+            true
+        }
     }
-
     fun release(instanceKey: String) = transaction { it.release(instanceKey) }
 
     fun indexOf(instanceKey: String): Int? = transaction { it.indexOf(instanceKey) }

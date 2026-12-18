@@ -296,29 +296,19 @@ class ContainerEngine private constructor(context: Context) {
         val hook = com.tony.opengbox.core.engine.systemservice.AmHook(
             hostPackage = appContext.packageName,
             containerPackages = { runCatching { registry.list().map { it.packageName }.toSet() }.getOrDefault(emptySet()) },
-            slotOf = { pkg -> runCatching { registry.find(pkg)?.slot }.getOrNull() },
-            instanceOf = { pkg -> runCatching { registry.find(pkg)?.instanceId ?: 1 }.getOrDefault(1) },
+            // Resolve the instance and the slot from a single registry record.
             pendingTarget = target@{ pkg, caller ->
                 val owner = com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp
                 val installed = if (owner?.packageName == pkg) {
                     registry.find(pkg, owner.instanceId)?.takeIf { it.userId == owner.userId }
                 } else registry.find(pkg)
                 val app = installed ?: return@target null
-                val index = processSlots.assign(
+                val index = processSlots.assignExclusive(
                     app.processKey, com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
-                ).index
+                ) ?: return@target null
                 com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
                     pkg, app.instanceId, app.userId, index, owner?.instanceKey ?: caller ?: appContext.packageName,
                 )
-            },
-            processIndexOf = { pkg ->
-                runCatching {
-                    val app = registry.find(pkg) ?: return@runCatching 1
-                    processSlots.assign(
-                        app.processKey,
-                        com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
-                    ).index
-                }.getOrDefault(1)
             },
             hostingEnabled = { runCatching { settings.activityThreadHosting }.getOrDefault(false) },
             log = { com.tony.opengbox.core.engine.logger.Logger.i("hook: $it") },

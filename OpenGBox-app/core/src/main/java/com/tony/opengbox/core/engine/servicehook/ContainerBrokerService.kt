@@ -50,9 +50,13 @@ class CrossProcessBroker(
             reply?.writeInt(0)
             return true
         }
-        val processIndex = engine.processSlots.assign(
+        val processIndex = engine.processSlots.assignExclusive(
             request.slotKey(target), SlotProcesses.indexForInstance(target.instanceId),
-        ).index
+        ) ?: run {
+            reply?.writeNoException()
+            reply?.writeInt(0)
+            return true
+        }
         log("broker code=$code ${request.callerPackage} → ${request.targetPackage} (:g$processIndex)")
 
         // 死亡观察登记（携带调用方进程里的回调 binder）

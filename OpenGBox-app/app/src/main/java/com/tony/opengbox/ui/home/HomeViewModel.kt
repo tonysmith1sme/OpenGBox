@@ -190,10 +190,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun uninstall(app: InstalledApp, onDone: () -> Unit) {
         viewModelScope.launch {
-            engine.installer.uninstall(app.packageName, app.instanceId)
+            val removed = engine.installer.uninstall(app.packageName, app.instanceId, app.userId)
             refresh()
-            _state.value = _state.value.copy(message = "已移除 ${app.label}")
-            onDone()
+            _state.value = _state.value.copy(message = if (removed) {
+                "已移除 ${app.displayLabel}"
+            } else {
+                "无法移除 ${app.displayLabel}，请关闭该应用后重试"
+            })
+            if (removed) onDone()
         }
     }
 

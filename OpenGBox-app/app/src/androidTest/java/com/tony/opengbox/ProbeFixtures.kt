@@ -23,8 +23,9 @@ internal fun withProbeCopy(
     } finally {
         val current = engine.registry.find(pkg, instance)
         if (current == copy || (allowSelfUpdate && current?.copy(installedAt = copy.installedAt) == copy)) {
-            runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) }
-            engine.processSlots.release(copy.processKey)
+            check(runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) })
+            check(engine.processSlots.indexOf(copy.processKey) == null)
+            check(!engine.paths.dataDir(copy.userId, pkg, instance).exists())
         }
     }
 }

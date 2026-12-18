@@ -19,6 +19,7 @@ class OpenGBoxApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.tony.opengbox.core.engine.proxy.reserveRunningSlot(this)
         installCrashTolerance()
         runCatching { ContainerEngine.get(this) }
 

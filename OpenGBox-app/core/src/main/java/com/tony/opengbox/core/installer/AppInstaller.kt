@@ -197,11 +197,22 @@ class AppInstaller(
         publication.exclusive {
             val app = registry.find(packageName, instanceId) ?: return@exclusive false
             if (userId != installUserId || app.userId != userId) return@exclusive false
+            val slots = com.tony.opengbox.core.engine.proxy.ProcessSlotStore(context)
+            registry.remove(packageName, instanceId)
+            val retired = try {
+                slots.retireInstance(app.processKey)
+            } catch (failure: Throwable) {
+                registry.upsert(app)
+                throw failure
+            }
+            if (!retired) {
+                registry.upsert(app)
+                return@exclusive false
+            }
             com.tony.opengbox.core.storage.GuestLocaleStore(paths.root).set(app, "")
             com.tony.opengbox.core.engine.gms.compat.ComponentStateStore(
                 paths.componentStateDir(app.userId, app.instanceId),
             ).removePackage(packageName)
-            registry.remove(packageName, instanceId)
             paths.appDir(userId, packageName, instanceId).deleteRecursively()
             paths.dataDir(userId, packageName, instanceId).deleteRecursively()
             true

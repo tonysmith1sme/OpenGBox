@@ -50,22 +50,22 @@ class ContainerRuntime(private val context: Context) {
         val component = app.launchComponent
             ?: return LaunchResult.Failed("该 APK 没有可启动的 Activity")
 
-        // 进程独占分配：尽量每个实例一个独立进程（超出上限才共享）
+        // 已释放映射的进程可能还在运行，不能把新应用送进旧应用的进程。
         val engine = com.tony.opengbox.core.ContainerEngine.get(context)
-        val assignment = engine.processSlots.assign(
+        val index = engine.processSlots.assignExclusive(
             app.processKey,
             SlotProcesses.indexForInstance(app.instanceId),
-        )
+        ) ?: return LaunchResult.Failed("没有空闲的独立进程槽位")
         // 启动**组件桩**而不是 Slot 页：由系统的 Instrumentation.newActivity 把桩换成
         // guest 的真实类（ActivityThread 托管），这样 token/任务栈/绘制都由系统负责。
         // 双路径：托管开启 → 启动组件桩（由系统 Instrumentation.newActivity 换成 guest 类）；
         // 托管关闭 → 启动 Slot 页（容器内反射 attach，当前稳定路径）。
         val hosting = com.tony.opengbox.core.ContainerEngine.get(context).settings.activityThreadHosting
         val page = if (hosting) {
-            val stubClass = StubRegistry.activityClass(assignment.index)
+            val stubClass = StubRegistry.activityClass(index)
             android.content.ComponentName(context.packageName, stubClass)
         } else {
-            SlotProcesses.componentForIndex(context.packageName, assignment.index)
+            SlotProcesses.componentForIndex(context.packageName, index)
         }
         val intent = Intent().apply {
             setComponent(page)
@@ -74,18 +74,17 @@ class ContainerRuntime(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_COMPONENT, ComponentName.unflattenFromString(component)?.flattenToString() ?: component)
             putExtra(ProxyActivity.EXTRA_LABEL, app.label)
             putExtra(ProxyActivity.EXTRA_APK, app.apkPath)
-            putExtra(ProxyActivity.EXTRA_SLOT, assignment.index)
+            putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
         }
         return runCatching {
             context.startActivity(intent)
-            val processLabel = SlotProcesses.processName(assignment.index) ?: "main"
+            val processLabel = SlotProcesses.processName(index) ?: "main"
             LaunchResult.Proxied(
                 buildString {
                     append(component)
                     append(" @ ")
                     append(processLabel)
-                    if (!assignment.exclusive) append("（共享进程）")
                     if (app.instanceId > 1) append(" #").append(app.instanceId)
                 },
             )

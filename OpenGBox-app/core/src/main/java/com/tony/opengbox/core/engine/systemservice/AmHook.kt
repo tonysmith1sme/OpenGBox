@@ -23,12 +23,7 @@ import com.tony.opengbox.core.engine.proxy.*
 class AmHook(
     private val hostPackage: String,
     private val containerPackages: () -> Set<String>,
-    /** 包名 → 槽位（决定落在哪个 `:gN` 进程）；拿不到时退回 1。 */
-    private val slotOf: (String) -> Int? = { null },
-    /** 包名 → 默认实例号（多开时取 1 号实例）。 */
-    private val instanceOf: (String) -> Int = { 1 },
-    /** 包名 → 已分配的进程下标（进程独占分配表）。 */
-    private val processIndexOf: (String) -> Int = { 1 },
+    /** Resolve explicit activity and delayed callback destinations together. */
     private val pendingTarget: (String, String?) -> PendingIntentRoute.Target?,
     /**
      * 容器内 Service 宿主（前台服务 / 自停的回调目标）。
@@ -697,13 +692,15 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         }
     }
 
-    private fun buildProxyIntent(route: IntentRoute.Guest, original: Intent): Intent? {        val encoded = runCatching {
+    private fun buildProxyIntent(route: IntentRoute.Guest, original: Intent): Intent? {
+        val encoded = runCatching {
             original.toUri(Intent.URI_INTENT_SCHEME)
         }.getOrNull()
 
         // 目标应用所在实例 → 对应的独立进程入口页（进程独占分配表优先）
-        val instance = instanceOf(route.guestPackage)
-        val index = processIndexOf(route.guestPackage)
+        val destination = pendingTarget(route.guestPackage, null) ?: return null
+        val instance = destination.instance
+        val index = destination.index
         val hosting = runCatching { hostingEnabled() }.getOrDefault(false)
         val page = if (hosting) {
             // 托管：交给组件桩，系统 newActivity 时换成 guest 真实类（GBox 的做法）
