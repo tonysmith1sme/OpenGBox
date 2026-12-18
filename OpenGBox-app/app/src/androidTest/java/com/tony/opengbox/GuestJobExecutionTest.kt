@@ -1,0 +1,107 @@
+package com.tony.opengbox
+
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.model.InstalledApp
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+class GuestJobExecutionTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val engine = ContainerEngine.get(context)
+    private val host = context.getSystemService(JobScheduler::class.java)
+    private val pkg = "com.tony.opengbox.probe"
+    private val component = ComponentName(pkg, "$pkg.ProbeJobService")
+    private val id = 19472
+
+    private fun scheduler(app: InstalledApp) = Class.forName(
+        "com.tony.opengbox.core.engine.systemservice.GuestJobScheduler",
+    ).getDeclaredConstructor(Context::class.java, String::class.java, JobScheduler::class.java,
+        String::class.java, Integer.TYPE, Integer.TYPE)
+        .newInstance(context, pkg, host, null, app.userId, app.instanceId) as JobScheduler
+
+    private fun schedule(target: JobScheduler, marker: String) {
+        val extras = PersistableBundle().apply {
+            putString("marker", marker)
+            putString("opengbox.job.package", "guest-owned")
+        }
+        val job = JobInfo.Builder(id, component).setMinimumLatency(3600000).setExtras(extras).build()
+        assertEquals(JobScheduler.RESULT_SUCCESS, target.schedule(job))
+        val pending = requireNotNull(target.getPendingJob(id))
+        assertEquals(marker, pending.extras.getString("marker"))
+        assertEquals("guest-owned", pending.extras.getString("opengbox.job.package"))
+        assertEquals(component, pending.service)
+    }
+
+    private fun output(app: InstalledApp) =
+        File(engine.paths.dataDir(app.userId, pkg, app.instanceId), "files/fixture-job-$id.txt")
+
+    private fun runJob(app: InstalledApp, marker: String) {
+        val job = host.allPendingJobs.single {
+            it.extras.getString("opengbox.job.package") == pkg &&
+                it.extras.getInt("opengbox.job.instance") == app.instanceId &&
+                it.extras.getInt("opengbox.job.id") == id
+        }
+        val command = "cmd jobscheduler run -f -u 0 ${context.packageName} ${job.id}"
+        val result = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+        val output = output(app)
+        val until = SystemClock.elapsedRealtime() + 20000
+        while ((!output.exists() || host.getPendingJob(job.id) != null) && SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(100)
+        }
+        assertTrue("No callback for ${app.processKey}, $result", output.exists())
+        assertEquals(listOf("$id", marker, "guest-owned", "marker,opengbox.job.package"), output.readLines())
+        assertNull("Host job was not acknowledged", host.getPendingJob(job.id))
+    }
+
+    @Test fun sameJobIdExecutesAndCompletesInEachInstance() {
+        val source = engine.registry.find(pkg, 1)
+        val installed = source != null && context.packageManager.getPackageArchiveInfo(
+            source.apkPath, android.content.pm.PackageManager.GET_SERVICES,
+        )?.services?.any { it.name == component.className } == true
+        if (InstrumentationRegistry.getArguments().getString("requireGuest") == "true") assertTrue(installed)
+        assumeTrue(installed)
+        // Instrumentation force-stops the target before startup. Exercise a
+        // normal launch and return it to the background before scheduling.
+        val launcher = instrumentation.startActivitySync(
+            android.content.Intent(context, MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        instrumentation.runOnMainSync { launcher.moveTaskToBack(true) }
+        instrumentation.waitForIdleSync()
+        val original = requireNotNull(source)
+        val first = scheduler(original)
+        check(first.getPendingJob(id) == null && !output(original).exists())
+        withProbeCopy(engine, original) { copy ->
+            val second = scheduler(copy)
+            try {
+                schedule(first, "first")
+                schedule(second, "second")
+                assertEquals("first", first.getPendingJob(id)!!.extras.getString("marker"))
+                second.cancelAll()
+                assertNull(second.getPendingJob(id))
+                assertNotNull(first.getPendingJob(id))
+                schedule(second, "second")
+                runJob(copy, "second")
+                assertFalse(output(original).exists())
+                assertNotNull(first.getPendingJob(id))
+                runJob(original, "first")
+            } finally {
+                first.cancel(id)
+                second.cancel(id)
+                output(original).delete()
+            }
+        }
+    }
+}

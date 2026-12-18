@@ -26,6 +26,8 @@
         <activity android:name=".PendingGuestActivity" android:exported="false" />
         <service android:name=".PendingGuestService" android:exported="false" />
         <service android:name=".BindingGuestService" android:exported="false" />
+        <service android:name=".ProbeJobService" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".PendingGuestReceiver" android:exported="false" />
     </application>
 

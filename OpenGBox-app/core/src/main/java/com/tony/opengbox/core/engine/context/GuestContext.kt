@@ -264,6 +264,7 @@ class GuestContext(
         if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
             return com.tony.opengbox.core.engine.systemservice.GuestJobScheduler(
                 baseContext, guestPackage, service as android.app.job.JobScheduler,
+                userId = storage?.userId ?: 0, instanceId = instanceId,
             )
         }
         // 位置 / 运营商：用进程级的伪造实例（真实实例不动，宿主不受影响）

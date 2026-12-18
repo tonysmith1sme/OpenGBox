@@ -37,8 +37,12 @@ class ContainerJobService : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
-        val pkg = params.extras.getString("opengbox.job.package") ?: return false
+        val scope = JobRoutingExtras.scope(params.extras) ?: return false
+        val pkg = scope.pkg
         val cls = params.extras.getString("opengbox.job.class") ?: return false
+        val engine = com.tony.opengbox.core.ContainerEngine.get(this)
+        if (scope.user != engine.settings.currentUserId ||
+            engine.registry.find(pkg, scope.instance)?.userId != scope.user) return false
         active[params.jobId]?.let { previous ->
             try {
                 binders[params.jobId]?.let { binder ->
@@ -60,7 +64,8 @@ class ContainerJobService : JobService() {
         }
         connections[params.jobId] = conn
         val bound = runCatching {
-            client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, packageName, pkg)
+            client.bind(Intent().setComponent(ComponentName(pkg, cls)), conn, packageName, pkg,
+                targetInstanceId = scope.instance, targetUserId = scope.user)
         }.getOrDefault(false)
         if (!bound) {
             cleanup(params)
