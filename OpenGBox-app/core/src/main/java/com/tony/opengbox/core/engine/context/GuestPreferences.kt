@@ -26,7 +26,7 @@ internal class GuestPreferences private constructor(
     private var values: MutableMap<String?, Any>,
 ) : SharedPreferences {
     private val listeners = WeakHashMap<OnSharedPreferenceChangeListener, Boolean>()
-    private var retired = false
+    @Volatile private var retired = false
     private var revision = 0L
 
     @Synchronized override fun getAll(): MutableMap<String?, *> =
@@ -127,17 +127,34 @@ internal class GuestPreferences private constructor(
         return success
     }
 
+    /** A hot lookup still checks the directory identity. An uninstall followed
+     * by recreation of the same instance number must not reuse the old view. */
+    class Access(private val host: Context, private val storage: GuestStorage) {
+        private val recent = java.util.concurrent.ConcurrentHashMap<String, GuestPreferences>()
+
+        fun get(name: String, mode: Int, device: Boolean): GuestPreferences {
+            val key = if (device) "de:$name" else "ce:$name"
+            if (mode == Context.MODE_PRIVATE) {
+                recent[key]?.let { view ->
+                    if (!view.retired && view.directoryKey != null &&
+                        runCatching { parentKey(view.file) }.getOrNull() == view.directoryKey) return view
+                }
+            }
+            return open(host, storage, name, mode, device).also { recent[key] = it }
+        }
+    }
+
     companion object {
         private val cache = mutableMapOf<File, WeakReference<GuestPreferences>>()
         private val main by lazy { Handler(Looper.getMainLooper()) }
         private val disk = Executors.newSingleThreadExecutor { Thread(it, "guest-preferences") }
-        private val processLock = Any()
+        private val fileLocks = Array(32) { Any() }
 
         private fun parentKey(file: File) = Files.readAttributes(
             requireNotNull(file.parentFile).toPath(), BasicFileAttributes::class.java,
         ).fileKey()
 
-        private fun <T> withFile(file: File, task: () -> T): T = synchronized(processLock) {
+        private fun <T> withFile(file: File, task: () -> T): T = synchronized(fileLocks[file.hashCode() and 31]) {
             val lock = File(file.path + ".lock")
             check(listOf(file, lock, File(file.path + ".bak"), File(file.path + ".new"),
                 File(file.path + ".migrated")).none { Files.isSymbolicLink(it.toPath()) })

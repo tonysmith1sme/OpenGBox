@@ -338,8 +338,10 @@ class GuestContext(
     private fun File.directory(): File = apply { if (!isDirectory) mkdirs() }
 
     override fun getDataDir(): File = storage?.base?.directory() ?: super.getDataDir()
+    private val preferenceAccess = storage?.let { GuestPreferences.Access(baseContext, it) }
+
     override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
-        storage?.let { GuestPreferences.open(baseContext, it, name, mode, false) }
+        preferenceAccess?.get(name, mode, false)
             ?: super.getSharedPreferences(name, mode)
 
     override fun deleteSharedPreferences(name: String): Boolean =
@@ -469,7 +471,7 @@ class GuestContext(
         override fun createDeviceProtectedStorageContext(): Context = this
 
         override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
-            storage?.let { GuestPreferences.open(this@GuestContext.baseContext, it, name, mode, true) }
+            preferenceAccess?.get(name, mode, true)
                 ?: super.getSharedPreferences(name, mode)
 
         override fun deleteSharedPreferences(name: String): Boolean =
