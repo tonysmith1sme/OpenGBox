@@ -13,6 +13,10 @@ import com.tony.opengbox.core.engine.logger.Logger
 /** One non-exported entry per guest process. Keep manifest and dynamic delivery separate. */
 abstract class PendingBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Wake the process so its pending registry change can be observed.
+        // This signal has no guest payload and cannot select or terminate an app.
+        if (intent.action == com.tony.opengbox.core.engine.proxy.LiveProcessSlot.WAKE_FOR_RETIREMENT &&
+            !intent.hasExtra(PendingIntentRoute.KEY_KIND)) return
         try {
             val delivery = PendingIntentProxy.decode(context, intent, javaClass)
             require(delivery.kind == PendingIntentRoute.BROADCAST)

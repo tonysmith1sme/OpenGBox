@@ -78,9 +78,24 @@ class ProcessSlotStore(context: Context) {
      * Keep the mapping until delayed writers have stopped. Never erase live data. */
     internal fun retireInstance(key: String): Boolean {
         val owned = snapshot().filterKeys { it == key || it.startsWith("$key@process:") }
-        val deadline = android.os.SystemClock.elapsedRealtime() + 2_000L
+        val started = android.os.SystemClock.elapsedRealtime()
+        var notified = false
         while (owned.values.any { !LiveProcessSlot.available(root, it) }) {
-            if (android.os.SystemClock.elapsedRealtime() >= deadline) return false
+            val waited = android.os.SystemClock.elapsedRealtime() - started
+            if (waited >= 2_000L) return false
+            if (waited >= 120L && !notified) {
+                notified = true
+                // A cached process can be frozen, including its FileObserver.
+                // Only wake our own still-locked manifest receivers. The
+                // observer checks the registry and the lock remains decisive.
+                for (index in owned.values.distinct()) {
+                    if (LiveProcessSlot.available(root, index)) continue
+                    val signal = android.content.Intent(LiveProcessSlot.WAKE_FOR_RETIREMENT)
+                        .setClassName(app.packageName, SlotProcesses.receiverClassName(index))
+                        .addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
+                    runCatching { app.sendBroadcast(signal) }
+                }
+            }
             android.os.SystemClock.sleep(10)
         }
         return transaction { table ->

@@ -15,6 +15,7 @@ import java.nio.channels.FileLock
  * still belong to the old instance, even if a reinstall reuses the same key.
  */
 internal object LiveProcessSlot {
+    const val WAKE_FOR_RETIREMENT = "com.tony.opengbox.internal.WAKE_FOR_RETIREMENT"
     private var held: FileLock? = null
     private var current = 0
     private lateinit var root: File
