@@ -12,6 +12,8 @@
 
 移除了代理 Activity 每次启动时读写剪贴板、查询设备与位置、监听端口、探测无关 Provider 和持续采样资源等诊断。显式 PackageManager 查询不复用 Context 的快照，避免覆盖运行中的组件状态。
 
+在 f8037e6 构建上复测，先停止 OpenGBox 进程，再用 `adb -s 127.0.0.1:5555 shell am start -W -n com.tony.opengbox/.ProbeActivity --es probe.launch <包名>` 启动。三次均返回 COLD。游戏 4409 毫秒，看到 Start game。小红书 8576 毫秒，看到手机号登录与其他登录方式。Play 4717 毫秒，搜索结果显示小红书已安装。这些数值来自单次 Activity 启动计时，实际界面另行核对。未点击登录、同意、安装或开始游戏。
+
 ## 应用入口与组件查询
 
 已在容器内验证 ACTION_MAIN 先选 INFO、再选 LAUNCHER，电视独立查询 LEANBACK_LAUNCHER。应用禁用入口后继续查找可用组件。测试应用交出 Android 13 及以上的 IntentSender，外部持有者发送后打开原应用的 INFO 页面，发送方追加的参数没有进入页面。
