@@ -28,6 +28,11 @@ class PendingGuestDeliveryTest {
     @Test fun mutableActivity() = send("activity")
     @Test fun immutableActivity() = send("activity", immutable = true)
     @Test fun recreateWithGuestOnlyParcelable() = send("recreate")
+    @Test fun packageOnlyActivity() = send("implicitActivity", true)
+    @Test fun packageOnlyAlias() = send("alias", true)
+    @Test fun packageOnlyService() = send("implicitService", true)
+    @Test fun packageOnlyBroadcast() = send("implicitBroadcast", true)
+    @Test fun directPackageBroadcast() = send("direct", true)
 
     @Suppress("DEPRECATION")
     private fun send(kind: String, immutable: Boolean = false) {
@@ -64,6 +69,14 @@ class PendingGuestDeliveryTest {
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
+        if (kind == "direct") {
+            assertEquals(2, created.first)
+            assertEquals("broadcast", created.second.getString("kind"))
+            assertEquals("$pkg.PendingGuestReceiver", created.second.getString("component"))
+            assertEquals("fixture.IMPLICIT", created.second.getString("action"))
+            assertFalse(created.second.getBoolean("hostExtras"))
+            return
+        }
         assertEquals(created.second.getString("error"), 1, created.first)
         val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
         try {
@@ -71,9 +84,9 @@ class PendingGuestDeliveryTest {
             val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
             assertEquals(2, received.first)
             with(received.second) {
-                if (kind == "activity" || kind == "recreate") {
-                    assertEquals(kind, getString("kind"))
-                    assertEquals("$pkg.StateGuestActivity", getString("component"))
+                if (kind in listOf("activity", "implicitActivity", "alias", "recreate")) {
+                    assertEquals(if (kind == "recreate") kind else "activity", getString("kind"))
+                    assertEquals(if (kind == "alias") "$pkg.AliasEntry" else "$pkg.StateGuestActivity", getString("component"))
                     if (kind == "recreate") {
                         assertEquals("saved-$request", getString("created"))
                         assertEquals("saved-$request", getString("restored"))
@@ -81,8 +94,8 @@ class PendingGuestDeliveryTest {
                     } else {
                         assertEquals("create,start,postCreate,resume", getString("lifecycle"))
                     }
-                } else if (kind == "broadcast" || kind == "async") {
-                    assertEquals(kind, getString("kind"))
+                } else if (kind in listOf("broadcast", "async", "implicitBroadcast")) {
+                    assertEquals(if (kind == "async") kind else "broadcast", getString("kind"))
                     assertEquals("$pkg.PendingGuestReceiver", getString("component"))
                     assertEquals(42, getInt("resultCode"))
                 } else {
@@ -91,7 +104,13 @@ class PendingGuestDeliveryTest {
                 }
                 assertEquals("creator", getString("fixed"))
                 assertEquals(if (immutable) -1 else 17, getInt("status"))
-                assertEquals(if (immutable) null else "fixture.SENT", getString("action"))
+                val action = when {
+                    kind == "alias" -> "fixture.ALIAS"
+                    kind.startsWith("implicit") -> "fixture.IMPLICIT"
+                    immutable -> null
+                    else -> "fixture.SENT"
+                }
+                assertEquals(action, getString("action"))
                 assertEquals("text/plain", getString("type"))
                 assertEquals("fixture://pending/$request", getString("data"))
                 assertFalse(getBoolean("hostExtras"))

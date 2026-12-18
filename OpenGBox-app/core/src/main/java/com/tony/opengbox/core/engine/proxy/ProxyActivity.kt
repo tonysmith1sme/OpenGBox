@@ -43,6 +43,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }
     /** guest 实例键（结果回传/多开路由用）。 */
     private var guestInstanceKey: String = ""
+    private var guestClassName: String? = null
     private val savedGuestPage = "com.tony.opengbox.guestPage"
 
     /**
@@ -133,8 +134,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         super.onNewIntent(intent)
         val host = guestHost ?: return
         val owner = runCatching { resolveGuest(intent) }.getOrNull() ?: return
-        if (owner.processKey != guestInstanceKey) return
-        if (intent.getStringExtra(EXTRA_COMPONENT) != this.intent.getStringExtra(EXTRA_COMPONENT)) return
+        if (owner.first.processKey != guestInstanceKey || owner.second != guestClassName) return
         Logger.i("onNewIntent：${intent.component?.className}")
         runCatching { host.dispatchNewIntent(intent) }
             .onFailure { Logger.w("onNewIntent 分发失败：${it.message}") }
@@ -148,19 +148,25 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
     }.getOrDefault(false)
     private var container: FrameLayout? = null
 
-    private fun resolveGuest(envelope: Intent): com.tony.opengbox.core.engine.model.InstalledApp? {
+    private fun resolveGuest(envelope: Intent): Pair<com.tony.opengbox.core.engine.model.InstalledApp, String?>? {
         val engine = ContainerEngine.get(this)
         if (envelope.hasExtra(PendingIntentRoute.KEY_KIND)) {
             val delivery = PendingIntentProxy.decode(this, envelope, javaClass)
             require(delivery.kind == PendingIntentRoute.ACTIVITY)
-            val target = delivery.original.component ?: return null
-            require(target.className == envelope.getStringExtra(EXTRA_COMPONENT))
-            delivery.checkAccess(delivery.instance.packageManager.getActivityInfo(target, 0))
-            return delivery.instance.app
+            val target = delivery.original.component
+            require(target?.className == envelope.getStringExtra(EXTRA_COMPONENT))
+            val pm = delivery.instance.packageManager
+            val info = if (target != null) pm.getActivityInfo(target, 0) else {
+                pm.resolveActivity(delivery.original, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                    ?.activityInfo ?: return null
+            }
+            delivery.checkAccess(info)
+            return delivery.instance.app to info.name
         }
         val pkg = envelope.getStringExtra(EXTRA_PACKAGE) ?: return null
         return engine.registry.find(pkg, envelope.getIntExtra(EXTRA_INSTANCE, 1))
             ?.takeIf { it.userId == engine.settings.currentUserId }
+            ?.let { it to envelope.getStringExtra(EXTRA_COMPONENT) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,7 +210,8 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val typedSender = intent.hasExtra(PendingIntentRoute.KEY_KIND)
-        val app = runCatching { resolveGuest(intent) }.getOrNull()
+        val page = runCatching { resolveGuest(intent) }.getOrNull()
+        val app = page?.first
 
         if (app == null) {
             showDiagnostics(
@@ -223,6 +230,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         val host = GuestActivityHost(this)
         guestHost = host
         guestInstanceKey = app.processKey
+        guestClassName = page.second
         if (!typedSender && intent.getBooleanExtra(EXTRA_FROM_PENDING_INTENT, false)) {
             val originalUri = intent.getStringExtra(EXTRA_ORIGINAL_URI)
             val componentHint = intent.getStringExtra(EXTRA_COMPONENT)
@@ -246,7 +254,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
             app = app,
             container = root,
             savedPage = savedInstanceState?.getBundle(savedGuestPage),
-            componentOverride = intent.getStringExtra(EXTRA_COMPONENT),
+            componentOverride = guestClassName,
             originalIntentUri = intent.getStringExtra(EXTRA_ORIGINAL_URI),
             originalIntentEnvelope = intent,
             // 对话框自检：guest 里没有 dialog 主题的页面时，用它验证"居中卡片 + 遮罩"这条路

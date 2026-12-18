@@ -24,7 +24,22 @@ class PendingGuestActivity : Activity() {
             .putExtra("reply", reply)
             .putExtra("fixed", "creator")
         try {
+            if (kind?.startsWith("implicit") == true || kind == "alias" || kind == "direct") {
+                callback.component = null
+                callback.setPackage(packageName)
+                callback.action = if (kind == "alias") "fixture.ALIAS" else "fixture.IMPLICIT"
+            }
             val token = when (kind) {
+                "direct" -> {
+                    sendBroadcast(callback)
+                    return
+                }
+                "implicitActivity", "alias" -> PendingIntent.getActivity(
+                    this, request, callback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS), flags,
+                )
+                "implicitService" -> PendingIntent.getService(this, request, callback, flags)
+                "implicitBroadcast" -> PendingIntent.getBroadcast(this, request, callback, flags)
                 "activity", "recreate" -> PendingIntent.getActivity(
                     this, request, callback.setClass(this, StateGuestActivity::class.java)
                         .putExtra("recreate", kind == "recreate")

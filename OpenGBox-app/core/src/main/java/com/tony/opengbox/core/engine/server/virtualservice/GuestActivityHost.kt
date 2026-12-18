@@ -256,15 +256,16 @@ class GuestActivityHost(private val host: Activity) {
             }
             val intent = envelope?.let { GuestIntentEnvelope.restore(it, instance.loader).setComponent(cn) }
                 ?: buildGuestIntent(cn, originalIntentUri).apply { setExtrasClassLoader(instance.loader) }
-            val activity = instance.componentFactory.activity(instance.loader, cn.className, intent)
-            val owner = "${app.processKey}/${app.installedAt}/${cn.className}"
-            savedStateOwner = owner
-            val restored = savedPage?.takeIf { it.getString("owner") == owner }
-                ?.getBundle("state")?.apply { classLoader = instance.loader }
             val info = findActivityInfo(apk, cn) ?: ActivityInfo().apply {
                 packageName = app.packageName
                 name = cn.className
             }
+            val implementation = info.targetActivity ?: cn.className
+            val activity = instance.componentFactory.activity(instance.loader, implementation, intent)
+            val owner = "${app.processKey}/${app.installedAt}/${cn.className}"
+            savedStateOwner = owner
+            val restored = savedPage?.takeIf { it.getString("owner") == owner }
+                ?.getBundle("state")?.apply { classLoader = instance.loader }
             info.applicationInfo?.apply { instance.fillApplicationInfo(this) }
             info.packageName = app.packageName
 

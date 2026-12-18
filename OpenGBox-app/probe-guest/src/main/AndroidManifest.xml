@@ -24,12 +24,42 @@
             </intent-filter>
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
-        <activity android:name=".StateGuestActivity" android:exported="false" />
-        <service android:name=".PendingGuestService" android:exported="false" />
+        <activity android:name=".StateGuestActivity" android:exported="false">
+            <intent-filter android:priority="3">
+                <action android:name="fixture.IMPLICIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="fixture" android:host="pending" android:pathPrefix="/"
+                    android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity-alias android:name=".AliasEntry" android:targetActivity=".StateGuestActivity"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="fixture.ALIAS" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="fixture" android:host="pending" android:pathPrefix="/"
+                    android:mimeType="text/*" />
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".PendingGuestService" android:exported="false">
+            <intent-filter android:priority="3">
+                <action android:name="fixture.IMPLICIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="fixture" android:host="pending" android:pathPrefix="/"
+                    android:mimeType="text/plain" />
+            </intent-filter>
+        </service>
         <service android:name=".BindingGuestService" android:exported="false" />
         <service android:name=".ProbeJobService" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-        <receiver android:name=".PendingGuestReceiver" android:exported="false" />
+        <receiver android:name=".PendingGuestReceiver" android:exported="false">
+            <intent-filter android:priority="3">
+                <action android:name="fixture.IMPLICIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="fixture" android:host="pending" android:pathPrefix="/"
+                    android:mimeType="text/plain" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

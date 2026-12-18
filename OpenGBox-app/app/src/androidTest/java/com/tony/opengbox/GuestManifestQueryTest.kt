@@ -1,0 +1,82 @@
+package com.tony.opengbox
+
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.gms.compat.GmsPackageState
+import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
+import java.io.File
+import java.util.UUID
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class GuestManifestQueryTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val engine = ContainerEngine.get(context)
+    private val pkg = "com.tony.opengbox.probe"
+    private val app = requireNotNull(engine.registry.find(pkg))
+    private val state = GmsPackageState(listOf(app), engine.gmsProfile()).forCaller(app)
+    private val scratch = File(context.cacheDir, "filters-" + UUID.randomUUID())
+    private val pm: PackageManager = GuestPackageManager(context.packageManager, state, app.virtualUid, scratch)
+    private fun target() = Intent("fixture.IMPLICIT").setPackage(pkg)
+        .setDataAndType(Uri.parse("fixture://pending/42"), "text/plain")
+
+    @After fun cleanup() { scratch.deleteRecursively() }
+
+    @Test fun packageFiltersResolveEachKindWithNoSystemInstall() {
+        val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER
+        val resolved = pm.queryIntentActivities(target(), flags).single()
+        assertEquals("$pkg.StateGuestActivity", resolved.activityInfo.name)
+        assertEquals(3, resolved.priority)
+        assertTrue(resolved.isDefault)
+        assertTrue(resolved.filter.hasDataType("text/plain"))
+        resolved.filter.addAction("fixture.UNRELATED")
+        assertNull(pm.resolveActivity(target().setAction("fixture.UNRELATED"), 0))
+        assertEquals("$pkg.PendingGuestReceiver", pm.queryBroadcastReceivers(target(), 0).single().activityInfo.name)
+        assertEquals("$pkg.PendingGuestService", pm.resolveService(target(), 0)?.serviceInfo?.name)
+        val alias = pm.resolveActivity(target().setAction("fixture.ALIAS"), flags)
+        assertEquals("$pkg.AliasEntry", alias?.activityInfo?.name)
+        assertEquals("$pkg.StateGuestActivity", alias?.activityInfo?.targetActivity)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val typed = PackageManager.ResolveInfoFlags.of(flags.toLong())
+            assertEquals(resolved.activityInfo.name, pm.resolveActivity(target(), typed)?.activityInfo?.name)
+            assertEquals(1, pm.queryIntentActivities(target(), typed).size)
+            assertEquals(1, pm.queryBroadcastReceivers(target(), typed).size)
+            assertEquals(1, pm.queryIntentServices(target(), typed).size)
+            assertEquals("$pkg.PendingGuestService", pm.resolveService(target(), typed)?.serviceInfo?.name)
+        }
+    }
+
+    @Test fun rejectMismatchedTypesAuthoritiesCategoriesAndForeignPrivateComponents() {
+        for (invalid in listOf(
+            target().setDataAndType(Uri.parse("fixture://pending/42"), "image/png"),
+            target().setDataAndType(Uri.parse("fixture://other/42"), "text/plain"),
+            target().setDataAndType(Uri.parse("fixture://pending"), "text/plain"),
+            target().addCategory("fixture.UNKNOWN"),
+            target().setAction("fixture.OTHER"),
+        )) {
+            assertTrue(pm.queryIntentActivities(invalid, 0).isEmpty())
+            assertTrue(pm.queryBroadcastReceivers(invalid, 0).isEmpty())
+            assertNull(pm.resolveService(invalid, 0))
+        }
+        val foreign: PackageManager = GuestPackageManager(context.packageManager, state.copy(callerPackage = "fixture.other"))
+        assertNull(foreign.resolveActivity(target(), 0))
+        assertNull(foreign.resolveService(target(), 0))
+        assertTrue(foreign.queryBroadcastReceivers(target(), 0).isEmpty())
+    }
+
+    @Test fun cachedFiltersRespectComponentStateAndExplicitComponents() {
+        val receiver = ComponentName(pkg, "$pkg.PendingGuestReceiver")
+        assertEquals(1, pm.queryBroadcastReceivers(target(), 0).size)
+        pm.setComponentEnabledSetting(receiver, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0)
+        assertTrue(pm.queryBroadcastReceivers(target(), 0).isEmpty())
+        val disabled = pm.queryBroadcastReceivers(target(), PackageManager.MATCH_DISABLED_COMPONENTS)
+        assertFalse(disabled.single().activityInfo.enabled)
+        pm.setComponentEnabledSetting(receiver, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0)
+        assertEquals(receiver.className, pm.queryBroadcastReceivers(Intent().setComponent(receiver), 0).single().activityInfo.name)
+    }
+}

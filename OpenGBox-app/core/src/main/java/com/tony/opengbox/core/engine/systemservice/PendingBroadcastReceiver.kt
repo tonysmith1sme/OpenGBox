@@ -15,15 +15,32 @@ abstract class PendingBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
             val delivery = PendingIntentProxy.decode(context, intent, javaClass)
+            require(delivery.kind == PendingIntentRoute.BROADCAST)
             val instance = delivery.instance
-            val original = delivery.original
-            val component = original.component
-            if (component == null) {
+            val original = Intent(delivery.original)
+            val explicit = original.component
+            if (explicit == null && delivery.sameOwner) {
                 instance.context.receivers.deliver(original)
-                return
             }
             if (original.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY != 0) return
-            val info = instance.packageManager.getReceiverInfo(component, 0)
+            val info = if (explicit != null) instance.packageManager.getReceiverInfo(explicit, 0) else {
+                val matches = instance.packageManager.queryBroadcastReceivers(original, 0)
+                    .mapNotNull { it.activityInfo }
+                    .filter { runCatching { delivery.checkAccess(it) }.isSuccess }
+                val first = matches.firstOrNull() ?: return
+                // Each component needs a distinct PendingResult so goAsync on
+                // one receiver cannot finish or invalidate another receiver.
+                val app = instance.app
+                val target = PendingIntentRoute.Target(app.packageName, app.instanceId, app.userId,
+                    intent.getIntExtra(PendingIntentRoute.KEY_SLOT, 0), delivery.creator)
+                for (other in matches.drop(1)) {
+                    val guest = Intent(original).setClassName(app.packageName, other.name)
+                    val proxy = PendingIntentProxy.wrap(guest, context.packageName, PendingIntentRoute.BROADCAST, target)
+                    context.sendOrderedBroadcast(proxy, null, null, null, resultCode, null, null)
+                }
+                original.setClassName(app.packageName, first.name)
+                first
+            }
             delivery.checkAccess(info)
             val receiver = instance.componentFactory.receiver(instance.loader, info.name, original)
             val restricted = ReceiverContext(instance.context)

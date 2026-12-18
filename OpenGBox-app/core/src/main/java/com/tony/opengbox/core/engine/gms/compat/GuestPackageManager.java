@@ -741,7 +741,15 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.util.List queryBroadcastReceivers(android.content.Intent p0, int p1) {
+        java.util.List<android.content.pm.ResolveInfo> found = GuestManifestQuery.query(
+                this, base, state, p0, p1, GuestManifestQuery.Kind.RECEIVER);
+        if (found != null) return found;
         return base.queryBroadcastReceivers(p0, p1);
+    }
+
+    @Override
+    public java.util.List queryBroadcastReceivers(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return queryBroadcastReceivers(intent, (int) flags.getValue());
     }
 
     @Override
@@ -756,7 +764,15 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.util.List queryIntentActivities(android.content.Intent p0, int p1) {
+        java.util.List<android.content.pm.ResolveInfo> found = GuestManifestQuery.query(
+                this, base, state, p0, p1, GuestManifestQuery.Kind.ACTIVITY);
+        if (found != null) return found;
         return base.queryIntentActivities(p0, p1);
+    }
+
+    @Override
+    public java.util.List queryIntentActivities(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return queryIntentActivities(intent, (int) flags.getValue());
     }
 
     @Override
@@ -771,7 +787,16 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public java.util.List queryIntentServices(android.content.Intent p0, int p1) {
+        java.util.List<android.content.pm.ResolveInfo> found = GuestManifestQuery.query(
+                this, base, state, p0, p1, GuestManifestQuery.Kind.SERVICE);
+        if (found != null && (!found.isEmpty() || p0.getComponent() != null ||
+                !"com.google.android.gms".equals(p0.getPackage()))) return found;
         return GmsResolver.queryIntentServices(base, state, p0, p1);
+    }
+
+    @Override
+    public java.util.List queryIntentServices(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return queryIntentServices(intent, (int) flags.getValue());
     }
 
     @Override
@@ -791,7 +816,15 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ResolveInfo resolveActivity(android.content.Intent p0, int p1) {
+        java.util.List<android.content.pm.ResolveInfo> found = GuestManifestQuery.query(
+                this, base, state, p0, p1, GuestManifestQuery.Kind.ACTIVITY);
+        if (found != null) return found.isEmpty() ? null : found.get(0);
         return base.resolveActivity(p0, p1);
+    }
+
+    @Override
+    public android.content.pm.ResolveInfo resolveActivity(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return resolveActivity(intent, (int) flags.getValue());
     }
 
     @Override
@@ -855,7 +888,18 @@ public final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.ResolveInfo resolveService(android.content.Intent p0, int p1) {
+        java.util.List<android.content.pm.ResolveInfo> found = GuestManifestQuery.query(
+                this, base, state, p0, p1, GuestManifestQuery.Kind.SERVICE);
+        if (found != null && (!found.isEmpty() || p0.getComponent() != null ||
+                !"com.google.android.gms".equals(p0.getPackage()))) {
+            return found.isEmpty() ? null : found.get(0);
+        }
         return GmsResolver.resolveService(base, state, p0, p1);
+    }
+
+    @Override
+    public android.content.pm.ResolveInfo resolveService(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return resolveService(intent, (int) flags.getValue());
     }
 
     @Override

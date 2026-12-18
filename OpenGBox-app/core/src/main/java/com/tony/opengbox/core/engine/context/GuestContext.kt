@@ -948,11 +948,25 @@ class GuestContext(
     val receivers: GuestReceivers by lazy { GuestReceivers { onLog(it) } }
 
     private fun routeGuestBroadcast(intent: Intent): Intent {
-        if (intent.`package` != guestPackage || intent.component != null) return intent
-        // Dynamic receivers are registered by the host UID in every guest slot.
+        val targetPackage = intent.component?.packageName ?: intent.`package`
+        if (targetPackage != guestPackage) return intent
+        val manifest = intent.component != null || (intent.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY == 0 &&
+            packageManager.queryBroadcastReceivers(intent, 0).isNotEmpty())
+        if (manifest) {
+            val engine = com.tony.opengbox.core.ContainerEngine.get(baseContext)
+            val owner = engine.registry.find(guestPackage, instanceId) ?: return intent
+            if (owner.userId != (storage?.userId ?: 0)) return intent
+            val index = engine.processSlots.indexOf(owner.processKey) ?: return intent
+            val route = com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
+                guestPackage, instanceId, owner.userId, index, owner.instanceKey,
+            )
+            return com.tony.opengbox.core.engine.systemservice.PendingIntentProxy.wrap(
+                intent, baseContext.packageName,
+                com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.BROADCAST, route,
+            )
+        }
+        // Legacy installations can still have only a dynamic state listener.
         val routed = Intent(intent).setPackage(baseContext.packageName)
-        // Completion is a manifest receiver in Play; forward it to the registered
-        // state listener in the destination process, preserving the state bundle.
         routed.action?.takeIf { it.contains(".downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST") }
             ?.let { routed.action = it.replace("WAKING_STATE_UPDATE_BROADCAST", "STATE_UPDATE_BROADCAST") }
         return routed

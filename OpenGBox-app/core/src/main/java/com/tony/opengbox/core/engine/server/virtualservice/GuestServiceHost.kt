@@ -371,9 +371,14 @@ class GuestServiceHost(
     internal fun startPending(delivery: com.tony.opengbox.core.engine.systemservice.PendingIntentProxy.Delivery): ComponentName? {
         check(Looper.myLooper() === Looper.getMainLooper())
         val app = delivery.instance.app
-        val intent = delivery.original
-        val resolved = resolve(intent, app.packageName, app.instanceId) ?: return null
-        delivery.checkAccess(delivery.instance.packageManager.getServiceInfo(resolved, 0))
+        val pm = delivery.instance.packageManager
+        val explicit = delivery.original.component
+        val info = if (explicit != null) pm.getServiceInfo(explicit, 0) else {
+            pm.resolveService(delivery.original, 0)?.serviceInfo ?: return null
+        }
+        delivery.checkAccess(info)
+        val resolved = ComponentName(app.packageName, info.name)
+        val intent = Intent(delivery.original).setComponent(resolved)
         val r = ensureRunning(resolved, intent, app) ?: return null
         if (delivery.kind == com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.FOREGROUND_SERVICE) {
             markForegroundRequired(resolved)

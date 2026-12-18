@@ -48,11 +48,13 @@ internal object PendingIntentProxy {
 
     class Delivery(
         val engine: ContainerEngine, val instance: GuestAppInstance, val original: Intent,
-        val kind: Int, private val creator: String,
+        val kind: Int, val creator: String,
     ) {
+        val sameOwner get() = creator == instance.app.instanceKey
+
         fun checkAccess(info: ComponentInfo) {
             require(info.packageName == instance.app.packageName && info.enabled && info.applicationInfo.enabled)
-            if (creator != instance.app.instanceKey) {
+            if (!sameOwner) {
                 require(info.exported)
                 val permission = when (info) {
                     is android.content.pm.ServiceInfo -> info.permission
