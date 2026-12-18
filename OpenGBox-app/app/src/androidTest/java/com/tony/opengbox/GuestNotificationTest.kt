@@ -1,0 +1,193 @@
+package com.tony.opengbox
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Bundle
+import android.os.Parcel
+import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tony.opengbox.core.engine.systemservice.*
+import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Synthetic notifications only. Does not post to or read the system tray. */
+class GuestNotificationTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val pkg = "example.messenger"
+    private val scope = GuestNotificationScope(pkg, 2, 3)
+    private fun builder() = Notification.Builder(context, "inbox")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Messages")
+
+    private inline fun parcel(block: Parcel.() -> Unit) {
+        val data = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(NotificationBridge.DESCRIPTOR)
+            data.writeString(pkg)
+            data.block()
+        } finally { data.recycle() }
+    }
+
+    @Test fun liveBinderActionsAndDismissalSurviveParcelAndHostRendering() {
+        val action = "fixture.reply." + UUID.randomUUID()
+        val received = LinkedBlockingQueue<Intent>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) { received.offer(intent) }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val input = RemoteInput.Builder("text").setLabel("Reply").build()
+        val callback = Intent(action).setPackage(context.packageName)
+        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val token = PendingIntent.getBroadcast(context, 1, callback, flags)
+        val dismiss = PendingIntent.getBroadcast(context, 2, callback, PendingIntent.FLAG_IMMUTABLE)
+        try {
+            val reply = Notification.Action.Builder(
+                Icon.createWithResource(context, android.R.drawable.ic_menu_send), "Reply", token,
+            ).addRemoteInput(input).setAllowGeneratedReplies(false)
+            if (Build.VERSION.SDK_INT >= 28) reply.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+            if (Build.VERSION.SDK_INT >= 31) reply.setAuthenticationRequired(true)
+            val source = builder().setContentIntent(token).setDeleteIntent(dismiss)
+                .addAction(reply.build()).setVisibility(Notification.VISIBILITY_SECRET)
+                .setGroup("chats").setSortKey("1").setAutoCancel(true).setOnlyAlertOnce(true).build()
+            parcel {
+                writeString(context.packageName)
+                writeString("thread|7")
+                writeInt(7)
+                writeInt(1)
+                source.writeToParcel(this, 0)
+                writeInt(0)
+                val position = dataPosition()
+                assertNull(GuestNotificationParcel.read(this, context.packageName, true))
+                val route = requireNotNull(GuestNotificationParcel.read(this, pkg, true))
+                assertEquals(position, dataPosition())
+                assertEquals(NotificationRequest(pkg, "thread|7", 7), route.request)
+                val original = requireNotNull(route.notification)
+                val built = GuestNotificationRenderer.build(context, "host", scope, "Fixture", original,
+                    NotificationSnapshotReader.read(original)) { error("Must preserve the supplied click token") }
+                assertEquals("host", built.channelId)
+                assertEquals(token, built.contentIntent)
+                assertEquals(dismiss, built.deleteIntent)
+                assertEquals(Notification.VISIBILITY_SECRET, built.visibility)
+                assertEquals(scope.group("chats"), built.group)
+                assertEquals("1", built.sortKey)
+                assertTrue(built.flags and Notification.FLAG_AUTO_CANCEL != 0)
+                assertTrue(built.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+                val button = built.actions.single()
+                assertFalse(button.allowGeneratedReplies)
+                if (Build.VERSION.SDK_INT >= 28) assertEquals(Notification.Action.SEMANTIC_ACTION_REPLY, button.semanticAction)
+                if (Build.VERSION.SDK_INT >= 31) assertTrue(button.isAuthenticationRequired)
+                assertEquals("text", button.remoteInputs.single().resultKey)
+                val result = Intent()
+                RemoteInput.addResultsToIntent(button.remoteInputs, result, Bundle().apply { putString("text", "sample") })
+                button.actionIntent.send(context, 0, result)
+                val delivered = requireNotNull(received.poll(5, TimeUnit.SECONDS))
+                assertEquals("sample", RemoteInput.getResultsFromIntent(delivered).getString("text"))
+                built.deleteIntent.send()
+                assertNotNull(received.poll(5, TimeUnit.SECONDS))
+            }
+        } finally {
+            token.cancel()
+            dismiss.cancel()
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    @Test fun customViewFallbackKeepsBothKindsOfDownloadProgress() {
+        val missingLayout = 0x7f0f7ffe
+        assertTrue(runCatching { context.resources.getLayout(missingLayout) }.isFailure)
+        for (spinning in listOf(true, false)) {
+            val max = if (spinning) 0 else 100
+            val source = builder().setProgress(max, if (spinning) 0 else 42, spinning)
+                .setCustomContentView(RemoteViews(context.packageName, missingLayout))
+                .setAutoCancel(true).setTicker("Downloading").build()
+            val result = GuestNotificationRenderer.build(context, "host", scope, "Fixture", source,
+                NotificationSnapshotReader.read(source), foreground = true)
+            assertNull(result.contentView)
+            assertEquals(spinning, result.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+            assertEquals(max, result.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
+            if (!spinning) assertEquals(42, result.extras.getInt(Notification.EXTRA_PROGRESS))
+            assertEquals("Downloading", result.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertTrue(result.flags and Notification.FLAG_ONGOING_EVENT != 0)
+            assertFalse(result.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun messagingStyleKeepsTextAndHistoryWithoutLeakingGuestAttachments() {
+        val chat = Notification.MessagingStyle("Fixture")
+            .setConversationTitle("Project")
+            .addHistoricMessage(Notification.MessagingStyle.Message("first", 1L, "A"))
+            .addMessage(Notification.MessagingStyle.Message("next", 2L, "B")
+                .setData("image/png", android.net.Uri.parse("content://example.messenger/private")))
+        if (Build.VERSION.SDK_INT >= 28) chat.setGroupConversation(true)
+        val source = builder().setStyle(chat).build()
+        val result = GuestNotificationRenderer.build(context, "host", scope, "Fixture", source,
+            NotificationSnapshotReader.read(source))
+        val rendered = requireNotNull(
+            androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(result),
+        )
+        assertEquals("Project", rendered.conversationTitle.toString())
+        assertEquals("first", rendered.historicMessages.single().text.toString())
+        val message = rendered.messages.single()
+        assertEquals("next", message.text.toString())
+        assertEquals("B", message.person?.name.toString())
+        assertEquals(2L, message.timestamp)
+        assertNull(message.dataUri)
+        if (Build.VERSION.SDK_INT >= 28) assertTrue(rendered.isGroupConversation)
+    }
+
+    @Test fun cancellationAcceptsBothLayoutsWithAndWithoutTags() {
+        for (op in listOf(true, false)) for (tag in listOf(null, "abc", "")) parcel {
+            if (op) writeString(context.packageName)
+            writeString(tag)
+            writeInt(91)
+            writeInt(0)
+            val delivery = requireNotNull(GuestNotificationParcel.read(this, pkg, false))
+            assertEquals(NotificationRequest(pkg, tag, 91), delivery.request)
+            assertNull(delivery.notification)
+            assertNull(GuestNotificationParcel.read(this, pkg, true))
+        }
+    }
+
+    @Test fun typedChannelListOnlyMatchesItsOwnPackageAndCompletePayload() = parcel {
+        writeInt(1)
+        writeInt(2)
+        writeString(NotificationChannel::class.java.name)
+        for (id in listOf("sync", "chat")) {
+            writeInt(1)
+            NotificationChannel(id, id, 2).writeToParcel(this, 0)
+        }
+        assertNull(GuestNotificationParcel.channels(this, context.packageName))
+        val channels = requireNotNull(GuestNotificationParcel.channels(this, pkg))
+        assertEquals(listOf("sync", "chat"), channels.map { it.id })
+        assertTrue(channels.all { it.packageName == pkg && it.importance == 2 })
+        writeInt(1)
+        assertNull(GuestNotificationParcel.channels(this, pkg))
+    }
+
+    @Test fun truncatedAndAbsentNotificationAreRejectedWithoutMovingTheCursor() = parcel {
+        writeString(pkg)
+        writeString(null)
+        writeInt(13)
+        writeInt(0)
+        writeInt(0)
+        val end = dataPosition()
+        assertNull(GuestNotificationParcel.read(this, pkg, true))
+        setDataSize(end - 8)
+        setDataPosition(0)
+        assertNull(GuestNotificationParcel.read(this, pkg, true))
+        assertEquals(0, dataPosition())
+    }
+}

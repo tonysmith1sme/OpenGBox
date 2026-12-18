@@ -30,6 +30,10 @@ data class NotificationSnapshot(
         val title: String,
         /** 改写后的 PendingIntent：点下去会打开容器页并带上这条 action 的原 Intent。 */
         val intent: PendingIntent?,
+        val inputs: List<android.app.RemoteInput> = emptyList(),
+        val allowGeneratedReplies: Boolean = false,
+        val semanticAction: Int = 0,
+        val authenticationRequired: Boolean = false,
     )
 }
 
@@ -49,6 +53,11 @@ object NotificationSnapshotReader {
                 NotificationSnapshot.ActionSnapshot(
                     title = action.title?.toString().orEmpty(),
                     intent = action.actionIntent,
+                    inputs = (action.remoteInputs.orEmpty().asList() +
+                        action.dataOnlyRemoteInputs.orEmpty().asList()).distinctBy { it.resultKey },
+                    allowGeneratedReplies = action.allowGeneratedReplies,
+                    semanticAction = if (android.os.Build.VERSION.SDK_INT >= 28) action.semanticAction else 0,
+                    authenticationRequired = android.os.Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired,
                 )
             }
         }.getOrDefault(emptyList())
