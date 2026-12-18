@@ -114,8 +114,18 @@ class GuestContext(
     override fun getResources(): Resources = guestResources
     override fun getAssets(): AssetManager = guestResources.assets
 
-    override fun getApplicationInfo(): android.content.pm.ApplicationInfo =
-        packageManager.getApplicationInfo(guestPackage, PackageManager.GET_META_DATA)
+    // Views query this on every construction. Parsing the APK here per call can
+    // stall a large layout for minutes. Keep the snapshot with this loaded app,
+    // like ContextImpl, and leave explicit PackageManager queries uncached.
+    private val loadedApplicationInfo by lazy {
+        val source = packageManager.getApplicationInfo(guestPackage, PackageManager.GET_META_DATA)
+        android.content.pm.ApplicationInfo(source).apply {
+            metaData = source.metaData?.let { android.os.Bundle(it) }
+            storage?.let { dataDir = it.base.absolutePath }
+        }
+    }
+
+    override fun getApplicationInfo(): android.content.pm.ApplicationInfo = loadedApplicationInfo
 
     override fun getPackageCodePath(): String = applicationInfo.sourceDir
 
@@ -293,6 +303,8 @@ class GuestContext(
     }
 
     // ---- M3：私有目录隔离 ----
+
+    override fun getDataDir(): File = storage?.ensure()?.base ?: super.getDataDir()
 
     override fun getFilesDir(): File = storage?.ensure()?.files ?: super.getFilesDir()
 
