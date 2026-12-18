@@ -20,7 +20,7 @@ abstract class PendingBroadcastReceiver : BroadcastReceiver() {
             val original = Intent(delivery.original)
             val explicit = original.component
             if (explicit == null && delivery.sameOwner) {
-                instance.context.receivers.deliver(original)
+                instance.context.notifyRegisteredReceivers(original)
             }
             if (original.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY != 0) return
             val info = if (explicit != null) instance.packageManager.getReceiverInfo(explicit, 0) else {

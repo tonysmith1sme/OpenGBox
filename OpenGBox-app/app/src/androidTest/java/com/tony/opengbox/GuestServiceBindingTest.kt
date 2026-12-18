@@ -105,6 +105,59 @@ class GuestServiceBindingTest {
         }
     }
 
+    @Test fun registeredReceiversWithIdenticalFiltersStayInsideTheirInstance() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        withProbeCopy(engine, original) { copy ->
+            val key = "broadcast-" + java.util.UUID.randomUUID()
+            val one = Connection()
+            val two = Connection()
+            try {
+                val first = bind(one, key)
+                val firstDir = expect("bind", key).getString("directory")
+                val second = bind(two, key, copy.instanceId)
+                val secondDir = expect("bind", key).getString("directory")
+                assertNotEquals(firstDir, secondDir)
+                fun send(peer: IBinder, directory: String?, value: Int) {
+                    val data = android.os.Parcel.obtain()
+                    val reply = android.os.Parcel.obtain()
+                    val pid = try {
+                        data.writeInt(value)
+                        assertTrue(peer.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0))
+                        reply.readException()
+                        reply.readInt()
+                    } finally {
+                        reply.recycle()
+                        data.recycle()
+                    }
+                    val event = expect("local", key)
+                    assertEquals(directory, event.getString("directory"))
+                    assertEquals(pkg, event.getString("target"))
+                    assertEquals("text/plain", event.getString("type"))
+                    assertEquals("fixture://dynamic/$value", event.getString("data"))
+                    assertFalse(event.getBoolean("routing"))
+                    assertEquals(pid, event.getInt("pid"))
+                    assertEquals(value, event.getInt("sequence"))
+                    assertNull("Another instance got the same broadcast", events.poll(350, TimeUnit.MILLISECONDS))
+                }
+                send(first, firstDir, 0)
+                send(second, secondDir, 1)
+                send(second, secondDir, 2)
+                send(first, firstDir, 2)
+                assertTrue(client.unbind(one))
+                expect("unbind", key)
+                expect("destroy")
+                send(second, secondDir, 0)
+                assertTrue(client.unbind(two))
+                expect("unbind", key)
+                expect("destroy")
+            } finally {
+                client.unbind(one)
+                client.unbind(two)
+            }
+        }
+    }
+
     @Test fun twoInstancesOwnDistinctBindersAndPrivateDirectories() {
         val engine = ContainerEngine.get(context)
         val original = requireNotNull(engine.registry.find(pkg, 1))

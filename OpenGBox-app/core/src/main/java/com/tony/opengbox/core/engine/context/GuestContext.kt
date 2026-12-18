@@ -982,6 +982,12 @@ class GuestContext(
      */
     val receivers: GuestReceivers by lazy { GuestReceivers { onLog(it) } }
 
+    private val broadcastRelay by lazy {
+        GuestBroadcastRelay(baseContext, this, storage?.userId ?: 0, instanceId)
+    }
+
+    internal fun notifyRegisteredReceivers(intent: Intent) = broadcastRelay.send(intent)
+
     private fun routeGuestBroadcast(intent: Intent): Intent {
         val targetPackage = intent.component?.packageName ?: intent.`package`
         if (targetPackage != guestPackage) return intent
@@ -989,9 +995,9 @@ class GuestContext(
             packageManager.queryBroadcastReceivers(intent, 0).isNotEmpty())
         if (manifest) {
             val engine = com.tony.opengbox.core.ContainerEngine.get(baseContext)
-            val owner = engine.registry.find(guestPackage, instanceId) ?: return intent
-            if (owner.userId != (storage?.userId ?: 0)) return intent
-            val index = engine.processSlots.indexOf(owner.processKey) ?: return intent
+            val owner = engine.registry.find(guestPackage, instanceId) ?: return broadcastRelay.wrap(intent)
+            if (owner.userId != (storage?.userId ?: 0)) return broadcastRelay.wrap(intent)
+            val index = engine.processSlots.indexOf(owner.processKey) ?: return broadcastRelay.wrap(intent)
             val route = com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
                 guestPackage, instanceId, owner.userId, index, owner.instanceKey,
             )
@@ -1001,19 +1007,25 @@ class GuestContext(
             )
         }
         // Legacy installations can still have only a dynamic state listener.
-        val routed = Intent(intent).setPackage(baseContext.packageName)
-        routed.action?.takeIf { it.contains(".downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST") }
-            ?.let { routed.action = it.replace("WAKING_STATE_UPDATE_BROADCAST", "STATE_UPDATE_BROADCAST") }
-        return routed
+        val routed = Intent(intent)
+        if (guestPackage == "com.android.vending" && intent.flags and Intent.FLAG_RECEIVER_REGISTERED_ONLY == 0) {
+            routed.action?.takeIf { it.startsWith("com.google.android.finsky.downloadservice.intent.action.WAKING_STATE_UPDATE_BROADCAST") }
+                ?.let { routed.action = it.replace("WAKING_STATE_UPDATE_BROADCAST", "STATE_UPDATE_BROADCAST") }
+        }
+        return broadcastRelay.wrap(routed)
     }
 
     override fun sendBroadcast(intent: Intent) = super.sendBroadcast(routeGuestBroadcast(intent))
 
     override fun sendBroadcast(intent: Intent, receiverPermission: String?) =
         super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission)
+    @RequiresApi(34)
+    override fun sendBroadcast(intent: Intent, receiverPermission: String?, options: android.os.Bundle?) =
+        super.sendBroadcast(routeGuestBroadcast(intent), receiverPermission, options)
+
     override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
         val sticky = super.registerReceiver(receiver, filter)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        if (receiver != null && filter != null) broadcastRelay.attach(receiver, filter)
         return sticky
     }
 
@@ -1023,7 +1035,7 @@ class GuestContext(
         flags: Int,
     ): Intent? {
         val sticky = super.registerReceiver(receiver, filter, flags)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this)
+        if (receiver != null && filter != null) broadcastRelay.attach(receiver, filter)
         return sticky
     }
 
@@ -1034,7 +1046,7 @@ class GuestContext(
         scheduler: android.os.Handler?,
     ): Intent? {
         val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this, scheduler)
+        if (receiver != null && filter != null) broadcastRelay.attach(receiver, filter, scheduler)
         return sticky
     }
 
@@ -1046,12 +1058,12 @@ class GuestContext(
         flags: Int,
     ): Intent? {
         val sticky = super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
-        if (receiver != null && filter != null) receivers.register(receiver, filter, this, scheduler)
+        if (receiver != null && filter != null) broadcastRelay.attach(receiver, filter, scheduler)
         return sticky
     }
 
     override fun unregisterReceiver(receiver: BroadcastReceiver?) {
-        if (receiver != null) receivers.unregister(receiver)
+        if (receiver != null) broadcastRelay.detach(receiver)
         runCatching { super.unregisterReceiver(receiver) }
     }
 
