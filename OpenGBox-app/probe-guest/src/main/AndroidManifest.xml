@@ -46,6 +46,12 @@
             </intent-filter>
         </receiver>
         <activity android:name=".StateGuestActivity" android:exported="false">
+            <intent-filter android:label="OpenGBox fixture">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="com.tony.opengbox.probe.LOCAL_ONLY" />
+                <data android:mimeType="text/x-opengbox-fixture" />
+            </intent-filter>
             <intent-filter android:priority="3">
                 <action android:name="fixture.IMPLICIT" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -55,6 +61,12 @@
         </activity>
         <activity-alias android:name=".AliasEntry" android:targetActivity=".StateGuestActivity"
             android:exported="false">
+            <intent-filter android:label="Excluded fixture">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="com.tony.opengbox.probe.LOCAL_ONLY" />
+                <data android:mimeType="text/x-opengbox-fixture" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="fixture.ALIAS" />
                 <category android:name="android.intent.category.DEFAULT" />

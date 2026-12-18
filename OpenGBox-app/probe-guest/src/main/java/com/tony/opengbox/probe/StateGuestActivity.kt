@@ -86,6 +86,7 @@ class StateGuestActivity : Activity() {
                     putString("directory", applicationContext.filesDir.absolutePath)
                     putString("marker", intent.getParcelableExtra<ScreenMarker>("page-marker")?.value)
                     putString("clip", intent.clipData?.getItemAt(0)?.text?.toString())
+                    putString("shared", intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
                 })
                 finish()
             }

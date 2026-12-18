@@ -59,6 +59,37 @@ class PendingGuestDeliveryTest {
     @Test fun applicationContextPreservesActivityPayload() = send("screenContext")
     @Test fun contextOpensTheSoleLocalHandlerWithoutAnExplicitPackage() = send("screenContextUnscoped")
     @Test fun activityOpensTheSoleLocalHandlerWithoutAnExplicitPackage() = send("screenActivityUnscoped")
+    @Test fun textChooserTransfersOnlyTheSelectedPageInItsOwnCopy() = share("screenShare")
+    @Test fun applicationCanOpenTheTextChooser() = share("screenContextShare")
+    @Test fun cancellingTextChooserDoesNotSendAnything() = share("screenShareCancel")
+
+    private fun share(kind: String) {
+        val engine = ContainerEngine.get(context)
+        val source = requireNotNull(engine.registry.find(pkg))
+        withProbeCopy(engine, source) { copy -> send(kind, instance = copy.instanceId) }
+    }
+
+    private fun chooseSyntheticPage(monitor: android.app.Instrumentation.ActivityMonitor, cancel: Boolean) {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val page = requireNotNull(runner.waitForMonitorWithTimeout(monitor, 12000)) { "No local chooser" }
+        runner.waitForIdleSync()
+        runner.runOnMainSync {
+            val field = page.javaClass.getDeclaredField("dialog").apply { isAccessible = true }
+            val dialog = field.get(page) as android.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            val list = dialog.listView
+            assertEquals(1, list.count)
+            val item = list.adapter.getView(0, null, list)
+            assertEquals("OpenGBox fixture", item.findViewById<android.widget.TextView>(android.R.id.text1).text)
+            assertTrue(item.findViewById<android.widget.TextView>(android.R.id.text2).text.startsWith(pkg))
+            if (cancel) {
+                assertTrue(dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick())
+            } else {
+                assertTrue(list.performItemClick(item, 0, list.adapter.getItemId(0)))
+            }
+        }
+        runner.waitForIdleSync()
+    }
     @Test fun activityResolvesAPackageScopedAlias() = send("screenActivityAlias")
     @Test fun missingPackageLinksDoNotLaunchAnUnrelatedScreen() {
         send("screenContextMissing")
@@ -208,6 +239,9 @@ class PendingGuestDeliveryTest {
             check(java.io.File(files, "cold-$request").createNewFile())
             guest.putExtra("cold", true)
         }
+        val monitor = if (kind.contains("Share")) InstrumentationRegistry.getInstrumentation().addMonitor(
+            com.tony.opengbox.core.engine.systemservice.GuestChooserActivity::class.java.name, null, false,
+        ) else null
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -220,6 +254,14 @@ class PendingGuestDeliveryTest {
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
+        if (monitor != null) {
+            try { chooseSyntheticPage(monitor, kind.endsWith("Cancel")) }
+            finally { InstrumentationRegistry.getInstrumentation().removeMonitor(monitor) }
+            if (kind.endsWith("Cancel")) {
+                assertNull(results.poll(550, TimeUnit.MILLISECONDS))
+                return
+            }
+        }
         val created = requireNotNull(results.poll(20, TimeUnit.SECONDS)) { "Guest failed to create $kind" }
         if (kind.startsWith("result")) {
             assertEquals(created.second.getString("error"), 9, created.first)
@@ -249,12 +291,19 @@ class PendingGuestDeliveryTest {
                 assertEquals(result.second.getString("error"), 2, result.first)
                 with(result.second) {
                     assertEquals(if (alias) "$pkg.AliasEntry" else "$pkg.StateGuestActivity", getString("component"))
-                    assertEquals(if (alias) "fixture.ALIAS" else "fixture.IMPLICIT", getString("action"))
+                    val sharing = kind.contains("Share")
+                    assertEquals(if (sharing) Intent.ACTION_SEND else if (alias) "fixture.ALIAS" else "fixture.IMPLICIT", getString("action"))
                     assertEquals("guest-$request", getString("marker"))
                     assertEquals("clip-$request", getString("clip"))
                     assertEquals("creator", getString("fixed"))
-                    assertEquals("text/plain", getString("type"))
-                    assertEquals("fixture://pending/$request", getString("data"))
+                    if (sharing) {
+                        assertEquals("text/x-opengbox-fixture", getString("type"))
+                        assertEquals("fixture-$request", getString("shared"))
+                        assertNull(getString("data"))
+                    } else {
+                        assertEquals("text/plain", getString("type"))
+                        assertEquals("fixture://pending/$request", getString("data"))
+                    }
                     assertEquals(java.io.File(engine.paths.dataDir(app.userId, pkg, instance), "files").absolutePath,
                         getString("directory"))
                     assertFalse(getBoolean("hostExtras"))

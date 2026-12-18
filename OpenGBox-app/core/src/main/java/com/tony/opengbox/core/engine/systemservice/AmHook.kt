@@ -673,6 +673,14 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
         val caller = if (calling < 0) null else args[calling] as String
         var changed = false
         fun route(request: Intent): Intent {
+            if (request.action == Intent.ACTION_CHOOSER && request.component == null) {
+                // The local picker lives in the host. Its platform option must not loop back.
+                if (!com.tony.opengbox.core.engine.proxy.LiveProcessSlot.isRunningSlot()) return request
+                val owner = com.tony.opengbox.core.engine.client.GuestAppRuntime.processApp ?: return request
+                val chooser = GuestShareChooser.wrap(request, hostPackage, owner, activityPackages(), containers)
+                if (chooser != null) changed = true
+                return chooser ?: request
+            }
             val original = if (request.component == null && request.`package` == null)
                 GuestActivityLaunch.local(request, activityPackages()) else request
             val spec = IntentSpec(original.component?.packageName, original.component?.className,

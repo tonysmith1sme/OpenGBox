@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_share_to">分享到 OpenGBox 内的应用</string>
+    <string name="guest_open_with">用 OpenGBox 内的应用打开</string>
+    <string name="guest_system_choices">其他应用</string>
+    <string name="guest_choice_unavailable">该应用已不可用</string>
+</resources>

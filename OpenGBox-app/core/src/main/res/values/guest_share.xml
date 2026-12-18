@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_share_to">Share in OpenGBox</string>
+    <string name="guest_open_with">Open in OpenGBox</string>
+    <string name="guest_system_choices">Other apps</string>
+    <string name="guest_choice_unavailable">This app is no longer available.</string>
+</resources>

@@ -85,6 +85,18 @@ class PendingGuestActivity : Activity() {
                 }
                 val alias = Intent(page).setComponent(null).setPackage(packageName).setAction("fixture.ALIAS")
                 when {
+                    kind.contains("Share") -> {
+                        val share = page.setComponent(null).setAction(Intent.ACTION_SEND)
+                            .setDataAndType(null, "text/x-opengbox-fixture")
+                            .addCategory("$packageName.LOCAL_ONLY")
+                            .putExtra(Intent.EXTRA_TEXT, "fixture-$request")
+                        val chooser = Intent.createChooser(share, "Fixture").apply {
+                            putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                                arrayOf(android.content.ComponentName(packageName, "$packageName.AliasEntry")))
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                        }
+                        requestFrom.startActivity(chooser)
+                    }
                     kind == "screenPendingStack" -> {
                         val token = PendingIntent.getActivities(this, request, arrayOf(page, alias.setFlags(0)),
                             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)

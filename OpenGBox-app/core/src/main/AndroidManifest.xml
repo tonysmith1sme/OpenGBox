@@ -8,6 +8,9 @@
         `com.vlite.sdk.proxy.ComponentProxyStubs` 一一对应
     -->
     <application>
+        <activity android:name=".engine.systemservice.GuestChooserActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".engine.systemservice.ContainerJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <!-- 槽位进程入口页 + 槽位服务（跨进程中转的落点） -->
         <activity android:name=".engine.proxy.Slot1Activity" android:exported="false" android:process=":g1" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:supportsPictureInPicture="true" android:resizeableActivity="true"  android:taskAffinity="com.tony.opengbox.win.g1" android:launchMode="standard" />
