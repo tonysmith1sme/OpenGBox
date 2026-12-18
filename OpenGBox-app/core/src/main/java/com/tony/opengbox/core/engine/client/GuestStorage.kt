@@ -42,9 +42,13 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val use
         require(name.isNotEmpty() && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Invalid private file name" }
         val child = File(parent, name)
-        val canonicalParent = parent.canonicalFile
-        require(canonicalParent.toPath().startsWith(base.canonicalFile.toPath()) &&
-            child.canonicalFile == File(canonicalParent, name)) { "Invalid private file path" }
+        val path = child.toPath()
+        val root = base.toPath()
+        require(path.startsWith(root) && path == path.normalize()) { "Invalid private file path" }
+        val expected = base.canonicalFile.toPath().resolve(root.relativize(path))
+        require(!java.nio.file.Files.isSymbolicLink(path) && child.canonicalFile.toPath() == expected) {
+            "Invalid private file path"
+        }
         return child
     }
 
@@ -71,11 +75,22 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val use
     fun database(name: String): File {
         // Some SQLite helpers pass back the absolute result of getDatabasePath.
         val path = File(name)
-        // AndroidX WorkManager passes noBackupFilesDir/<name> to SQLiteOpenHelper.
-        val directory = if (path.isAbsolute) {
-            require(path.parentFile == databases || path.parentFile == noBackup) { "Database outside guest" }
-            requireNotNull(path.parentFile)
-        } else databases
-        return child(directory, if (path.isAbsolute) path.name else name).also { directory.mkdirs() }
+        if (!path.isAbsolute) return child(databases, name).also { databases.mkdirs() }
+        // WorkManager uses no_backup. Play also opens nested cache databases.
+        // Use path components, so "pkg#2" is never accepted as part of "pkg".
+        val directory = requireNotNull(path.parentFile)
+        val relative = base.toPath().relativize(path.toPath())
+        val top = relative.getName(0).toString()
+        require(relative.nameCount >= 2 && (top == "databases" || top == "no_backup" ||
+            top == "files" || top == "cache" || top.startsWith("app_"))) { "Database outside guest" }
+        val target = child(directory, path.name)
+        if (!target.exists() && File.separatorChar == '/') {
+            // Older OpenGBox versions appended even absolute names under
+            // databases/. Leave existing SQLite files and their sidecars together.
+            val old = File(databases, name.removePrefix("/"))
+            if (old.isFile) return child(requireNotNull(old.parentFile), old.name)
+        }
+        directory.mkdirs()
+        return target
     }
 }

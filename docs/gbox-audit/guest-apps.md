@@ -16,7 +16,7 @@
 
 此前 openFileInput 会访问宿主 files。现已验证游戏读取的 player.json 位于自己的容器目录。空存档返回文件不存在，验证没有创建存档。既有用户 0 的旧目录优先级保留。无法判断归属的宿主文件不做猜测迁移。
 
-测试覆盖单文件读写、追加、列举、删除、外部目录、SQLite 及副本隔离。在真实游戏中发现 AndroidX WorkManager 通过 SQLiteOpenHelper 传入 no_backup 下的绝对路径。已为同一实例的 databases 和 no_backup 加入路径检查，并用跨副本拒绝删除的设备测试验证。框架储存接口不会提供独立内核 UID 的安全边界。不能据此推断所有 SharedPreferences、原生 I/O 和直接启动场景都已隔离。
+测试覆盖单文件读写、追加、列举、删除、外部目录、SQLite 及副本隔离。真实应用发现两种绝对路径用法，分别是 AndroidX WorkManager 的 no_backup 数据库和商店后台打开的多级 cache 数据库。现在验证路径各段和规范路径，限制在本实例的私有数据子目录，旧版重复嵌套在 databases 下的现有 SQLite 文件和日志文件保留原位。直接启动商店及通过小红书拉起后台商店进程均已复测。框架存储接口不会提供独立内核 UID 的安全边界。不能据此推断所有 SharedPreferences、原生 I/O 和直接启动场景都已隔离。
 
 ## 应用语言
 

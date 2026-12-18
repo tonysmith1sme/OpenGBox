@@ -77,6 +77,25 @@ class GuestStorageContractTest {
         assertTrue(first.deleteDatabase(key))
     }
 
+    @Test fun nestedCacheDatabasePreservesLegacyFilesAndRejectsDirectoryAliases() {
+        val first = guest(1)
+        val copy = guest(2)
+        val path = File(first.cacheDir, "pages/$key.db")
+        first.openOrCreateDatabase(path.path, 0, null).use { assertEquals(path.path, it.path) }
+        assertTrue(first.deleteDatabase(path.path))
+        val old = File(first.dataDir, "databases/" + path.path.removePrefix("/"))
+        old.parentFile!!.mkdirs()
+        old.writeText("previous")
+        assertEquals(old, first.getDatabasePath(path.path))
+        val linked = File(first.cacheDir, "linked")
+        android.system.Os.symlink(copy.cacheDir.path, linked.path)
+        try {
+            first.openOrCreateDatabase(File(linked, key).path, 0, null).close()
+            fail("Accepted a foreign cache directory")
+        } catch (expected: IllegalArgumentException) {}
+        assertFalse(File(copy.cacheDir, key).exists())
+    }
+
     @Test fun workManagerCanOpenItsOwnNoBackupDatabaseOnly() {
         val first = guest(1)
         val path = File(first.noBackupFilesDir, key).absolutePath

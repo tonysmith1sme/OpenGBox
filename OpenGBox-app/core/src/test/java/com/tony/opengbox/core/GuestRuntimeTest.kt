@@ -81,6 +81,20 @@ class GuestRuntimeTest {
     }
 
     @Test
+    fun nestedCacheDatabaseKeepsItsFullPathWithoutCrossingInstances() {
+        val root = tmp.newFolder("cache-sqlite")
+        val owner = GuestStorage(root, "fixture.app").ensure()
+        val copy = GuestStorage(root, "fixture.app", 2).ensure()
+        val nested = File(owner.cache, "pages/items.sqlite")
+        assertEquals(nested, owner.database(nested.absolutePath))
+        assertTrue(nested.parentFile.isDirectory)
+        for (bad in listOf(File(owner.cache, "../cache/escape"), File(copy.cache, "pages/items.sqlite"),
+            File(owner.base, "native/other.db"))) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { owner.database(bad.absolutePath) }
+        }
+    }
+
+    @Test
     fun `database path stays inside databases dir`() {
         val root = tmp.newFolder("container")
         val storage = GuestStorage(root, "com.example.app").ensure()
