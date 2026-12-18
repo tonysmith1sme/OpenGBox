@@ -16,6 +16,19 @@ import com.tony.opengbox.core.engine.proxy.*
  * 也就是"进程里还有别的应用"，这正是本轮要消除的检测面。
  */
 class ProcessSlotTableTest {
+    @Test fun exclusiveReceiverAllocationCannotDisplaceOrShareAnotherProcess() {
+        val table = ProcessSlotTable(2)
+        assertEquals(1, table.assignExclusive("a"))
+        assertEquals(2, table.assignExclusive("a@process:a:background"))
+        assertEquals(2, table.assignExclusive("a@process:a:background"))
+        val full = table.snapshot()
+        assertNull(table.assignExclusive("b"))
+        assertEquals(full, table.snapshot())
+        table.restore(mapOf("a" to 1, "b" to 1))
+        assertNull(table.assignExclusive("a"))
+        assertEquals(2, table.assignExclusive("c"))
+    }
+
 
     @Test
     fun `首次分配独占且按 hint 落位`() {

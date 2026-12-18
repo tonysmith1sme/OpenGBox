@@ -55,6 +55,9 @@ class PendingGuestActivity : Activity() {
                 )
                 "implicitService" -> PendingIntent.getService(this, request, callback, flags)
                 "implicitBroadcast" -> PendingIntent.getBroadcast(this, request, callback, flags)
+                "implicitBackground" -> PendingIntent.getBroadcast(
+                    this, request, callback.setAction("fixture.BACKGROUND"), flags,
+                )
                 "activity", "recreate" -> PendingIntent.getActivity(
                     this, request, callback.setClass(this, StateGuestActivity::class.java)
                         .putExtra("recreate", kind == "recreate")
@@ -69,7 +72,10 @@ class PendingGuestActivity : Activity() {
                 "foreground" -> PendingIntent.getForegroundService(this, request, callback, flags)
                 else -> error("Unsupported fixture")
             }
-            reply.send(1, Bundle().apply { putParcelable("token", token) })
+            reply.send(1, Bundle().apply {
+                putParcelable("token", token)
+                putInt("creatorPid", android.os.Process.myPid())
+            })
         } catch (e: Exception) {
             reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
         }
@@ -119,6 +125,18 @@ class PendingGuestService : Service() {
         intent?.report("service")
         stopSelf(startId)
         return START_NOT_STICKY
+    }
+}
+
+class WorkerGuestReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        intent.report("background", resultCode, Bundle().apply {
+            putInt("pid", android.os.Process.myPid())
+            putString("directory", context.dataDir.absolutePath)
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                putString("process", android.app.Application.getProcessName())
+            }
+        })
     }
 }
 

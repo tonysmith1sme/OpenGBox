@@ -30,18 +30,17 @@ abstract class PendingBroadcastReceiver : BroadcastReceiver() {
                 val first = matches.firstOrNull() ?: return
                 // Each component needs a distinct PendingResult so goAsync on
                 // one receiver cannot finish or invalidate another receiver.
-                val app = instance.app
-                val target = PendingIntentRoute.Target(app.packageName, app.instanceId, app.userId,
-                    intent.getIntExtra(PendingIntentRoute.KEY_SLOT, 0), delivery.creator)
-                for (other in matches.drop(1)) {
-                    val guest = Intent(original).setClassName(app.packageName, other.name)
-                    val proxy = PendingIntentProxy.wrap(guest, context.packageName, PendingIntentRoute.BROADCAST, target)
-                    context.sendOrderedBroadcast(proxy, null, null, null, resultCode, null, null)
-                }
-                original.setClassName(app.packageName, first.name)
+                for (other in matches.drop(1)) forward(context, delivery, other)
+                original.setClassName(instance.app.packageName, first.name)
                 first
             }
             delivery.checkAccess(info)
+            val declared = info.processName?.takeIf { it.isNotBlank() && it != info.packageName }
+            if (declared != delivery.process) {
+                require(delivery.process == null) { "Unexpected receiver process" }
+                forward(context, delivery, info)
+                return
+            }
             val receiver = instance.componentFactory.receiver(instance.loader, info.name, original)
             val restricted = ReceiverContext(instance.context)
             val setter = BroadcastReceiver::class.java.getDeclaredMethod(
@@ -64,6 +63,22 @@ abstract class PendingBroadcastReceiver : BroadcastReceiver() {
         } catch (failure: Exception) {
             Logger.i("Pending broadcast rejected: ${failure.javaClass.simpleName}")
         }
+    }
+
+    private fun forward(
+        context: Context, delivery: PendingIntentProxy.Delivery, info: android.content.pm.ActivityInfo,
+    ) {
+        delivery.checkAccess(info)
+        val app = delivery.instance.app
+        val process = info.processName?.takeIf { it.isNotBlank() && it != app.packageName }
+        val slots = delivery.engine.processSlots
+        val index = if (process == null) requireNotNull(slots.indexOf(app.processKey))
+            else requireNotNull(slots.assignExclusive(app.processKeyFor(process))) { "No private slot for receiver" }
+        val target = PendingIntentRoute.Target(app.packageName, app.instanceId, app.userId,
+            index, delivery.creator, process)
+        val explicit = Intent(delivery.original).setClassName(app.packageName, info.name)
+        val proxy = PendingIntentProxy.wrap(explicit, context.packageName, PendingIntentRoute.BROADCAST, target)
+        context.sendOrderedBroadcast(proxy, null, null, null, resultCode, resultData, getResultExtras(false))
     }
 }
 

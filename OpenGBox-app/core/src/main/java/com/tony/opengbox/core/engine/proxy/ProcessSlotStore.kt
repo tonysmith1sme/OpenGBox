@@ -39,6 +39,13 @@ class ProcessSlotTable(private val count: Int = SlotProcesses.COUNT) {
         return ownersOf(index).size <= 1
     }
 
+    fun assignExclusive(instanceKey: String): Int? {
+        byInstance[instanceKey]?.let { return it.takeIf { isExclusive(instanceKey) } }
+        val free = (1..count).firstOrNull { it !in byInstance.values } ?: return null
+        byInstance[instanceKey] = free
+        return free
+    }
+
     /**
      * @return (进程下标, 是否独占)
      */
@@ -80,6 +87,11 @@ class ProcessSlotStore(context: Context) {
         require(instanceKey.isNotEmpty() && instanceKey.none { it == '\n' || it == '\r' || it == '=' })
         val (index, exclusive) = table.assign(instanceKey, hint)
         Assignment(index, exclusive)
+    }
+
+    fun assignExclusive(instanceKey: String): Int? = transaction { table ->
+        require(instanceKey.isNotEmpty() && instanceKey.none { it == '\n' || it == '\r' || it == '=' })
+        table.assignExclusive(instanceKey)
     }
 
     fun release(instanceKey: String) = transaction { it.release(instanceKey) }

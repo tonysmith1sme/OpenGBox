@@ -82,8 +82,7 @@ object CrossProcProtocol {
 
         fun slotKey(app: com.tony.opengbox.core.engine.model.InstalledApp): String {
             require(app.userId == targetUserId && app.instanceId == targetInstanceId && app.packageName == targetPackage)
-            return if (processName == null || processName == targetPackage) app.processKey
-            else "${app.processKey}@process:$processName"
+            return app.processKeyFor(processName)
         }
     }
 

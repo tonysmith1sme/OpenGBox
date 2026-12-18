@@ -38,6 +38,13 @@
             </intent-filter>
         </activity-alias>
         <receiver android:name=".InstallStatusReceiver" android:exported="false" />
+        <receiver android:name=".WorkerGuestReceiver" android:process=":probeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="fixture.BACKGROUND" />
+                <data android:scheme="fixture" android:host="pending" android:pathPrefix="/"
+                    android:mimeType="text/*" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".StateGuestActivity" android:exported="false">
             <intent-filter android:priority="3">
                 <action android:name="fixture.IMPLICIT" />

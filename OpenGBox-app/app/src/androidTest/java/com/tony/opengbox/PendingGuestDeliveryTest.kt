@@ -32,6 +32,19 @@ class PendingGuestDeliveryTest {
     @Test fun packageOnlyAlias() = send("alias", true)
     @Test fun packageOnlyService() = send("implicitService", true)
     @Test fun packageOnlyBroadcast() = send("implicitBroadcast", true)
+    @Test fun packageOnlyBroadcastRunsInItsDeclaredProcess() {
+        val engine = ContainerEngine.get(context)
+        val app = requireNotNull(engine.registry.find(pkg))
+        val key = app.processKeyFor("$pkg:probeReceiver")
+        val previous = engine.processSlots.indexOf(key)
+        try {
+            send("implicitBackground", true)
+            val reserved = requireNotNull(engine.processSlots.indexOf(key))
+            assertNotEquals(engine.processSlots.indexOf(app.processKey), reserved)
+        } finally {
+            if (previous == null) engine.processSlots.release(key)
+        }
+    }
     @Test fun directPackageBroadcast() = send("direct", true)
     @Test fun guestReceivesSuccessfulInstallResult() = send("install")
     @Test fun guestReceivesFailedInstallResult() = send("invalidInstall")
@@ -160,6 +173,13 @@ class PendingGuestDeliveryTest {
                     } else {
                         assertEquals("create,start,postCreate,resume", getString("lifecycle"))
                     }
+                } else if (kind == "implicitBackground") {
+                    assertEquals("background", getString("kind"))
+                    assertEquals("$pkg.WorkerGuestReceiver", getString("component"))
+                    assertNotEquals(created.second.getInt("creatorPid"), getInt("pid"))
+                    assertEquals(42, getInt("resultCode"))
+                    assertEquals(engine.paths.dataDir(app.userId, pkg, app.instanceId).absolutePath, getString("directory"))
+                    if (android.os.Build.VERSION.SDK_INT >= 28) assertEquals("$pkg:probeReceiver", getString("process"))
                 } else if (kind in listOf("broadcast", "async", "implicitBroadcast")) {
                     assertEquals(if (kind == "async") kind else "broadcast", getString("kind"))
                     assertEquals("$pkg.PendingGuestReceiver", getString("component"))
@@ -172,6 +192,7 @@ class PendingGuestDeliveryTest {
                 assertEquals(if (immutable) -1 else 17, getInt("status"))
                 val action = when {
                     kind == "alias" -> "fixture.ALIAS"
+                    kind == "implicitBackground" -> "fixture.BACKGROUND"
                     kind.startsWith("implicit") -> "fixture.IMPLICIT"
                     immutable -> null
                     else -> "fixture.SENT"

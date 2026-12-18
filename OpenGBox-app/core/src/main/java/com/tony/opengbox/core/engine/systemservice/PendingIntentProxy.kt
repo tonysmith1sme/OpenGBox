@@ -38,6 +38,9 @@ internal object PendingIntentProxy {
             putExtra(PendingIntentRoute.KEY_KIND, kind)
             putExtra(PendingIntentRoute.KEY_USER, target.user)
             putExtra(PendingIntentRoute.KEY_CREATOR, target.creator)
+            // Populate even for the default process. A mutable sender must
+            // not add a new routing key through its fill-in extras.
+            putExtra(PendingIntentRoute.KEY_PROCESS, target.process.orEmpty())
             putExtra(PendingIntentRoute.KEY_PACKAGE, target.packageName)
             putExtra(PendingIntentRoute.KEY_INSTANCE, target.instance)
             putExtra(PendingIntentRoute.KEY_SLOT, target.index)
@@ -48,7 +51,7 @@ internal object PendingIntentProxy {
 
     class Delivery(
         val engine: ContainerEngine, val instance: GuestAppInstance, val original: Intent,
-        val kind: Int, val creator: String,
+        val kind: Int, val creator: String, val process: String?,
     ) {
         val sameOwner get() = creator == instance.app.instanceKey
 
@@ -78,13 +81,27 @@ internal object PendingIntentProxy {
         val engine = ContainerEngine.get(context)
         require(user == engine.settings.currentUserId)
         val app = requireNotNull(engine.registry.find(pkg, id))
-        require(user == app.userId && engine.processSlots.indexOf(app.processKey) == index)
+        val process = envelope.getStringExtra(PendingIntentRoute.KEY_PROCESS)?.takeIf { it.isNotEmpty() }
+        require(process == null || kind == PendingIntentRoute.BROADCAST)
+        require(user == app.userId && engine.processSlots.indexOf(app.processKeyFor(process)) == index)
         require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
+        if (process != null) {
+            val component = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_COMPONENT))
+            val archive = context.packageManager.getPackageArchiveInfo(app.apkPath,
+                android.content.pm.PackageManager.GET_RECEIVERS)
+            require(archive?.receivers?.any {
+                it.name == component && it.packageName == pkg && it.processName == process
+            } == true) { "Receiver process changed" }
+            require(GuestAppRuntime.processApp == null || (
+                GuestAppRuntime.processApp?.processKey == app.processKey &&
+                    GuestAppRuntime.requestedProcessName == process))
+            GuestAppRuntime.requestedProcessName = process
+        }
         engine.installFrameworkHooks()
         val instance = GuestAppRuntime.get(app, context.applicationContext)
         val original = GuestIntentEnvelope.restore(envelope, instance.loader)
         require((original.component?.packageName ?: original.`package`) == pkg)
         require(original.`package` == null || original.`package` == pkg)
-        return Delivery(engine, instance, original, kind, creator)
+        return Delivery(engine, instance, original, kind, creator, process)
     }
 }

@@ -40,6 +40,9 @@ data class InstalledApp(
     val processKey: String
         get() = if (userId == 0) instanceKey else "user:$userId/$instanceKey"
 
+    fun processKeyFor(process: String?): String =
+        if (process.isNullOrBlank() || process == packageName) processKey else "$processKey@process:$process"
+
     /** 界面上显示的名字（多开时带序号）。 */
     val displayLabel: String
         get() = if (instanceId <= 1) label else "$label (${instanceId})"
