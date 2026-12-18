@@ -23,6 +23,16 @@ class PendingGuestDeliveryTest {
     @Test fun mutableService() = send("service")
     @Test fun immutableService() = send("service", immutable = true)
     @Test fun foregroundService() = send("foreground")
+    @Test fun coldServiceRetainsItsCreatorCopy() = cold("service")
+    @Test fun coldBroadcastRetainsItsCreatorCopy() = cold("broadcast")
+    @Test fun coldActivityRetainsItsCreatorCopy() = cold("activity")
+
+    private fun cold(kind: String) {
+        val engine = ContainerEngine.get(context)
+        withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) { copy ->
+            send(kind, instance = copy.instanceId, cold = true)
+        }
+    }
     @Test fun manifestBroadcast() = send("broadcast")
     @Test fun asyncManifestBroadcast() = send("async")
     @Test fun mutableActivity() = send("activity")
@@ -118,7 +128,7 @@ class PendingGuestDeliveryTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun send(kind: String, immutable: Boolean = false, instance: Int = 1) {
+    private fun send(kind: String, immutable: Boolean = false, instance: Int = 1, cold: Boolean = false) {
         val engine = ContainerEngine.get(context)
         val fixture = engine.registry.find(pkg, instance)
         val cls = "$pkg.PendingGuestActivity"
@@ -141,6 +151,13 @@ class PendingGuestDeliveryTest {
         val request = java.util.Random().nextInt(Int.MAX_VALUE)
         val guest = Intent().setClassName(pkg, cls).putExtra("reply", reply)
             .putExtra("request", request).putExtra("kind", kind).putExtra("immutable", immutable)
+        val files = java.io.File(engine.paths.dataDir(app.userId, pkg, instance), "files")
+        if (cold) {
+            require(instance > 1)
+            files.mkdirs()
+            check(java.io.File(files, "cold-$request").createNewFile())
+            guest.putExtra("cold", true)
+        }
         context.startActivity(Intent().apply {
             component = SlotProcesses.componentForIndex(context.packageName, index)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -259,12 +276,30 @@ class PendingGuestDeliveryTest {
         assertEquals(created.second.getString("error"), 1, created.first)
         val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
         try {
+            if (cold) {
+                val lifetime = requireNotNull(created.second.getBinder("lifetime"))
+                val dead = java.util.concurrent.CountDownLatch(1)
+                assertNotEquals(android.os.Process.myPid(), created.second.getInt("creatorPid"))
+                val watcher = android.os.IBinder.DeathRecipient { dead.countDown() }
+                try {
+                    lifetime.linkToDeath(watcher, 0)
+                } catch (_: android.os.DeadObjectException) { dead.countDown() }
+                assertTrue("Creator did not exit", dead.await(8, TimeUnit.SECONDS))
+                assertFalse(lifetime.isBinderAlive)
+                assertEquals(index, engine.processSlots.indexOf(app.processKey))
+                assertTrue(results.isEmpty())
+            }
             val fill = Intent("fixture.SENT").putExtra("fixed", "sender").putExtra("status", 17)
             if (kind.startsWith("category")) fill.addCategory("fixture.ADDED")
             token.send(context, 42, fill)
             val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
             assertEquals(2, received.first)
             with(received.second) {
+                if (cold) {
+                    assertTrue(getInt("pid") > 0)
+                    assertNotEquals(created.second.getInt("creatorPid"), getInt("pid"))
+                    assertEquals(files.absolutePath, getString("directory"))
+                }
                 if (kind in listOf("activity", "implicitActivity", "alias", "recreate")) {
                     assertEquals(if (kind == "recreate") kind else "activity", getString("kind"))
                     assertEquals(if (kind == "alias") "$pkg.AliasEntry" else "$pkg.StateGuestActivity", getString("component"))

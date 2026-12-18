@@ -143,10 +143,25 @@ class PendingGuestActivity : Activity() {
                 "foreground" -> PendingIntent.getForegroundService(this, request, callback, flags)
                 else -> error("Unsupported fixture")
             }
+            // Only the test APK's non-exported controller in a disposable
+            // copy can exercise a cold callback. No caller-supplied PID.
+            val cold = intent.getBooleanExtra("cold", false)
+            val directory = applicationContext.filesDir
+            if (cold) {
+                val owner = directory.parentFile!!.name
+                check(owner.substringBefore('#') == "com.tony.opengbox.probe")
+                check((owner.substringAfter('#', "0").toIntOrNull() ?: 0) > 1)
+                check(java.io.File(directory, "cold-$request").delete())
+            }
             reply.send(1, Bundle().apply {
                 putParcelable("token", token)
                 putInt("creatorPid", android.os.Process.myPid())
+                if (cold) putBinder("lifetime", android.os.Binder())
             })
+            if (cold) {
+                finish()
+                android.os.Handler(mainLooper).postDelayed({ kotlin.system.exitProcess(0) }, 450)
+            }
         } catch (e: Exception) {
             reply.send(-1, Bundle().apply { putString("error", e.javaClass.name) })
         }
@@ -176,6 +191,7 @@ internal fun Intent.report(kind: String, resultCode: Int = 0, details: Bundle? =
     reply()?.send(2, Bundle().also {
         if (details != null) it.putAll(details)
         it.putString("kind", kind)
+        it.putInt("pid", android.os.Process.myPid())
         it.putStringArrayList("categories", ArrayList(categories.orEmpty()))
         it.putString("component", component?.className)
         it.putString("action", action)
@@ -194,7 +210,9 @@ class PendingGuestService : Service() {
         return null
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.report("service")
+        intent?.report("service", details = Bundle().apply {
+            putString("directory", applicationContext.filesDir.absolutePath)
+        })
         stopSelf(startId)
         return START_NOT_STICKY
     }
@@ -221,6 +239,8 @@ class PendingGuestReceiver : BroadcastReceiver() {
                 pending.finish()
                 intent.report("async", pending.resultCode)
             }
-        } else intent.report("broadcast", resultCode)
+        } else intent.report("broadcast", resultCode, Bundle().apply {
+            putString("directory", context.filesDir.absolutePath)
+        })
     }
 }
