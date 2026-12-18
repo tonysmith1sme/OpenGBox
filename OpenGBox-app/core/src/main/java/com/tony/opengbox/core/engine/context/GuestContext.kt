@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
@@ -92,9 +93,6 @@ class GuestContext(
     private val guestInflater: LayoutInflater by lazy {
         LayoutInflater.from(baseContext).cloneInContext(this)
     }
-
-    /** 位置 / 运营商伪造状态（诊断用；伪造本身在进程级 [SpoofRuntime] 里）。 */
-    fun spoofStatus(): List<String> = com.tony.opengbox.core.engine.spoof.SpoofRuntime.status()
 
     /** window 服务请求计数（诊断日志限流）。 */
     private var windowProbe = 0
@@ -302,21 +300,94 @@ class GuestContext(
         return service
     }
 
-    // ---- M3：私有目录隔离 ----
+    // ---- Per-instance files and SQLite ----
 
-    override fun getDataDir(): File = storage?.ensure()?.base ?: super.getDataDir()
+    private fun File.directory(): File = apply { if (!isDirectory) mkdirs() }
 
-    override fun getFilesDir(): File = storage?.ensure()?.files ?: super.getFilesDir()
-
-    override fun getCacheDir(): File = storage?.ensure()?.cache ?: super.getCacheDir()
-
+    override fun getDataDir(): File = storage?.base?.directory() ?: super.getDataDir()
+    override fun getFilesDir(): File = storage?.files?.directory() ?: super.getFilesDir()
+    override fun getCacheDir(): File = storage?.cache?.directory() ?: super.getCacheDir()
+    override fun getNoBackupFilesDir(): File = storage?.noBackup?.directory() ?: super.getNoBackupFilesDir()
+    override fun getCodeCacheDir(): File = storage?.codeCache?.directory() ?: super.getCodeCacheDir()
     override fun getDir(name: String, mode: Int): File = storage?.dir(name) ?: super.getDir(name, mode)
+
+    override fun getFileStreamPath(name: String): File =
+        storage?.stream(name) ?: super.getFileStreamPath(name)
+
+    override fun openFileInput(name: String): java.io.FileInputStream =
+        storage?.let { java.io.FileInputStream(it.stream(name)) } ?: super.openFileInput(name)
+
+    @Suppress("DEPRECATION")
+    private fun checkPrivateMode(mode: Int) {
+        if (mode and (MODE_WORLD_READABLE or MODE_WORLD_WRITEABLE) != 0) {
+            throw SecurityException("World-accessible guest files are not supported")
+        }
+    }
+
+    override fun openFileOutput(name: String, mode: Int): java.io.FileOutputStream {
+        val owner = storage ?: return super.openFileOutput(name, mode)
+        checkPrivateMode(mode)
+        return java.io.FileOutputStream(owner.stream(name), mode and MODE_APPEND != 0)
+    }
+
+    override fun deleteFile(name: String): Boolean =
+        storage?.stream(name)?.delete() ?: super.deleteFile(name)
+
+    override fun fileList(): Array<String> =
+        if (storage == null) super.fileList() else filesDir.list() ?: emptyArray()
 
     override fun getDatabasePath(name: String): File =
         storage?.database(name) ?: super.getDatabasePath(name)
 
+    override fun databaseList(): Array<String> =
+        if (storage == null) super.databaseList() else storage.databases.list() ?: emptyArray()
+
+    override fun openOrCreateDatabase(
+        name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?,
+    ): SQLiteDatabase = openOrCreateDatabase(name, mode, factory, null)
+
+    override fun openOrCreateDatabase(
+        name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?,
+        errorHandler: android.database.DatabaseErrorHandler?,
+    ): SQLiteDatabase {
+        val owner = storage ?: return super.openOrCreateDatabase(name, mode, factory, errorHandler)
+        checkPrivateMode(mode)
+        var flags = SQLiteDatabase.CREATE_IF_NECESSARY
+        if (mode and MODE_ENABLE_WRITE_AHEAD_LOGGING != 0) flags = flags or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+        if (mode and MODE_NO_LOCALIZED_COLLATORS != 0) flags = flags or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        return SQLiteDatabase.openDatabase(owner.database(name).absolutePath, factory, flags, errorHandler)
+    }
+
+    override fun deleteDatabase(name: String): Boolean =
+        storage?.let { SQLiteDatabase.deleteDatabase(it.database(name)) } ?: super.deleteDatabase(name)
+
+    override fun moveDatabaseFrom(sourceContext: Context, name: String): Boolean {
+        if (storage == null) return super.moveDatabaseFrom(sourceContext, name)
+        // Both direct-boot contexts currently share this instance's storage.
+        // Never let ContextWrapper move another guest's database into the host.
+        return sourceContext.getDatabasePath(name) == storage.database(name)
+    }
+
     override fun getExternalFilesDir(type: String?): File? =
-        storage?.ensure()?.let { File(it.external, type ?: "") } ?: super.getExternalFilesDir(type)
+        storage?.externalFiles(type) ?: super.getExternalFilesDir(type)
+
+    override fun getExternalFilesDirs(type: String?): Array<File> =
+        storage?.let { arrayOf(it.externalFiles(type)) } ?: super.getExternalFilesDirs(type)
+
+    override fun getExternalCacheDir(): File? =
+        storage?.externalCache?.directory() ?: super.getExternalCacheDir()
+
+    override fun getExternalCacheDirs(): Array<File> =
+        storage?.let { arrayOf(it.externalCache.directory()) } ?: super.getExternalCacheDirs()
+
+    @Suppress("DEPRECATION")
+    override fun getExternalMediaDirs(): Array<File> =
+        storage?.let { arrayOf(it.media.directory()) } ?: super.getExternalMediaDirs()
+
+    override fun getObbDir(): File = storage?.obb?.directory() ?: super.getObbDir()
+
+    override fun getObbDirs(): Array<File> =
+        storage?.let { arrayOf(it.obb.directory()) } ?: super.getObbDirs()
 
     // ---- 直接启动（direct boot）语义 ----
 
@@ -342,12 +413,6 @@ class GuestContext(
         //   file.absolutePath.startsWith(deCtx 某目录的 parent)
         // 只有两边落在同一个真实前缀下才成立（guest 虚拟路径要经过 native IO 映射，
         // 在这里给虚拟路径反而对不上）。
-        override fun getDataDir(): File = storage?.ensure()?.base ?: super.getDataDir()
-
-        override fun getFilesDir(): File = storage?.ensure()?.files ?: super.getFilesDir()
-
-        override fun getCacheDir(): File = storage?.ensure()?.cache ?: super.getCacheDir()
-
         override fun isDeviceProtectedStorage(): Boolean = true
 
         override fun createDeviceProtectedStorageContext(): Context = this

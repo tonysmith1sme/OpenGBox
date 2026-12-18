@@ -65,6 +65,22 @@ class GuestRuntimeTest {
     }
 
     @Test
+    fun privateStorageRejectsEscapesAndAcceptsItsOwnDatabasePath() {
+        val root = tmp.newFolder("per-instance")
+        val first = GuestStorage(root, "fixture.app").ensure()
+        val second = GuestStorage(root, "fixture.app", 2).ensure()
+        val own = first.database("saved.db")
+        assertEquals(own, first.database(own.absolutePath))
+        for (name in listOf("", ".", "..", "../outside", "folder/game", "sub\\file", "null\u0000byte",
+                second.database("saved.db").absolutePath)) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { first.database(name) }
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { first.stream(name) }
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { first.externalFiles("../cache") }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { GuestStorage(root, "fixture.app", 0) }
+    }
+
+    @Test
     fun `database path stays inside databases dir`() {
         val root = tmp.newFolder("container")
         val storage = GuestStorage(root, "com.example.app").ensure()

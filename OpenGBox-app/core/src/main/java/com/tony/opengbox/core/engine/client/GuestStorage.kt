@@ -28,23 +28,50 @@ class GuestStorage(root: File, packageName: String, instanceId: Int = 1, val use
     val cache: File = File(base, "cache")
     val databases: File = File(base, "databases")
     val external: File = File(base, "external")
+    val noBackup: File = File(base, "no_backup")
+    val codeCache: File = File(base, "code_cache")
+    val externalCache: File = File(external, "cache")
+    val media: File = File(external, "media")
+    val obb: File = File(external, "obb")
+
+    init { require(instanceId > 0) { "Invalid instance" } }
+
+    /** Android stream names are single path components. Never silently fold
+     * invalid paths into another file, or follow links outside this instance. */
+    private fun child(parent: File, name: String): File {
+        require(name.isNotEmpty() && name != "." && name != ".." &&
+            name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Invalid private file name" }
+        val child = File(parent, name)
+        val canonicalParent = parent.canonicalFile
+        require(canonicalParent.toPath().startsWith(base.canonicalFile.toPath()) &&
+            child.canonicalFile == File(canonicalParent, name)) { "Invalid private file path" }
+        return child
+    }
+
+    fun stream(name: String): File = child(files, name).also { files.mkdirs() }
+
+    fun externalFiles(type: String?): File =
+        (if (type.isNullOrEmpty()) external else child(external, type)).apply { mkdirs() }
 
     fun ensure(): GuestStorage {
         // obb / media 也要预建：外部存储重定向规则会把
         // Android/{data,obb,media}/<pkg> 映射到 external/{obb,media}，
         // 目标父目录不存在时 guest 自己的 mkdir 会失败。
         listOf(
-            base, files, cache, databases, external,
-            File(external, "obb"), File(external, "media"),
+            base, files, cache, databases, external, obb, media,
         ).forEach { it.mkdirs() }
         return this
     }
 
     fun dir(name: String): File {
         val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(base, "app_$safe").apply { mkdirs() }
+        return child(base, "app_$safe").apply { mkdirs() }
     }
 
-    fun database(name: String): File =
-        File(databases, name).apply { parentFile?.mkdirs() }
+    fun database(name: String): File {
+        // Some SQLite helpers pass back the absolute result of getDatabasePath.
+        val path = File(name)
+        if (path.isAbsolute) require(path.parentFile == databases) { "Database outside guest" }
+        return child(databases, if (path.isAbsolute) path.name else name).also { databases.mkdirs() }
+    }
 }
