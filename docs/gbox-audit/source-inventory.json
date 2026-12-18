@@ -3250,7 +3250,8 @@
     "sha256": "14264a54c03ea7a21924226d97c2c0ff9ff6a93cb4d5bbc5b8e11e532797cda5",
     "bytes": 300557,
     "decompileGaps": 8,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected the launch declarations at 5636–5642 and their DEX types. Page stacks take parallel intent and MIME arrays. Single launches also pass ActivityInfo and a result token. Process and history behavior remain open."
   },
   {
     "source": "server/virtualservice/am/o.java",
@@ -3345,7 +3346,8 @@
     "sha256": "b116f55df919a951d54b75cbd2acf5895149888e496f8b529cb1b1b05dc4381a",
     "bytes": 35677,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected all six methods at 720–730. This contract uses the framework work item and a ParceledListSlice for the pending list. OS-version selection remains open."
   },
   {
     "source": "server/virtualservice/job/CustomJobService.java",
@@ -3360,7 +3362,8 @@
     "sha256": "e488d8a8df6cf4db118a43cbbfa57a69d5b3f044f1c2cb87de1959e78638ff17",
     "bytes": 32792,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected all six methods at 666–676 and compared job/c.java. The alternate contract uses the SDK JobWorkItem and a Java JobInfo list. Queue persistence remains open."
   },
   {
     "source": "server/virtualservice/job/e.java",
@@ -3407,7 +3410,8 @@
     "sha256": "7963367e0dcef2b0e90c1aaf84c3b53a7244fd27c1a3ff70bda64b63f0c56aff",
     "bytes": 2779,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected 57–108. Wait completion checks the waiting state and signals waiters. Recycling guards double returns, clears object fields and limits the pool to ten. Thread scheduling and call sites remain open."
   },
   {
     "source": "server/virtualservice/job/ProxyJobService.java",
@@ -3574,35 +3578,40 @@
     "sha256": "0e32810ac63153eb26b56fd1f55db4bf7be5eec19a257eeaff39e301572bcfe2",
     "bytes": 13806,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected the single startActivityAsUser declaration at 315. Parameters include application thread, component, bounds, options and user. Launcher behavior still requires validation."
   },
   {
     "source": "server/virtualservice/pm/m.java",
     "sha256": "a90da57127e6b28b5906524377d08d9bb2b0ad684d8509b8d87f2d0258702413",
     "bytes": 26933,
     "decompileGaps": 3,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "The callback declaration at 707 reports a package string and an integer. The three stub gaps have SIMPLE locations in jadx-recovery.tsv. The callback delivery lifecycle remains open."
   },
   {
     "source": "server/virtualservice/pm/n.java",
     "sha256": "fd92e4369be9d597ec209ac5534f40fe97f1bea61311c9e65917f4a2727e5b4e",
     "bytes": 62754,
     "decompileGaps": 2,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected 1177–1199. Installer session creation and caller-scoped enumeration are separate from open, abandon, callbacks, icon/label changes and uninstall. Not all APIs have identical implementations."
   },
   {
     "source": "server/virtualservice/pm/o.java",
     "sha256": "c1d9ab54f21a49c66308abc582425b08c0fad4ed83b4d8d3e66aab23b7db82e2",
     "bytes": 337818,
     "decompileGaps": 5,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected API declarations 6072–6088 and Binder forwarders 3387–3623 identify separate process/UID, activity, service, receiver and provider queries, plus resolved type and user. Transport alone cannot establish routing priority. Other operations and decompiler gaps remain open."
   },
   {
     "source": "server/virtualservice/pm/p.java",
     "sha256": "601b49ddfb4ac249a123b582a402d2727dbf96da49b35ca1c022778826159a3e",
     "bytes": 32489,
     "decompileGaps": 4,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected all four install and removal declarations at 725–731. Per-user events carry an integer before the package name. Notification ordering and replays remain open."
   },
   {
     "source": "server/virtualservice/pm/PackageSettingEx.java",
@@ -3781,14 +3790,16 @@
     "sha256": "d4816a06caf3cd5854802d3313d0d19dd28b8856cb05d1efd0a38338d82362a1",
     "bytes": 21169,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected 454–458. Add and retrieve use typed shortcut slices. Pinning takes a shortcut and an IntentSender. Launcher-side acceptance remains open."
   },
   {
     "source": "server/virtualservice/pm/shortcut/b.java",
     "sha256": "ecb2d998ddcbd3a8ef39aa7196855bd76410a04d8e76d3ae999dafc94f16c71e",
     "bytes": 10337,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected getDynamicShortcuts and requestPinShortcut at 175–214, plus SIMPLE 96–127 for the addDynamicShortcuts gap. Direct and AndroidFuture results are handled separately. No actual home-screen pin was requested."
   },
   {
     "source": "server/virtualservice/settings/a.java",
@@ -3893,7 +3904,8 @@
     "sha256": "06dcfe8989b386b5fa639cd9a8282190873b4e3836c42be5362334c40c16150f",
     "bytes": 42163,
     "decompileGaps": 2,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected the seven locale-service declarations at 881–893. App-local lists, system locales, override configuration and overall configuration are separate operations. API parity remains open."
   },
   {
     "source": "server/virtualservice/location/a.java",
@@ -4187,21 +4199,24 @@
     "sha256": "c108b73d0a27a949933c859e26437a3d7dd369be86186ab179517b3da561e514",
     "bytes": 75792,
     "decompileGaps": 2,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected the notification declarations around 1418–1436 and the cancellation path at 1278. Package and user identify bulk removal. Mapping and channel lifecycle are separate operations. Notification listeners were not exercised."
   },
   {
     "source": "server/virtualservice/notification/b.java",
     "sha256": "0ba987ebc53123fc0ee588aca4afeed82c19587017a2507f62b0afb8ae83d034",
     "bytes": 41530,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected 295–314, 337–356, 412–426. Addresses are recorded per package, filtered by user under a lock and cancelled by individual tag and id. Host tags have separate handling. Exact channel behavior remains open."
   },
   {
     "source": "server/virtualservice/locale/a.java",
     "sha256": "889b0c55498e47c78a08abe99718765c946cd6fc80651c8fbb8ff30c3352cb80",
     "bytes": 5352,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected 22–26, 62–78 and 88–115. App reads consult context/f, system and override reads use context/systemservice/n, and setConfiguration copies configuration. Logging in the other setters does not prove persistence."
   },
   {
     "source": "server/customservice/broadcast/c.java",
@@ -4913,7 +4928,8 @@
     "sha256": "9fa98adcc71e67ba3c8db591d496f1ee2efadfff1eccd20199aecefb3d01f27e",
     "bytes": 9918,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Inspected activity query and resolution at 225–238. Both pass the resolved MIME type and a user to the package service. The list route unwraps ParceledListSlice and substitutes an empty list. Other methods remain open."
   },
   {
     "source": "context/systemservice/r.java",
@@ -7170,7 +7186,8 @@
     "sha256": "c88bd248c0bb1b4b6051e0cb1e245e15175f0cd60435b6e985d911191fe2490f",
     "bytes": 52154,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected lines 551–558 combine default candidates from the system and, conditionally, the container. Lines 569–583 handle initial intents. Lines 615–629 sort display names. The selection callback, preferences and vendor presentation remain open."
   },
   {
     "source": "proxy/ShareForwardActivity.java",

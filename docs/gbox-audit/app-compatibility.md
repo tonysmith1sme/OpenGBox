@@ -36,6 +36,26 @@
 
 `GuestNotificationTest` 使用模拟器上的合成通知和真实 PendingIntent，覆盖带 Binder 对象的 Parcel、两种取消参数顺序、成组渠道、内容回退及输入框。测试没有向系统通知栏发消息，也没有读取用户通知。这些测试不能证明所有 Android 版本的系统服务都已经成功接线。
 
+## 未指定包名的请求和分享
+
+对照 `context/systemservice/q.java:225–238`、`server/virtualservice/pm/o.java:6072–6088` 和 `proxy/ResolverActivity.java:551–558,615–629`，分别核对按类型查询、接口声明及系统和容器候选的合并。OpenGBox 从调用方可见的安装中选择每个包的一份登记，避免恢复同名设备应用的旧分包。保留系统默认处理方。没有系统处理方且只有本应用的一个匹配页面时，支持不指定包名的应用内跳转。
+
+在 `3150aaa` 对应实现中，明确要求显示选择页的文本分享和网页链接可列出容器目标，并保留“其他应用”入口。支持排除指定组件。测试通过应用上下文和页面发起，选中合成目标或取消。转交前再次检查安装标识和可见性。复杂的初始候选、选择回调以及未知选择器参数交给 Android 处理。测试没有向真实社交应用发送内容。
+
+`tools/verify_guest_apps.ps1` 需在调试宿主及测试 APK 安装之后运行。它会重启仪器测试的宿主进程。下表为三款实际安装的只读结果，数字表示匹配的页面数。自查和模拟外部包查询在此组请求中一致。探针请求使用 text/plain、image/jpeg 及测试链接，未访问网络。
+
+| 包 | 启动 | 文字 | 单图 | 多图 | market 链接 | Play 网页 | 小红书网页 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 小红书 | 1 | 1 | 1 | 1 | 0 | 0 | 1 |
+| 反物质维度 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Google Play | 1 | 0 | 0 | 0 | 1 | 1 | 0 |
+
+## 批量撤销通知
+
+`server/virtualservice/notification/b.java:295–314,337–356` 按包维护通知地址，按用户筛选后对每个标签和编号分别撤销。OpenGBox 在宿主私有数据库中登记标签、编号、安装、前台服务标记和发布序号。避免为了撤销而读取设备通知、持久化通知正文或调用宿主的全局清除。旧版本尚未登记的通知需要单独撤销。用户自行划掉通知后地址可能保留到下一次撤销或卸载。
+
+使用临时数据库及合成回调复核同编号不同标签、分身隔离、保留服务通知、重试撤销和撤销期间替换内容。测试未操作真实通知栏。
+
 ## 复核命令
 
 [宿主与 Helper 文件索引](app-source-index.tsv)覆盖主包 com/gbox 的 1,299 个文件和 Helper 的 com/gbox、com/vmos 共 86 个文件。SDK 另有 [1,021 个文件](source-inventory.json)。[包名扫描范围](package-scan.tsv)和[代码引用](package-references.tsv)区分常量声明、精确字符串、符号引用及带包名前缀的限定名，保留可跳转的源文件和行号。注释、反编译结果、资源、运行时下载的配置和反射均可能造成误差。没有匹配的包仍可能受通用逻辑影响。
@@ -46,6 +66,7 @@
 py tools/audit/index_apks.py --check
 node tools/audit/index_app_sources.cjs --check
 node tools/audit/index_jadx_gaps.cjs --app --check --recovered
+node tools/audit/index_binder_contracts.cjs --check
 node tools/audit/index_jadx_gaps.cjs --check --recovered
 ```
 

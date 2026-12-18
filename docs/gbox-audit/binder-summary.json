@@ -1,0 +1,60 @@
+{
+  "apkSha256": "e19f71b249ae190067c52de84c586696315b8e305192c56710961fa72334f5ad",
+  "interfaces": 27,
+  "methods": 320,
+  "indexedMethods": 212,
+  "services": {
+    "accounts": {
+      "interfaces": 1,
+      "methods": 41
+    },
+    "am": {
+      "interfaces": 1,
+      "methods": 56
+    },
+    "content": {
+      "interfaces": 1,
+      "methods": 33
+    },
+    "credentials": {
+      "interfaces": 7,
+      "methods": 28
+    },
+    "job": {
+      "interfaces": 2,
+      "methods": 12
+    },
+    "local": {
+      "interfaces": 1,
+      "methods": 7
+    },
+    "location": {
+      "interfaces": 1,
+      "methods": 7
+    },
+    "net": {
+      "interfaces": 2,
+      "methods": 25
+    },
+    "notification": {
+      "interfaces": 1,
+      "methods": 19
+    },
+    "permission": {
+      "interfaces": 1,
+      "methods": 4
+    },
+    "pm": {
+      "interfaces": 7,
+      "methods": 81
+    },
+    "security": {
+      "interfaces": 1,
+      "methods": 3
+    },
+    "settings": {
+      "interfaces": 1,
+      "methods": 4
+    }
+  }
+}

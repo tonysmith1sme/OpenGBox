@@ -43,3 +43,11 @@ foreach ($mode in 'SIMPLE','FALLBACK') {
 }
 node tools/audit/index_jadx_gaps.cjs --app --check --recovered
 ```
+
+## 虚拟服务的 Binder 声明
+
+`node tools/audit/index_binder_contracts.cjs --check` 对照本机 SDK Java 目录和 apktool 的所有 Smali 分卷，核对服务端直接继承 IInterface 的接口。先比对文件集合，再逐条检查擦除泛型后的声明、方法名、参数次序、数组维度和返回类型。反向检查会报告 Java 中缺失的字节码声明。脚本另检查主 APK 哈希及 SDK 文件清单的一致性。
+
+[服务统计](binder-summary.json)覆盖 `com/vlite/sdk/server/virtualservice` 下 27 个此类接口及 320 个声明。[方法定位表](binder-contracts.tsv)列出页面与进程、包管理、任务、通知、内容、设置及语言七组共 212 条。表内 Java 路径相对 SDK 根目录，Smali 路径相对 `.analysis/apktool`，行号从 1 开始。签名摘要采用方法名连接 JVM 类型描述符后的 UTF-8 SHA-256。其余服务只统计数量。
+
+这项核对不能验证代理方法体、回调顺序、系统权限或运行时的厂商分支。示例包括任务服务的两份接口，均有六个方法，排队项和列表的表示不同。安装管理服务另有独立的安装完成和按用户接收更新的回调接口。
