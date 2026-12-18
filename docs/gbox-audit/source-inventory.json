@@ -4808,7 +4808,8 @@
     "sha256": "2b9b7190904bf72a2cec7a13680c8929fa8713e5d74908d674ccd465bdd76d89",
     "bytes": 44423,
     "decompileGaps": 0,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected sender creation paths: single Activity and broadcast resolve MIME, I/M delegate service types 5/4 to g, y prepares each Activity and resolves one type per index. Preserve parallel resolvedTypes in OpenGBox. Other AMS calls, API branches and full multi-activity delivery remain open."
   },
   {
     "source": "context/systemservice/g.java",
@@ -7164,7 +7165,8 @@
     "sha256": "6d629c1102dcae14de162c607a503eb7358c4d5933b40c06e44126b91acaf19b",
     "bytes": 57898,
     "decompileGaps": 1,
-    "status": "unreviewed"
+    "status": "reviewed-with-open-items",
+    "review": "Selected onBind, onStartCommand, onTaskRemoved and onUnbind paths. Bind and start create independently, set guest extras loader, forward to client/virtualservice/g and count start IDs. Start checks process and user. JADX gap n(Class,Binder,String) confirmed by smali_classes4 method at line 1648 as constructor selection. Wrapper special cases, redelivery and task removal remain open."
   },
   {
     "source": "proxy/TelecomStubService.java",
