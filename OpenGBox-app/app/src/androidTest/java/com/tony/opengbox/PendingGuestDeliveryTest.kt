@@ -54,6 +54,13 @@ class PendingGuestDeliveryTest {
     }
     @Test fun applicationContextLaunchesAStack() = send("screenContextStack")
     @Test fun activityLaunchesAStack() = send("screenActivityStack")
+    @Test fun oneShotPendingStackReturnsThroughBothActivities() = send("screenPendingStack")
+    @Test fun mutableTokenAcceptsItsFirstRealCategory() = send("category")
+    @Test fun immutableTokenIgnoresNewCategories() = send("category", immutable = true)
+    @Test fun creatorCategoriesRequireExplicitReplacement() {
+        send("categoryDefault")
+        send("categoryReplace")
+    }
     @Test fun launchingFromACloneKeepsThePrivateDirectoryAndActivityClassLoader() {
         val engine = ContainerEngine.get(context)
         withProbeCopy(engine, requireNotNull(engine.registry.find(pkg))) {
@@ -157,7 +164,17 @@ class PendingGuestDeliveryTest {
                 }
             }
             val stack = kind.endsWith("Stack")
-            checkPage(created, kind.endsWith("Alias") || stack)
+            val first = if (kind == "screenPendingStack") {
+                assertEquals(created.second.getString("error"), 8, created.first)
+                val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
+                token.send(context, 0, Intent().putExtra("fixed", "sender"))
+                try {
+                    token.send()
+                    fail("One-shot callback was still active")
+                } catch (_: PendingIntent.CanceledException) { }
+                requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "Missing pending activity stack" }
+            } else created
+            checkPage(first, kind.endsWith("Alias") || stack)
             if (stack) checkPage(requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "Back stack lost its parent" }, false)
             return
         }
@@ -213,7 +230,9 @@ class PendingGuestDeliveryTest {
         assertEquals(created.second.getString("error"), 1, created.first)
         val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
         try {
-            token.send(context, 42, Intent("fixture.SENT").putExtra("fixed", "sender").putExtra("status", 17))
+            val fill = Intent("fixture.SENT").putExtra("fixed", "sender").putExtra("status", 17)
+            if (kind.startsWith("category")) fill.addCategory("fixture.ADDED")
+            token.send(context, 42, fill)
             val received = requireNotNull(results.poll(12, TimeUnit.SECONDS)) { "No $kind delivery" }
             assertEquals(2, received.first)
             with(received.second) {
@@ -234,10 +253,18 @@ class PendingGuestDeliveryTest {
                     assertEquals(42, getInt("resultCode"))
                     assertEquals(engine.paths.dataDir(app.userId, pkg, app.instanceId).absolutePath, getString("directory"))
                     if (android.os.Build.VERSION.SDK_INT >= 28) assertEquals("$pkg:probeReceiver", getString("process"))
-                } else if (kind in listOf("broadcast", "async", "implicitBroadcast")) {
+                } else if (kind in listOf("broadcast", "async", "implicitBroadcast") || kind.startsWith("category")) {
                     assertEquals(if (kind == "async") kind else "broadcast", getString("kind"))
                     assertEquals("$pkg.PendingGuestReceiver", getString("component"))
                     assertEquals(42, getInt("resultCode"))
+                    if (kind.startsWith("category")) {
+                        val expected = when {
+                            immutable -> emptyList()
+                            kind == "categoryDefault" -> listOf("fixture.EXISTING")
+                            else -> listOf("fixture.ADDED")
+                        }
+                        assertEquals(expected, getStringArrayList("categories"))
+                    }
                 } else {
                     assertEquals("service", getString("kind"))
                     assertEquals("$pkg.PendingGuestService", getString("component"))

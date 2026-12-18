@@ -51,6 +51,11 @@ class PendingGuestActivity : Activity() {
                 }
                 val alias = Intent(page).setComponent(null).setPackage(packageName).setAction("fixture.ALIAS")
                 when {
+                    kind == "screenPendingStack" -> {
+                        val token = PendingIntent.getActivities(this, request, arrayOf(page, alias.setFlags(0)),
+                            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
+                        reply.send(8, Bundle().apply { putParcelable("token", token) })
+                    }
                     kind.endsWith("Missing") -> {
                         try {
                             requestFrom.startActivity(alias.setAction("fixture.MISSING"))
@@ -71,6 +76,12 @@ class PendingGuestActivity : Activity() {
                 callback.action = if (kind == "alias") "fixture.ALIAS" else "fixture.IMPLICIT"
             }
             val token = when (kind) {
+                "category", "categoryDefault", "categoryReplace" -> {
+                    callback.setClass(this, PendingGuestReceiver::class.java)
+                    if (kind != "category") callback.addCategory("fixture.EXISTING")
+                    val options = if (kind == "categoryReplace") flags or Intent.FILL_IN_CATEGORIES else flags
+                    PendingIntent.getBroadcast(this, request, callback, options)
+                }
                 "direct" -> {
                     sendBroadcast(callback)
                     return
@@ -131,6 +142,7 @@ internal fun Intent.report(kind: String, resultCode: Int = 0, details: Bundle? =
     reply()?.send(2, Bundle().also {
         if (details != null) it.putAll(details)
         it.putString("kind", kind)
+        it.putStringArrayList("categories", ArrayList(categories.orEmpty()))
         it.putString("component", component?.className)
         it.putString("action", action)
         it.putString("type", type)

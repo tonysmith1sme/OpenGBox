@@ -201,8 +201,8 @@ class AmHook(
         }
     }
 
-    /** Replace only the Intent[] argument. The parallel resolvedTypes array can
-     * carry values resolved by a ContentProvider, even for intents with no type. */
+    /** Keep resolvedTypes intact. A provider may have resolved a MIME type
+     * that is absent from the original Intent. */
     private fun interceptPendingIntentCreation(method: Method, args: Array<Any?>, label: String): Any? {
         if (method.name != "getIntentSender" && method.name != "getIntentSenderWithFeature") return FORWARD
         val callerIndex = PendingIntentRoute.callerPackageIndex(method.parameterTypes.map { it.name }) ?: return FORWARD
@@ -228,6 +228,18 @@ class AmHook(
             changed++
         }
         if (changed == 0) return if (rewriteCaller) null else FORWARD
+        // Android applies fill-in to the last Intent only. The proxy adds an
+        // identity category even when the app left categories unset. Restore
+        // the original empty-field semantics for mutable tokens in that case.
+        val last = intents.lastOrNull()
+        if (last != null && last !== routed.last() && last.categories.isNullOrEmpty() &&
+            method.parameterTypes.getOrNull(index + 1) == Array<String>::class.java &&
+            method.parameterTypes.getOrNull(index + 2) == Integer.TYPE) {
+            val flags = args[index + 2] as Int
+            if (flags and android.app.PendingIntent.FLAG_IMMUTABLE == 0) {
+                args[index + 2] = flags or Intent.FILL_IN_CATEGORIES
+            }
+        }
         args[index] = routed
         if (++pendingIntents <= 20) log("$label.${method.name} PendingIntent kind=$kind count=$changed")
         return null
