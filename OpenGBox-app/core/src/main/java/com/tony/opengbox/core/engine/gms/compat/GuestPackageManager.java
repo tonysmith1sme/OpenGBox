@@ -765,8 +765,13 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     @Override
-    public java.util.List queryContentProviders(java.lang.String p0, int p1, int p2) {
-        return base.queryContentProviders(p0, p1, p2);
+    public java.util.List<android.content.pm.ProviderInfo> queryContentProviders(String p0, int p1, int p2) {
+        return GuestProviderQuery.byProcess(this, base, state, p0, p1, p2);
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ProviderInfo> queryContentProviders(String process, int uid, PackageManager.ComponentInfoFlags flags) {
+        return queryContentProviders(process, uid, (int) flags.getValue());
     }
 
     @Override
@@ -793,8 +798,13 @@ public final class GuestPackageManager extends PackageManager {
     }
 
     @Override
-    public java.util.List queryIntentContentProviders(android.content.Intent p0, int p1) {
-        return base.queryIntentContentProviders(p0, p1);
+    public java.util.List<ResolveInfo> queryIntentContentProviders(android.content.Intent p0, int p1) {
+        return GuestProviderQuery.byIntent(this, base, state, p0, p1);
+    }
+
+    @Override
+    public java.util.List<ResolveInfo> queryIntentContentProviders(android.content.Intent intent, PackageManager.ResolveInfoFlags flags) {
+        return queryIntentContentProviders(intent, (int) flags.getValue());
     }
 
     @Override

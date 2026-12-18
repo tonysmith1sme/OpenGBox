@@ -41,10 +41,15 @@ function New-TestApk([string]$File, [string]$Split, [int]$Version, [string]$Sign
     } elseif ($Split -eq "maps") {
         $entry = if ($File -eq "maps2") { "ReplacementEntry" } else { "MapsEntry" }
         @"
-        <activity android:name=".$entry" android:exported="true"><intent-filter><action android:name="fixture.MAPS"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
+        <activity android:name=".$entry" android:exported="true"><intent-filter android:label="@android:string/ok" android:icon="@android:drawable/ic_menu_mapmode"><action android:name="fixture.MAPS"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
         <service android:name=".MapsService" android:exported="false" android:process=":maps"><intent-filter><action android:name="fixture.SERVICE"/></intent-filter></service>
         <receiver android:name=".MapsReceiver" android:exported="false" android:process=":maps"><intent-filter><action android:name="fixture.RECEIVER"/></intent-filter></receiver>
-        <provider android:name=".MapsProvider" android:authorities="$fixture.maps" android:exported="false"/>
+        <provider android:name=".MapsProvider" android:authorities="$fixture.maps" android:process=":maps" android:exported="false">
+            <intent-filter android:label="Fixture $entry" android:priority="17">
+                <action android:name="fixture.PROVIDER"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </provider>
 "@
     } elseif ($Split -eq "camera") {
         '<activity android:name=".CameraEntry" android:exported="false"/><provider android:name=".CameraProvider" android:authorities="' + $fixture + '.camera" android:exported="false"/>'

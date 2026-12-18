@@ -17,10 +17,12 @@ import java.io.File
  * archive PackageInfo omits intent filters. Keep the parsed filters private
  * and ask the package manager for current enabled state on each query. */
 internal object GuestManifestQuery {
-    enum class Kind { ACTIVITY, RECEIVER, SERVICE }
-    private data class Entry(val kind: Kind, val name: String, val filter: IntentFilter)
+    enum class Kind { ACTIVITY, RECEIVER, SERVICE, PROVIDER }
+    private data class Presentation(val labelRes: Int, val label: String?, val icon: Int)
+    private data class Entry(val kind: Kind, val name: String, val filter: IntentFilter, val display: Presentation)
     private data class Key(val owner: String, val version: Long, val installed: Long, val paths: List<GuestApkFiles.Stamp>)
-    private data class Hit(val name: String, val filter: IntentFilter?, val match: Int, val default: Boolean)
+    private data class Hit(val name: String, val filter: IntentFilter?, val match: Int, val default: Boolean,
+        val display: Presentation? = null)
     private val manifests = object : LinkedHashMap<Key, List<Entry>>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, List<Entry>>?) = size > 24
     }
@@ -44,7 +46,7 @@ internal object GuestManifestQuery {
             if (!default && flags and PackageManager.MATCH_DEFAULT_ONLY != 0) return@mapNotNull null
             val match = filter.match(selected.action, selected.type, selected.scheme, selected.data,
                 selected.categories, "OpenGBox")
-            if (match < 0) null else Hit(entry.name, filter, match, default)
+            if (match < 0) null else Hit(entry.name, filter, match, default, entry.display)
         }.sortedWith(compareByDescending<Hit> { it.filter?.priority ?: 0 }
             .thenByDescending { it.default }.thenByDescending { it.match })
             .distinctBy { it.name }.toList()
@@ -56,9 +58,15 @@ internal object GuestManifestQuery {
                     Kind.ACTIVITY -> info.activityInfo = guest.getActivityInfo(cn, flags)
                     Kind.RECEIVER -> info.activityInfo = guest.getReceiverInfo(cn, flags)
                     Kind.SERVICE -> info.serviceInfo = guest.getServiceInfo(cn, flags)
+                    Kind.PROVIDER -> info.providerInfo = guest.getProviderInfo(cn, flags)
                 }
-                val component = info.activityInfo ?: info.serviceInfo
+                val component = info.activityInfo ?: info.serviceInfo ?: info.providerInfo
                 if (state.callerPackage != pkg && !component.exported) return@mapNotNull null
+                hit.display?.let {
+                    info.labelRes = it.labelRes
+                    info.nonLocalizedLabel = it.label
+                    info.icon = it.icon
+                }
                 info.priority = hit.filter?.priority ?: 0
                 info.match = hit.match
                 info.isDefault = hit.default
@@ -103,6 +111,7 @@ internal object GuestManifestQuery {
         var application = false
         var name: String? = null
         var filter: IntentFilter? = null
+        var display = Presentation(0, null, 0)
         BinaryManifestXml.visit(file) { start, depth, tag, attrs ->
             fun attr(key: String): String? = attrs.android(key, resolve)
             if (!start) {
@@ -114,7 +123,7 @@ internal object GuestManifestQuery {
                         val type = kind
                         val component = name
                         if (type != null && component != null && entry != null && entry.countActions() > 0) {
-                            result.add(Entry(type, component, entry))
+                            result.add(Entry(type, component, entry, display))
                         }
                         filter = null
                     }
@@ -129,6 +138,7 @@ internal object GuestManifestQuery {
                         "activity", "activity-alias" -> Kind.ACTIVITY
                         "receiver" -> Kind.RECEIVER
                         "service" -> Kind.SERVICE
+                        "provider" -> Kind.PROVIDER
                         else -> null
                     }
                     if (kind != null) name = attr("name")?.let {
@@ -140,6 +150,9 @@ internal object GuestManifestQuery {
                     }
                 }
                 depth == 4 && kind != null && tag == "intent-filter" -> {
+                    val resource = attrs.androidResourceId("label")
+                    display = Presentation(resource, if (resource == 0) attr("label") else null,
+                        attrs.androidResourceId("icon"))
                     filter = IntentFilter().apply { priority = attr("priority")?.toIntOrNull() ?: 0 }
                 }
                 depth == 5 -> {

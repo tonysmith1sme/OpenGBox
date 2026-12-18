@@ -1,6 +1,7 @@
 package com.tony.opengbox.core.engine.server.virtualservice
 
 import android.content.Context
+import android.content.ComponentName
 import android.content.pm.ProviderInfo
 import android.content.pm.PackageManager
 import android.os.Parcel
@@ -14,9 +15,8 @@ object ContainerProviderIndex {
         private val providers = LinkedHashMap<String, ProviderInfo>()
         private var next = 0
 
-        @Synchronized
-        fun find(pm: PackageManager, authority: String): ProviderInfo? {
-            while (providers[authority] == null && next < apps.size) {
+        private fun scan(pm: PackageManager, authority: String?) {
+            while (next < apps.size && (authority == null || providers[authority] == null)) {
                 val app = apps[next]
                 val archive = try {
                     GuestApkFiles.packageInfo(pm, app, PackageManager.GET_PROVIDERS or
@@ -29,6 +29,18 @@ object ContainerProviderIndex {
                     }
                 }
             }
+        }
+
+        @Synchronized
+        fun candidates(pm: PackageManager, process: String?): List<ComponentName> {
+            scan(pm, null)
+            return providers.values.asSequence().filter { process == null || it.processName == process }
+                .map { ComponentName(it.packageName, it.name) }.distinct().toList()
+        }
+
+        @Synchronized
+        fun find(pm: PackageManager, authority: String): ProviderInfo? {
+            scan(pm, authority)
             val hit = providers[authority] ?: return null
             val parcel = Parcel.obtain()
             return try {
@@ -51,10 +63,14 @@ object ContainerProviderIndex {
         hostContext = context
     }
 
+    private fun index(apps: List<InstalledApp>) = synchronized(cache) { cache.getOrPut(apps) { Index(apps) } }
+
+    fun candidates(pm: PackageManager, apps: List<InstalledApp>, process: String?) =
+        index(apps).candidates(pm, process)
+
     fun declared(pm: PackageManager, apps: List<InstalledApp>, authority: String?): ProviderInfo? {
         if (authority.isNullOrEmpty()) return null
-        val index = synchronized(cache) { cache.getOrPut(apps) { Index(apps) } }
-        return index.find(pm, authority)
+        return index(apps).find(pm, authority)
     }
 
     /** Existing runtime instances and host-owned providers can be registered dynamically. */

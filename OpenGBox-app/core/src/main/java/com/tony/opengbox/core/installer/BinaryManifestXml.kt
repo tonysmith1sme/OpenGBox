@@ -21,6 +21,7 @@ internal object BinaryManifestXml {
     ) {
         operator fun get(key: String) = android[key] ?: values[key]
         fun plain(key: String) = values[key]
+        fun androidResourceId(key: String): Int = references[key] ?: 0
         fun android(key: String, resolve: (Int) -> String) = references[key]?.let(resolve) ?: android[key]
     }
 
