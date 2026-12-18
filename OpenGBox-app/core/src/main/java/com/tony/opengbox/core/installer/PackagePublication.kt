@@ -22,6 +22,7 @@ internal class PackagePublication(
     private val paths: ContainerPaths,
     private val registry: AppRegistry,
     val userId: Int,
+    private val verify: (InstalledApp, InstalledApp?, List<File>) -> List<String> = ApkSetVerifier::verify,
 ) {
     private val user = paths.userDir(userId)
     private val work = File(user, ".package-update")
@@ -71,6 +72,8 @@ internal class PackagePublication(
                 copy(file, File(stage, name))
                 File(appDir, name).absolutePath
             }
+            val staged = listOf(File(stage, "base.apk")) + splitPaths.map { File(stage, File(it).name) }
+            val signers = verify(desired, previous, staged)
             val iconPath = icon?.let { write ->
                 val file = File(stage, "icon.png")
                 write(file)
@@ -78,7 +81,7 @@ internal class PackagePublication(
                 File(appDir, file.name).absolutePath
             }
             val app = desired.copy(installedAt = stamp, apkPath = File(appDir, "base.apk").absolutePath,
-                iconPath = iconPath, splits = splitPaths)
+                iconPath = iconPath, splits = splitPaths, signatures = signers)
             val changes = JSONArray()
             if (obb.isNotEmpty()) {
                 val expansions = File(work, "obb")

@@ -54,6 +54,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.apksig)
     implementation(libs.androidx.core.ktx)
     implementation("androidx.activity:activity-ktx:1.9.3")
     testImplementation(libs.junit)

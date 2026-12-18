@@ -25,7 +25,8 @@ class PackagePublicationTest {
     private inner class Fixture(val root: File) {
         val paths = ContainerPaths(root)
         val registry = AppRegistry(paths.registryFile(0))
-        val publication = PackagePublication(paths, registry, 0)
+        // These atomic publication tests use byte markers, not APKs.
+        val publication = PackagePublication(paths, registry, 0) { app, _, _ -> app.signatures }
         val apk = paths.apkFile(0, pkg)
         val appDir = paths.appDir(0, pkg)
         val expansionDir = File(paths.dataDir(0, pkg), "external/obb")
@@ -51,6 +52,25 @@ class PackagePublicationTest {
             assertFalse(File(expansionDir, "new.obb").exists())
             assertFalse(File(paths.userDir(0), ".package-update").exists())
         }
+    }
+
+    @Test fun verificationReadsStagedCopiesBeforeAnyLiveFileChanges() {
+        val f = Fixture(temp.newFolder())
+        val prior = f.install()
+        val input = payload("replacement")
+        val publication = PackagePublication(f.paths, f.registry, 0) { _, existing, files ->
+            assertEquals(prior, existing)
+            assertNotEquals(input.canonicalFile, files.first().canonicalFile)
+            assertEquals(listOf("replacement", "changedSplit"), files.map { it.readText() })
+            assertEquals("old", f.apk.readText())
+            throw ApkSetVerifier.Rejected(-104, "different split signer")
+        }
+        val error = runCatching {
+            publication.exclusive { publish(desired(), input, listOf(payload("changedSplit"))) }
+        }.exceptionOrNull()
+        assertEquals(-104, (error as ApkSetVerifier.Rejected).status)
+        assertEquals(prior, f.registry.find(pkg))
+        f.verifyOriginal()
     }
 
     @Test fun registryFailureRestoresEveryOriginalAndRemovesAdditions() {
@@ -118,7 +138,7 @@ class PackagePublicationTest {
             val jobs = (1..4).map { n ->
                 pool.submit<InstalledApp> {
                     val registry = AppRegistry(f.paths.registryFile(0))
-                    PackagePublication(f.paths, registry, 0).exclusive {
+                    PackagePublication(f.paths, registry, 0) { app, _, _ -> app.signatures }.exclusive {
                         val app = desired(registry.allocateInstanceId(pkg)).copy(
                             virtualUid = registry.nextVirtualUid(), slot = registry.allocateSlot())
                         publish(app, payload("clone-$n"), emptyList())

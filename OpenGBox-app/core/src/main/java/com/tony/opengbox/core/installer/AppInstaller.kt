@@ -186,7 +186,9 @@ class AppInstaller(
                 })
                 InstallOutcome.Success(app, reinstalled = existing != null)
             }
-        }.getOrElse { InstallOutcome.Failure(it.message ?: "安装失败") }
+        }.getOrElse {
+            InstallOutcome.Failure(it.message ?: "安装失败", (it as? ApkSetVerifier.Rejected)?.status ?: -110)
+        }
     }
 
     suspend fun uninstall(
