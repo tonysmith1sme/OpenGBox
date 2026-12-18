@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".PendingGuestActivity" android:exported="false" />
+        <activity android:name=".PeerProbe" android:exported="false" />
         <activity android:name=".LaunchProbeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -39,10 +39,11 @@ class GuestProviderHost(
         context: Context,
         componentFactory: GuestComponentFactory? = null,
         processName: String = GuestAppRuntime.requestedProcessName ?: app.packageName,
+        requested: ProviderInfo? = null,
         fillApplicationInfo: (android.content.pm.ApplicationInfo) -> Unit = {},
     ): Result {
-        val providers = archiveProviders(app).filter { info ->
-            (info.processName ?: app.packageName) == processName
+        val providers = (requested?.let { listOf(it) } ?: archiveProviders(app)).filter { info ->
+            info.packageName == app.packageName && (info.processName ?: app.packageName) == processName
         }.sortedByDescending { it.initOrder }
         if (providers.isEmpty()) return Result(emptyList(), emptyList())
         // Bootstrap also shares one factory across all providers in this installation.
@@ -59,6 +60,7 @@ class GuestProviderHost(
             com.tony.opengbox.core.ContainerEngine.get(context)
                 .registry.list().map { it.packageName }.toSet() - app.packageName
         }.getOrDefault(emptySet())
+        val registered = mutableListOf<ProviderInfo>()
         providers.forEach { info ->
             val className = info.name ?: return@forEach
             val owner = info.authority?.let {
@@ -89,11 +91,12 @@ class GuestProviderHost(
                 if (regError != null) log("provider $className 未入 mProviderMap（AMS 层已可应答）：$regError")
                 provider
             }
+            registered.add(info)
         }
 
         // 预热：高 initOrder 优先，同值保持清单顺序；
         // 顺序导致的依赖问题由上面的按需创建兜底。
-        providers.forEach { info ->
+        registered.forEach { info ->
             val className = info.name ?: return@forEach
             val authority = info.authority?.split(';')?.firstOrNull()?.trim()
             if (authority.isNullOrEmpty()) return@forEach

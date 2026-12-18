@@ -2,6 +2,10 @@ package com.tony.opengbox.core.engine.server.virtualservice
 
 import com.tony.opengbox.core.engine.client.GuestApkFiles
 import android.content.Context
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import com.tony.opengbox.core.ContainerEngine
+import com.tony.opengbox.core.engine.gms.compat.GuestPackageManager
 import android.content.pm.ProviderInfo
 import com.tony.opengbox.core.engine.client.GuestAppRuntime
 import com.tony.opengbox.core.engine.client.GuestLoader
@@ -25,7 +29,7 @@ import java.io.File
  *
  * 做法：请求方进程里按需把**属主应用的 provider** 建起来：
  * ```
- * authority → 扫容器库找属主包 → 该包的 DexClassLoader（带缓存）
+ * authority → 查调用者可见的组件索引并核对访问范围 → 该包的 DexClassLoader（带缓存）
  *           → GuestContext（只有文件目录/包名是该应用的）
  *           → instantiate + attachInfo + onCreate → 注册进 GuestProviderRegistry
  * ```
@@ -39,15 +43,16 @@ import java.io.File
  */
 object CrossAppProviderBootstrap {
 
-    /** 包名 → 类加载器（建一次可复用；APK 路径变化时会重建）。 */
-    private val loaders = HashMap<String, Pair<String, ClassLoader>>()
+    private val loaders = HashMap<String, Pair<InstalledApp, ClassLoader>>()
+    private val storeAuthorities = setOf("com.google.android.gsf.gservices", "com.google.android.gms.phenotype",
+        "com.google.android.gms.chimera")
 
     /** Active bootstrap calls only; failed lookups must be retryable after installation. */
     private val inFlight = HashSet<String>()
     private val attempted = HashSet<String>() // Diagnostic history, never a retry gate.
 
     /**
-     * 预热"基础服务类"容器应用的 provider（microG 家族）。
+     * 商店只预热需要的三项基础服务，其余组件等实际请求时再解析。
      *
      * 必须**在 guest `Application.onCreate` 之前**做完：Play Store 在 onCreate 里就读
      * GServices 配置，而且是在后台 Executor 里读的 —— 等它发起到 AMS 再按需引导，
@@ -56,17 +61,7 @@ object CrossAppProviderBootstrap {
      */
     @Synchronized
     fun preBootstrap(hostContext: Context, log: (String) -> Unit = {}): Int {
-        val engine = runCatching {
-            com.tony.opengbox.core.ContainerEngine.get(hostContext)
-        }.getOrNull() ?: return 0
-        val apps = runCatching { engine.registry.list() }.getOrDefault(emptyList())
-        var booted = 0
-        apps.filter { isInfrastructure(it.packageName) }.forEach { app ->
-            providers(app, hostContext).forEach { info ->
-                val authority = info.authority?.split(';')?.firstOrNull()?.trim() ?: return@forEach
-                if (authority.isNotEmpty() && ensure(authority, hostContext, log)) booted++
-            }
-        }
+        val booted = storeAuthorities.count { ensure(it, hostContext, log) }
         if (booted > 0) {
             // 立刻自证：注册进注册表 ≠ ContentResolver 能用（mProviderMap / AMS 应答两条路都要通）
             val probe = runCatching {
@@ -129,14 +124,13 @@ object CrossAppProviderBootstrap {
                 com.tony.opengbox.core.ContainerEngine.get(hostContext)
             }.getOrNull() ?: return false
 
-            val owner = runCatching { ownerOf(authority, engine.registry.list(), hostContext) }.getOrNull()
-            if (owner == null) {
-                log("跨应用 provider：$authority 没有容器应用声明它")
+            val target = runCatching { resolve(authority, engine, hostContext) }.getOrNull()
+            if (target == null) {
+                log("跨应用 provider：$authority 无可用目标")
                 return false
             }
-            log("跨应用 provider：$authority 属于 ${owner.packageName}，在请求方进程内引导")
-
-            val created = runCatching { installProvidersOf(owner, hostContext, log) }
+            val owner = target.app
+            val created = runCatching { install(target, hostContext, log) }
                 .onFailure { log("跨应用 provider：引导失败 ${it.javaClass.simpleName}: ${it.message}") }
                 .getOrDefault(0)
             log("跨应用 provider：${owner.packageName} 建了 $created 个（含依赖）")
@@ -146,32 +140,40 @@ object CrossAppProviderBootstrap {
         }
     }
 
-    private fun ownerOf(
-        authority: String,
-        apps: List<InstalledApp>,
-        hostContext: Context,
-    ): InstalledApp? = apps.firstOrNull { app ->
-        providers(app, hostContext).any { info ->
-            info.authority?.split(';')?.map { it.trim() }?.contains(authority) == true
-        }
+    private data class Target(val app: InstalledApp, val provider: ProviderInfo, val pm: GuestPackageManager)
+
+    private fun shareable(info: ProviderInfo, app: InstalledApp): Boolean =
+        info.packageName == app.packageName && (info.processName == null || info.processName == app.packageName) &&
+            info.exported && info.readPermission.isNullOrEmpty() && info.writePermission.isNullOrEmpty() &&
+            info.pathPermissions.isNullOrEmpty()
+
+    private fun resolve(authority: String, engine: ContainerEngine, host: Context): Target? {
+        val caller = GuestAppRuntime.processApp
+        val state = engine.gmsPackageState().let { if (caller != null) it.forCaller(caller) else it }
+        val info = ContainerProviderIndex.declared(host.packageManager, state.visibleApps, authority) ?: return null
+        val app = state.installed(info.packageName) ?: return null
+        if (authority in storeAuthorities && !isInfrastructure(app.packageName)) return null
+
+        // This bridge loads an external provider in the caller's Android UID.
+        // A restricted transport cannot be safely published this way. Check
+        // before creating a class loader, storage or any provider dependency.
+        if (!shareable(info, app)) return null
+        val pm = GuestPackageManager(host.packageManager, state.forCaller(app), app.virtualUid,
+            engine.paths.componentStateDir(app.userId, app.instanceId))
+        val current = pm.getProviderInfo(ComponentName(app.packageName, info.name), PackageManager.GET_META_DATA)
+        if (current.authority != info.authority || current.name != info.name || !shareable(current, app) ||
+            !current.enabled || !current.applicationInfo.enabled || state.installed(app.packageName) != app) return null
+        return Target(app, current, pm)
     }
 
-    private fun providers(app: InstalledApp, hostContext: Context): List<ProviderInfo> = runCatching {
-        GuestApkFiles.packageInfo(hostContext.packageManager, app, android.content.pm.PackageManager.GET_PROVIDERS)
-            ?.providers?.toList().orEmpty()
-    }.getOrDefault(emptyList())
-
-    private fun installProvidersOf(
-        app: InstalledApp,
-        hostContext: Context,
-        log: (String) -> Unit,
-    ): Int {
+    private fun install(target: Target, hostContext: Context, log: (String) -> Unit): Int {
+        val app = target.app
         val apk = File(app.apkPath)
         if (!apk.isFile) return 0
         val engine = com.tony.opengbox.core.ContainerEngine.get(hostContext)
         val storage = GuestStorage(engine.paths.root, app.packageName, app.instanceId, app.userId,
             app.legacyPreferences).ensure()
-        val loader = loaderFor(app, apk, storage)
+        val loader = loaderFor(app, storage)
 
         val providerContext = runCatching {
             GuestContext(
@@ -182,10 +184,7 @@ object CrossAppProviderBootstrap {
                 guestClassLoader = loader,
                 guestResources = hostContext.resources,
                 storage = storage,
-                packageManagerOverride = com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(
-                    hostContext.packageManager, engine.gmsPackageState().forCaller(app),
-                    app.virtualUid, engine.paths.componentStateDir(app.userId, app.instanceId),
-                ),
+                packageManagerOverride = target.pm,
                 containerPackages = { engine.registry.list().map { it.packageName }.toSet() },
                 onLog = log,
             )
@@ -196,16 +195,16 @@ object CrossAppProviderBootstrap {
         // `ActivityThread.mProviderMap` —— 这一步很关键：只答 AMS 的话，
         // 首次解析仍可能拿到 null holder（实测 Play Store 就是这种情况）。
         runCatching { GuestProviderHost(hostContext, log).install(
-            app, loader, providerContext, processName = app.packageName,
+            app, loader, providerContext, processName = app.packageName, requested = target.provider,
         ) }
             .onFailure { log("跨应用 provider：安装异常 ${it.javaClass.simpleName}: ${it.message}") }
         val after = GuestProviderRegistry.authorities().size
         return (after - before).coerceAtLeast(0)
     }
 
-    private fun loaderFor(app: InstalledApp, apk: File, storage: GuestStorage): ClassLoader {
-        val cached = loaders[app.packageName]
-        if (cached != null && cached.first == apk.absolutePath) return cached.second
+    private fun loaderFor(app: InstalledApp, storage: GuestStorage): ClassLoader {
+        val cached = loaders[app.processKey]
+        if (cached != null && cached.first == app) return cached.second
         val apks = GuestApkFiles.requireComplete(app)
         val loader = GuestLoader.create(
             apks = apks,
@@ -213,7 +212,7 @@ object CrossAppProviderBootstrap {
             libDir = null,
             parent = ClassLoader.getSystemClassLoader().parent,
         )
-        loaders[app.packageName] = apk.absolutePath to loader
+        loaders[app.processKey] = app to loader
         return loader
     }
 

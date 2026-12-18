@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.tony.opengbox.testset.peer" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:label="OpenGBox peer fixture" android:allowBackup="false">
+        <provider android:name="com.tony.opengbox.peer.Peer$Public"
+            android:authorities="com.tony.opengbox.testset.peer.public;com.tony.opengbox.testset.peer.alias"
+            android:exported="true" />
+        <provider android:name="com.tony.opengbox.peer.Peer$Private"
+            android:authorities="com.tony.opengbox.testset.peer.private" android:exported="false" />
+        <provider android:name="com.tony.opengbox.peer.Peer$Disabled"
+            android:authorities="com.tony.opengbox.testset.peer.disabled" android:exported="true" android:enabled="false" />
+        <provider android:name="com.tony.opengbox.peer.Peer$Protected"
+            android:authorities="com.tony.opengbox.testset.peer.protected" android:exported="true"
+            android:permission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
+        <provider android:name="com.tony.opengbox.peer.Peer$Separate"
+            android:authorities="com.tony.opengbox.testset.peer.separate" android:exported="true" />
+        <provider android:name="com.tony.opengbox.peer.Peer$PathBound"
+            android:authorities="com.tony.opengbox.testset.peer.paths" android:exported="true">
+            <path-permission android:pathPrefix="/private" android:readPermission="com.tony.opengbox.testset.peer.PRIVATE_DATA" />
+        </provider>
+        <provider android:name="com.tony.opengbox.peer.Peer$Worker"
+            android:authorities="com.tony.opengbox.testset.peer.worker" android:process=":worker" android:exported="true" />
+    </application>
+</manifest>
