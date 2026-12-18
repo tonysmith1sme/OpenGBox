@@ -35,15 +35,34 @@ class PendingGuestDeliveryTest {
     @Test fun directPackageBroadcast() = send("direct", true)
     @Test fun guestReceivesSuccessfulInstallResult() = send("install")
     @Test fun guestReceivesFailedInstallResult() = send("invalidInstall")
+    @Test fun reinstallOfTemporaryCopyPreservesItsDataAndOriginalRegistration() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        withProbeCopy(engine, original, allowSelfUpdate = true) { copy ->
+            val data = engine.paths.dataDir(copy.userId, pkg, copy.instanceId)
+            val marker = java.io.File(data, "files/update-marker")
+            marker.parentFile!!.mkdirs()
+            marker.writeText("keep")
+            send("invalidInstall", instance = copy.instanceId)
+            assertEquals(copy, engine.registry.find(pkg, copy.instanceId))
+            assertEquals("keep", marker.readText())
+            send("install", instance = copy.instanceId)
+            val updated = requireNotNull(engine.registry.find(pkg, copy.instanceId))
+            assertTrue(updated.installedAt > copy.installedAt)
+            assertEquals(copy, updated.copy(installedAt = copy.installedAt))
+            assertEquals(original, engine.registry.find(pkg))
+            assertEquals("keep", marker.readText())
+        }
+    }
     @Test fun guestLaunchSenderOpensInfoActivity() {
         assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)
         send("launch")
     }
 
     @Suppress("DEPRECATION")
-    private fun send(kind: String, immutable: Boolean = false) {
+    private fun send(kind: String, immutable: Boolean = false, instance: Int = 1) {
         val engine = ContainerEngine.get(context)
-        val fixture = engine.registry.find(pkg)
+        val fixture = engine.registry.find(pkg, instance)
         val cls = "$pkg.PendingGuestActivity"
         val available = fixture != null && context.packageManager.getPackageArchiveInfo(
             fixture.apkPath, android.content.pm.PackageManager.GET_ACTIVITIES,

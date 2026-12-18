@@ -19,9 +19,8 @@ import java.io.File
  * 多开的关键就是"包名相同、目录不同"：guest 始终看到 `/data/data/<pkg>`，
  * 具体落到哪一份由每个实例自己的 native IO 规则决定（规则是按进程下发的）。
  */
-class ContainerPaths(context: Context) {
-
-    val root: File = File(context.filesDir, DIR_CONTAINER)
+class ContainerPaths internal constructor(val root: File) {
+    constructor(context: Context) : this(File(context.filesDir, DIR_CONTAINER))
 
     fun userDir(userId: Int): File = File(root, "users/$userId")
 
@@ -54,6 +53,7 @@ class ContainerPaths(context: Context) {
      * 因此 `#` 不会出现在用户可控的包名里，目录名天然唯一。
      */
     fun instanceDirName(packageName: String, instanceId: Int = 1): String {
+        require(instanceId > 0) { "Invalid instance id" }
         val safe = sanitize(packageName)
         return if (instanceId <= 1) safe else "$safe#$instanceId"
     }
@@ -63,9 +63,8 @@ class ContainerPaths(context: Context) {
      * 与 GBox 的做法一致：非法包名直接拒绝安装。
      */
     fun sanitize(packageName: String): String {
-        val ok = packageName.isNotEmpty() &&
-            packageName.length <= 200 &&
-            packageName.all { it.isLetterOrDigit() || it == '.' || it == '_' }
+        val ok = packageName.length <= 200 &&
+            packageName.matches(Regex("[A-Za-z0-9_][A-Za-z0-9._]*"))
         require(ok) { "非法包名: $packageName" }
         return packageName
     }

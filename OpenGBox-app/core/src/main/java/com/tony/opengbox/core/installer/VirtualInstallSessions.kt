@@ -366,9 +366,11 @@ internal class VirtualInstallSessions(
                 val base = bases.single()
                 val actualPackage = ManifestLauncher.resolve(base).packageName
                 require(packageName.isEmpty() || packageName == actualPackage) { "Session package does not match base APK" }
-                require(userId == 0) { "Installation for secondary virtual users is not implemented" }
+                val targetInstance = if (actualPackage == installerPackage) instanceId else 1
                 kotlinx.coroutines.runBlocking {
-                    ContainerEngine.get(context).installer.installSession(base, files.filter { it != base })
+                    ContainerEngine.get(context).installer.installSession(
+                        base, files.filter { it != base }, userId, targetInstance,
+                    )
                 }
             }.getOrElse { InstallOutcome.Failure(it.message ?: "Invalid session", if (it is IllegalArgumentException) -2 else -110) }
             val success = outcome is InstallOutcome.Success

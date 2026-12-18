@@ -70,9 +70,10 @@ class ContainerEngine private constructor(context: Context) {
         }
     }
     val settings = AppSettings(appContext)
-    val registry = AppRegistry(paths.registryFile(settings.currentUserId))
+    private val registryUser = settings.currentUserId
+    val registry = AppRegistry(paths.registryFile(registryUser))
     val inspector = ApkInspector(appContext)
-    val installer = AppInstaller(appContext, paths, registry, inspector)
+    val installer = AppInstaller(appContext, paths, registry, inspector, registryUser)
     val runtime = ContainerRuntime(appContext)
 
     /** 容器内的 Service 宿主：Activity 与 Service 共享应用实例。 */

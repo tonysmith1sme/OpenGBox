@@ -6,7 +6,10 @@ import com.tony.opengbox.core.installer.InstallOutcome
 import kotlinx.coroutines.runBlocking
 
 /** Only remove a temporary copy created by this call. Never reuse existing data. */
-internal fun withProbeCopy(engine: ContainerEngine, original: InstalledApp, test: (InstalledApp) -> Unit) {
+internal fun withProbeCopy(
+    engine: ContainerEngine, original: InstalledApp, allowSelfUpdate: Boolean = false,
+    test: (InstalledApp) -> Unit,
+) {
     val pkg = original.packageName
     require(pkg == "com.tony.opengbox.probe")
     val instance = engine.registry.allocateInstanceId(pkg)
@@ -18,7 +21,8 @@ internal fun withProbeCopy(engine: ContainerEngine, original: InstalledApp, test
     try {
         test(copy)
     } finally {
-        if (engine.registry.find(pkg, instance) == copy) {
+        val current = engine.registry.find(pkg, instance)
+        if (current == copy || (allowSelfUpdate && current?.copy(installedAt = copy.installedAt) == copy)) {
             runBlocking { engine.installer.uninstall(pkg, instance, copy.userId) }
             engine.processSlots.release(copy.processKey)
         }
