@@ -58,6 +58,32 @@ class GuestServiceBindingTest {
         return data
     }
 
+    @Test fun separateFiltersRebindWithoutRecreatingTheService() {
+        val one = Connection()
+        val two = Connection()
+        val later = Connection()
+        try {
+            val first = bind(one, "a")
+            expect("bind", "a")
+            val other = bind(two, "b")
+            expect("bind", "b")
+            assertEquals("fixture.a", first.interfaceDescriptor)
+            assertEquals("fixture.b", other.interfaceDescriptor)
+            assertNotEquals(first, other)
+            assertTrue(client.unbind(one))
+            expect("unbind", "a")
+            assertEquals(first, bind(later, "a"))
+            expect("rebind", "a")
+            assertTrue(client.unbind(two))
+            expect("unbind", "b")
+            assertTrue(client.unbind(later))
+            expect("unbind", "a")
+            expect("destroy")
+        } finally {
+            listOf(one, two, later).forEach { client.unbind(it) }
+        }
+    }
+
     @Test fun onlyFinalUnbindReleasesSharedService() {
         val one = Connection()
         val two = Connection()

@@ -58,7 +58,10 @@ internal fun Intent.report(kind: String, resultCode: Int = 0) {
 }
 
 class PendingGuestService : Service() {
-    override fun onBind(intent: Intent?) = null
+    override fun onBind(intent: Intent?): android.os.IBinder? {
+        intent?.report("unexpected-bind")
+        return null
+    }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.report("service")
         stopSelf(startId)

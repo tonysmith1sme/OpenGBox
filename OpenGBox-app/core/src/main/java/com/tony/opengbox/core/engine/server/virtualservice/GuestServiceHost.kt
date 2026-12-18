@@ -50,12 +50,12 @@ class GuestServiceHost(
         val instance: GuestAppInstance,
         val service: Service,
         val component: ComponentName,
-        val boundIntent: Intent,
-        var connections: Int = 0,
-        var binder: IBinder? = null,
+        val bindings: ServiceBindingGroups = ServiceBindingGroups(),
         var started: Boolean = false,
         var lastStartId: Int = 0,
-    )
+    ) {
+        val connections get() = bindings.connections
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private val running = HashMap<String, Running>()
@@ -81,7 +81,7 @@ class GuestServiceHost(
 
     /** 服务状态登记（GBox `server/customservice` 的一层）：与 running 同步，供诊断/跨进程复用。 */
     private val registry = com.tony.opengbox.core.engine.server.customservice.GuestServiceRegistry()
-    private val connectionOf = HashMap<ServiceConnection, String>()
+    private val connectionOf = java.util.IdentityHashMap<ServiceConnection, MutableList<Pair<Running, ServiceBindingGroups.Group>>>()
     private var nextStartId = 1
 
     /**
@@ -135,10 +135,10 @@ class GuestServiceHost(
     ): Boolean {
         val resolved = resolve(intent, callerPackage, callerInstanceId) ?: return false
         val r = ensureRunning(resolved, intent) ?: return false
-        r.connections++
+        val group = bindGuest(r, intent)
         registry.onBind(r.instance.app.instanceKey, r.component.className)
-        conn?.let { connectionOf[it] = key(r.component) }
-        val binder = r.binder
+        conn?.let { connectionOf.getOrPut(it) { mutableListOf() }.add(r to group) }
+        val binder = group.binder
         log("service bind: ${r.component.flattenToShortString()} binder=${binder != null}")
         if (conn != null) {
             // **不能直接调 `conn.onServiceConnected(...)`。**
@@ -237,20 +237,80 @@ class GuestServiceHost(
 
     private var bindLogCount = 0
 
-    @Synchronized
     fun unbind(conn: ServiceConnection?): Boolean {
         if (conn == null) return false
-        val k = connectionOf.remove(conn) ?: return false
-        val r = running[k] ?: return false
-        r.connections = (r.connections - 1).coerceAtLeast(0)
+        val bindings = synchronized(this) { connectionOf.remove(conn) } ?: return false
+        val unbind = Runnable {
+            synchronized(this) {
+                bindings.forEach { (r, group) -> release(r, group, local = true) }
+            }
+        }
+        if (Looper.myLooper() === Looper.getMainLooper()) unbind.run() else main.post(unbind)
+        return true
+    }
+
+    private fun bindGuest(r: Running, intent: Intent): ServiceBindingGroups.Group {
+        val service = r.service
+        val instance = r.instance
+        val incoming = Intent(intent).apply { setExtrasClassLoader(instance.loader) }
+        return r.bindings.acquire(service, incoming) { request ->
+            createBinding(service, instance, request)
+        }
+    }
+
+    private fun createBinding(service: Service, instance: GuestAppInstance, intent: Intent): IBinder? {
+        var binder = runCatching { service.onBind(intent.apply { setExtrasClassLoader(instance.loader) }) }.getOrNull()
+        if (service.javaClass.name == "org.microg.gms.auth.loginservice.GoogleLoginService") {
+            val authenticator = service.javaClass.getDeclaredField("authenticator").apply {
+                isAccessible = true
+            }.get(service)
+            if (authenticator != null) {
+                binder = com.tony.opengbox.core.account.VirtualAuthenticatorBinder(authenticator)
+            }
+        }
+        // 给 GMS 合规服务的 binder 套一层观察器。
+        //
+        // 现象（docs/53）：`GmsDeviceComplianceService` 创建成功、`onBind` 有 binder、
+        // 绑定也走到 `service bind`，但 Play Store 侧仍然是
+        //   GMS compliance query failed. TimeoutFutureException: Timed out
+        // 反编译 microG 的实现，它靠 `IGmsCallbacks.onConnectionSuccess(0, 内层binder, info)`
+        // 把结果送回去。所以要么这个方法没被调用（Play Store 没用我们的 binder），
+        // 要么调用了但回包没被接受。
+        //
+        // 套一层 BinderTap 只做观察（observer 计数 + 首次几个 code 打日志），
+        // 不改任何 parcel，转发给真实 binder，行为完全等价。
+        if (binder != null && service.javaClass.name.contains("GmsDeviceCompliance")) {
+            var seen = 0
+            binder = com.tony.opengbox.core.engine.servicehook.BinderTap(
+                real = binder,
+                label = "compliance",
+                observer = { code ->
+                    seen++
+                    if (seen <= 6) {
+                        log(
+                            "合规 binder transact code=$code " +
+                                "（desc=${service.javaClass.simpleName}）",
+                        )
+                    }
+                },
+                log = log,
+            )
+        }
+        return binder
+    }
+
+    private fun release(r: Running, group: ServiceBindingGroups.Group, local: Boolean) {
+        if (running[key(r.component)] !== r) return
+        runCatching { r.bindings.release(r.service, group) }
+            .onFailure { log("service onUnbind failed: ${it.javaClass.simpleName}") }
         registry.onUnbind(r.instance.app.instanceKey, r.component.className)
         if (r.connections == 0 && !r.started) {
-            // 不立刻销毁：Play Store 的 gRPC 端点是"绑定 → 用 → 立刻解绑 → 稍后再绑回来"。
-            // 一解绑就 onDestroy，端点里的服务注册表跟着没了，客户端下一次调用
-            // 直接 `UNIMPLEMENTED`，表现就是"点安装毫无反应"。
-            scheduleIdleStop(r)
+            // Keep the existing local Play endpoint grace period until its
+            // back-to-back gRPC calls have completed.
+            if (local && r.component.className.endsWith("BackgroundProcessEndpointService")) {
+                scheduleIdleStop(r)
+            } else stopInstance(r)
         }
-        return true
     }
 
     /** 空闲延迟销毁的定时器（key → 待执行任务）。 */
@@ -432,7 +492,14 @@ class GuestServiceHost(
      *
      * 调用方是 `ProcessAgent`（另一个进程的 Binder 线程），所以这里不回调任何 guest 代码。
      */
-    data class RemoteBinding(val component: ComponentName, val binder: IBinder)
+    class RemoteBinding internal constructor(
+        val component: ComponentName, val binder: IBinder, private val release: () -> Unit,
+    ) : AutoCloseable {
+        private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        override fun close() {
+            if (closed.compareAndSet(false, true)) release()
+        }
+    }
 
     fun bindAndGet(intent: Intent, callerPackage: String): IBinder? =
         bindResolved(intent, callerPackage)?.binder
@@ -453,36 +520,21 @@ class GuestServiceHost(
             return null
         }
         val r = ensureRunning(resolved, intent) ?: return null
-        val binder = r.binder ?: run {
+        val group = bindGuest(r, intent)
+        val binder = group.binder ?: run {
+            runCatching { r.bindings.release(r.service, group) }
             if (r.connections == 0 && !r.started) stopInstance(r)
             return null
         }
-        r.connections++
         registry.onBind(r.instance.app.instanceKey, r.component.className)
         log("crossproc: 已提供给 ${intent.`package` ?: callerPackage} → ${r.component.flattenToShortString()}")
-        RemoteBinding(r.component, binder)
+        RemoteBinding(r.component, binder) {
+            val unbind = Runnable { synchronized(this) { release(r, group, local = false) } }
+            if (Looper.myLooper() === Looper.getMainLooper()) unbind.run() else main.post(unbind)
+        }
         }
     }
 
-    /** 跨进程解绑：按组件名减引用。 */
-    fun unbindComponent(packageName: String, className: String?): Boolean {
-        if (Looper.myLooper() !== Looper.getMainLooper()) {
-            val task = java.util.concurrent.FutureTask<Boolean> { unbindComponent(packageName, className) }
-            if (!main.post(task)) return false
-            return task.get(90, java.util.concurrent.TimeUnit.SECONDS)
-        }
-        return synchronized(this) {
-        val component = className?.let { ComponentName(packageName, it) }
-            ?: running.keys.firstOrNull { it.startsWith("$packageName/") }
-                ?.let { key -> key.split('/').let { ComponentName(it[0], it[1]) } }
-            ?: return false
-        val r = running[key(component)] ?: return false
-        r.connections = (r.connections - 1).coerceAtLeast(0)
-        registry.onUnbind(r.instance.app.instanceKey, r.component.className)
-        if (r.connections == 0 && !r.started) stopInstance(r)
-        true
-        }
-    }
 
     /** 跨进程 startService：只起不回调。 */
     fun startAndForget(intent: Intent, callerPackage: String): Boolean {
@@ -513,7 +565,10 @@ class GuestServiceHost(
         if (running[serviceKey] !== r) return
         running.remove(serviceKey)
         pendingStops.remove(serviceKey)?.let { main.removeCallbacks(it) }
-        connectionOf.entries.removeAll { it.value == serviceKey }
+        connectionOf.entries.removeAll { entry ->
+            entry.value.removeAll { it.first === r }
+            entry.value.isEmpty()
+        }
         foregroundRequired.remove(serviceKey)
         // 前台通知必须一起撤掉，否则服务已销毁、通知栏还常驻（"划不掉的通知"）
         foregroundIds.remove(key(r.component))?.let { id ->
@@ -523,7 +578,7 @@ class GuestServiceHost(
         // 非主线程创建的 Service，其 onDestroy 里的 Lifecycle 调用必须在主线程跑
         // （实测异常：Method handleLifecycleEvent must be called on the main thread）。
         val destroy = {
-            runCatching { r.service.onUnbind(Intent(r.boundIntent).apply { setExtrasClassLoader(r.instance.loader) }) }
+            r.bindings.destroy(r.service)
             runCatching {
                 r.service.onDestroy()
             }.onFailure { log("service onDestroy 异常 ${it.javaClass.simpleName}: ${it.message}") }
@@ -894,47 +949,9 @@ class GuestServiceHost(
                     )
                 }.onFailure { log("端点 onCreate 后探测失败：${it.javaClass.simpleName}") }
             }
-            var binder = runCatching { service.onBind(intent.apply { setExtrasClassLoader(instance.loader) }) }.getOrNull()
-            if (service.javaClass.name == "org.microg.gms.auth.loginservice.GoogleLoginService") {
-                val authenticator = service.javaClass.getDeclaredField("authenticator").apply {
-                    isAccessible = true
-                }.get(service)
-                if (authenticator != null) {
-                    binder = com.tony.opengbox.core.account.VirtualAuthenticatorBinder(authenticator)
-                }
-            }
-            mark("onBind")
-            // 给 GMS 合规服务的 binder 套一层观察器。
-            //
-            // 现象（docs/53）：`GmsDeviceComplianceService` 创建成功、`onBind` 有 binder、
-            // 绑定也走到 `service bind`，但 Play Store 侧仍然是
-            //   GMS compliance query failed. TimeoutFutureException: Timed out
-            // 反编译 microG 的实现，它靠 `IGmsCallbacks.onConnectionSuccess(0, 内层binder, info)`
-            // 把结果送回去。所以要么这个方法没被调用（Play Store 没用我们的 binder），
-            // 要么调用了但回包没被接受。
-            //
-            // 套一层 BinderTap 只做观察（observer 计数 + 首次几个 code 打日志），
-            // 不改任何 parcel，转发给真实 binder，行为完全等价。
-            if (binder != null && service.javaClass.name.contains("GmsDeviceCompliance")) {
-                var seen = 0
-                binder = com.tony.opengbox.core.engine.servicehook.BinderTap(
-                    real = binder,
-                    label = "compliance",
-                    observer = { code ->
-                        seen++
-                        if (seen <= 6) {
-                            log(
-                                "合规 binder transact code=$code " +
-                                    "（desc=${service.javaClass.simpleName}）",
-                            )
-                        }
-                    },
-                    log = log,
-                )
-            }
-            Running(instance, service, component, Intent(intent), binder = binder).also { r ->
+            Running(instance, service, component).also { r ->
                 running[key(component)] = r
-                log("service 已创建：${component.flattenToShortString()} binder=${binder != null}")
+                log("service 已创建：${component.flattenToShortString()}")
             }
         }.getOrElse { t ->
             // 真实根因基本都在 cause 链里（反射调用包了一层 InvocationTargetException）。

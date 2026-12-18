@@ -26,19 +26,19 @@ class ProcessAgent(
     private class BindingState {
         var death: IBinder.DeathRecipient? = null
         var canceled = false
-        var component: Pair<String, String?>? = null
+        var binding: GuestServiceHost.RemoteBinding? = null
     }
     private val remoteBindings = java.util.concurrent.ConcurrentHashMap<IBinder, BindingState>()
 
     private fun cancelBinding(token: IBinder, state: BindingState) {
-        val component = synchronized(state) {
+        val binding = synchronized(state) {
             state.canceled = true
-            state.component.also { state.component = null }
+            state.binding.also { state.binding = null }
         }
-        component?.let { (pkg, cls) ->
+        binding?.let {
             remoteBindings.remove(token, state)
             state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
-            guestServices.unbindComponent(pkg, cls)
+            it.close()
         }
     }
 
@@ -76,14 +76,14 @@ class ProcessAgent(
                     token.linkToDeath(death, 0)
                     val result = guestServices.bindResolved(intent, request.callerPackage)
                     val canceled = synchronized(state) {
-                        if (result != null && !state.canceled) state.component = result.component.packageName to result.component.className
+                        if (!state.canceled) state.binding = result
                         state.canceled
                     }
                     if (result == null || canceled) {
                         remoteBindings.remove(token, state)
                         state.death?.let { runCatching { token.unlinkToDeath(it, 0) } }
                     }
-                    if (result != null && canceled) guestServices.unbindComponent(result.component.packageName, result.component.className)
+                    if (canceled) result?.close()
                     if (canceled) null else result?.binder
                 } catch (failure: Throwable) {
                     remoteBindings.remove(token, state)
