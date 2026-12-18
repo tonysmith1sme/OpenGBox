@@ -185,7 +185,7 @@ class CrossProcessBroker(
         val app = engine.registry.find(packageName)
         if (app != null) {
             engine.processSlots
-                .assign(app.instanceKey, SlotProcesses.indexForInstance(app.instanceId))
+                .assign(app.processKey, SlotProcesses.indexForInstance(app.instanceId))
                 .index
         } else {
             SlotProcesses.indexForSlot(slotOf(packageName) ?: 1)

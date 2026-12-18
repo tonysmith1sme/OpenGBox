@@ -303,7 +303,7 @@ class ContainerEngine private constructor(context: Context) {
                 } else registry.find(pkg)
                 val app = installed ?: return@target null
                 val index = processSlots.assign(
-                    app.instanceKey, com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
+                    app.processKey, com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
                 ).index
                 com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
                     pkg, app.instanceId, app.userId, index, owner?.instanceKey ?: caller ?: appContext.packageName,
@@ -313,7 +313,7 @@ class ContainerEngine private constructor(context: Context) {
                 runCatching {
                     val app = registry.find(pkg) ?: return@runCatching 1
                     processSlots.assign(
-                        app.instanceKey,
+                        app.processKey,
                         com.tony.opengbox.core.engine.proxy.SlotProcesses.indexForInstance(app.instanceId),
                     ).index
                 }.getOrDefault(1)

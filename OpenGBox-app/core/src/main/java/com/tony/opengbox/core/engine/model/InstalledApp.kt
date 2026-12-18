@@ -34,6 +34,10 @@ data class InstalledApp(
     val instanceKey: String
         get() = if (instanceId <= 1) packageName else "$packageName#$instanceId"
 
+    /** The slot table is shared by all users. Preserve existing user-zero keys. */
+    val processKey: String
+        get() = if (userId == 0) instanceKey else "user:$userId/$instanceKey"
+
     /** 界面上显示的名字（多开时带序号）。 */
     val displayLabel: String
         get() = if (instanceId <= 1) label else "$label (${instanceId})"

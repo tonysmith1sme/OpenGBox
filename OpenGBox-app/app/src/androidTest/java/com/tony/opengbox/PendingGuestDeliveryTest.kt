@@ -39,7 +39,7 @@ class PendingGuestDeliveryTest {
         }
         assumeTrue("No pending guest fixture installed", available)
         val app = requireNotNull(fixture)
-        val index = engine.processSlots.assign(app.instanceKey, app.instanceId).index
+        val index = engine.processSlots.assign(app.processKey, app.instanceId).index
         val results = LinkedBlockingQueue<Pair<Int, Bundle>>()
         val receiver = object : ResultReceiver(null) {
             override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {

@@ -76,7 +76,7 @@ internal object PendingIntentProxy {
         val engine = ContainerEngine.get(context)
         require(user == engine.settings.currentUserId)
         val app = requireNotNull(engine.registry.find(pkg, id))
-        require(user == app.userId && engine.processSlots.indexOf(app.instanceKey) == index)
+        require(user == app.userId && engine.processSlots.indexOf(app.processKey) == index)
         require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
         engine.installFrameworkHooks()
         val instance = GuestAppRuntime.get(app, context.applicationContext)

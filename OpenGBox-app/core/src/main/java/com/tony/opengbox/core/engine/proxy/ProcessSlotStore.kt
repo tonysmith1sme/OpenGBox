@@ -65,55 +65,63 @@ class ProcessSlotTable(private val count: Int = SlotProcesses.COUNT) {
     fun size(): Int = byInstance.size
 }
 
-/** 把 [ProcessSlotTable] 落到 SharedPreferences（跨进程重启后仍有效）。 */
+/** SharedPreferences caches a separate snapshot in each process. Guard the
+ * entire read/modify/write with a stable lock file and publish atomically. */
 class ProcessSlotStore(context: Context) {
-
-    private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("opengbox_process_slots", Context.MODE_PRIVATE)
+    private val app = context.applicationContext ?: context
+    private val root = app.noBackupFilesDir
+    private val file = java.io.File(root, "opengbox-process-slots")
+    private val atomic = android.util.AtomicFile(file)
+    private val lock = java.io.File(root, "opengbox-process-slots.lock")
 
     data class Assignment(val index: Int, val exclusive: Boolean)
 
-    @Synchronized
-    fun assign(instanceKey: String, hint: Int? = null): Assignment {
-        val table = load()
+    fun assign(instanceKey: String, hint: Int? = null): Assignment = transaction { table ->
+        require(instanceKey.isNotEmpty() && instanceKey.none { it == '\n' || it == '\r' || it == '=' })
         val (index, exclusive) = table.assign(instanceKey, hint)
-        save(table)
-        return Assignment(index, exclusive)
+        Assignment(index, exclusive)
     }
 
-    @Synchronized
-    fun release(instanceKey: String) {
-        val table = load()
-        table.release(instanceKey)
-        save(table)
-    }
+    fun release(instanceKey: String) = transaction { it.release(instanceKey) }
 
-    @Synchronized
-    fun indexOf(instanceKey: String): Int? = load().indexOf(instanceKey)
+    fun indexOf(instanceKey: String): Int? = transaction { it.indexOf(instanceKey) }
 
-    @Synchronized
-    fun snapshot(): Map<String, Int> = load().snapshot()
+    fun snapshot(): Map<String, Int> = transaction { it.snapshot() }
 
-    private fun load(): ProcessSlotTable {
-        val table = ProcessSlotTable()
-        val raw = prefs.getString(KEY_ENTRIES, null) ?: return table
-        val entries = HashMap<String, Int>()
-        raw.split('\n').forEach { line ->
-            val parts = line.split('=')
-            if (parts.size == 2) {
-                parts[1].toIntOrNull()?.let { entries[parts[0]] = it }
+    private fun <T> transaction(block: (ProcessSlotTable) -> T): T = synchronized(monitor) {
+        java.io.RandomAccessFile(lock, "rw").use { handle ->
+            handle.channel.lock().use {
+                val migrate = !file.exists() && !java.io.File(root, file.name + ".bak").exists()
+                val raw = if (migrate) {
+                    app.getSharedPreferences("opengbox_process_slots", Context.MODE_PRIVATE)
+                        .getString("entries", "").orEmpty()
+                } else atomic.openRead().bufferedReader().use { it.readText() }
+                val before = linkedMapOf<String, Int>()
+                raw.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                    val key = line.substringBefore('=')
+                    val index = line.substringAfter('=', "").toIntOrNull()
+                    check(key.isNotEmpty() && index != null && index in 1..SlotProcesses.COUNT && key !in before) {
+                        "Invalid process slot mapping"
+                    }
+                    before[key] = index
+                }
+                val table = ProcessSlotTable().apply { restore(before) }
+                val result = block(table)
+                val after = table.snapshot()
+                if (migrate || before != after) {
+                    val output = atomic.startWrite()
+                    try {
+                        output.write(after.entries.joinToString("\n") { "${it.key}=${it.value}" }.toByteArray())
+                        atomic.finishWrite(output)
+                    } catch (failure: Throwable) {
+                        atomic.failWrite(output)
+                        throw failure
+                    }
+                }
+                result
             }
         }
-        table.restore(entries)
-        return table
     }
 
-    private fun save(table: ProcessSlotTable) {
-        val text = table.snapshot().entries.joinToString("\n") { "${it.key}=${it.value}" }
-        prefs.edit().putString(KEY_ENTRIES, text).apply()
-    }
-
-    private companion object {
-        const val KEY_ENTRIES = "entries"
-    }
+    private companion object { val monitor = Any() }
 }

@@ -53,7 +53,7 @@ class ContainerRuntime(private val context: Context) {
         // 进程独占分配：尽量每个实例一个独立进程（超出上限才共享）
         val engine = com.tony.opengbox.core.ContainerEngine.get(context)
         val assignment = engine.processSlots.assign(
-            app.instanceKey,
+            app.processKey,
             SlotProcesses.indexForInstance(app.instanceId),
         )
         // 启动**组件桩**而不是 Slot 页：由系统的 Instrumentation.newActivity 把桩换成
