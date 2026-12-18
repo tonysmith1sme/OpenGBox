@@ -75,7 +75,7 @@ abstract class PendingBroadcastReceiver : BroadcastReceiver() {
         val index = if (process == null) requireNotNull(slots.indexOf(app.processKey))
             else requireNotNull(slots.assignExclusive(app.processKeyFor(process))) { "No private slot for receiver" }
         val target = PendingIntentRoute.Target(app.packageName, app.instanceId, app.userId,
-            index, delivery.creator, process)
+            index, delivery.creator, process, app.installationId, delivery.creatorInstallation)
         val explicit = Intent(delivery.original).setClassName(app.packageName, info.name)
         val proxy = PendingIntentProxy.wrap(explicit, context.packageName, PendingIntentRoute.BROADCAST, target)
         context.sendOrderedBroadcast(proxy, null, null, null, resultCode, resultData, getResultExtras(false))

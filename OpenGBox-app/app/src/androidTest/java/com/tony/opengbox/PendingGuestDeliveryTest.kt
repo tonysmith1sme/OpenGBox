@@ -112,6 +112,12 @@ class PendingGuestDeliveryTest {
             send("install", instance = copy.instanceId)
             val updated = requireNotNull(engine.registry.find(pkg, copy.instanceId))
             assertTrue(updated.installedAt > copy.installedAt)
+            assertTrue(copy.installationId.isNotBlank())
+            assertNotEquals(original.installationId, copy.installationId)
+            val current = com.tony.opengbox.core.engine.gms.compat.GuestPackageManager(context.packageManager, self)
+                .getPackageInfo(pkg, 0)
+            assertEquals(copy.installedAt, current.firstInstallTime)
+            assertEquals(updated.installedAt, current.lastUpdateTime)
             // The install was published by a different Android process.
             assertEquals(updated, self.installed(pkg))
             assertEquals(original, store.installed(pkg))
@@ -127,8 +133,51 @@ class PendingGuestDeliveryTest {
         send("launch")
     }
 
+    private data class HeldToken(val token: PendingIntent, val results: LinkedBlockingQueue<Pair<Int, Bundle>>)
+
+    @Test fun reusingAnInstanceNumberDoesNotReviveItsOldToken() {
+        val engine = ContainerEngine.get(context)
+        val original = requireNotNull(engine.registry.find(pkg))
+        val request = java.util.Random().nextInt(Int.MAX_VALUE)
+        var instance = 0
+        var slot: Int? = null
+        val held = mutableListOf<HeldToken>()
+        try {
+            withProbeCopy(engine, original) { first ->
+                instance = first.instanceId
+                send("broadcast", instance = instance, request = request, capture = { held += it })
+                slot = requireNotNull(engine.processSlots.indexOf(first.processKey))
+            }
+            val old = held.single()
+            // A rejected send between installations must not strand a blank
+            // slot process with the previous index permanently reserved.
+            val finished = java.util.concurrent.CountDownLatch(1)
+            try {
+                old.token.send(context, 0, Intent(), { _, _, _, _, _ -> finished.countDown() }, null)
+                assertTrue(finished.await(8, TimeUnit.SECONDS))
+            } catch (_: PendingIntent.CanceledException) { }
+            assertNull(old.results.poll(350, TimeUnit.MILLISECONDS))
+            withProbeCopy(engine, original) { second ->
+                assertEquals(instance, second.instanceId)
+                send("broadcast", instance = instance, request = request, capture = { held += it })
+                assertEquals(slot, engine.processSlots.indexOf(second.processKey))
+                val fresh = held.last()
+                assertNotEquals("Old token was updated for a different install", old.token, fresh.token)
+                try { old.token.send(context, 0, Intent().putExtra("status", 19)) }
+                catch (_: PendingIntent.CanceledException) { /* A cancelled sender is safe too. */ }
+                fresh.token.send(context, 0, Intent().putExtra("status", 23))
+                val delivery = requireNotNull(fresh.results.poll(10, TimeUnit.SECONDS))
+                assertEquals(2, delivery.first)
+                assertEquals(23, delivery.second.getInt("status"))
+                assertNull(old.results.poll(600, TimeUnit.MILLISECONDS))
+                assertTrue(fresh.results.isEmpty())
+            }
+        } finally { held.forEach { it.token.cancel() } }
+    }
+
     @Suppress("DEPRECATION")
-    private fun send(kind: String, immutable: Boolean = false, instance: Int = 1, cold: Boolean = false) {
+    private fun send(kind: String, immutable: Boolean = false, instance: Int = 1, cold: Boolean = false,
+                     request: Int = java.util.Random().nextInt(Int.MAX_VALUE), capture: ((HeldToken) -> Unit)? = null) {
         val engine = ContainerEngine.get(context)
         val fixture = engine.registry.find(pkg, instance)
         val cls = "$pkg.PendingGuestActivity"
@@ -148,7 +197,6 @@ class PendingGuestDeliveryTest {
             }
         }
         val reply = receiver.asFrameworkReceiver()
-        val request = java.util.Random().nextInt(Int.MAX_VALUE)
         val guest = Intent().setClassName(pkg, cls).putExtra("reply", reply)
             .putExtra("request", request).putExtra("kind", kind).putExtra("immutable", immutable)
         val files = java.io.File(engine.paths.dataDir(app.userId, pkg, instance), "files")
@@ -166,6 +214,7 @@ class PendingGuestDeliveryTest {
             putExtra(ProxyActivity.EXTRA_PACKAGE, pkg)
             putExtra(ProxyActivity.EXTRA_COMPONENT, cls)
             putExtra(ProxyActivity.EXTRA_SLOT, index)
+            putExtra(com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.KEY_INSTALLATION, app.installationId)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
             putExtra(GuestIntentEnvelope.ORIGINAL, guest)
         })
@@ -275,6 +324,7 @@ class PendingGuestDeliveryTest {
         }
         assertEquals(created.second.getString("error"), 1, created.first)
         val token = requireNotNull(created.second.getParcelable<PendingIntent>("token"))
+        if (capture != null) return capture(HeldToken(token, results))
         try {
             if (cold) {
                 val lifetime = requireNotNull(created.second.getBinder("lifetime"))

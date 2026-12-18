@@ -289,6 +289,7 @@ class ContainerEngine private constructor(context: Context) {
         ) ?: return null
         return com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
             pkg, app.instanceId, app.userId, index, owner?.instanceKey ?: caller ?: appContext.packageName,
+            installation = app.installationId, creatorInstallation = owner?.installationId,
         )
     }
 

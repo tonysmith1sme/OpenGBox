@@ -55,6 +55,7 @@ internal object GuestActivityLaunch {
             putExtra(ProxyActivity.EXTRA_SLOT, target.index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, target.instance)
             putExtra(PendingIntentRoute.KEY_USER, target.user)
+            putExtra(PendingIntentRoute.KEY_INSTALLATION, target.installation)
             putExtra(PendingIntentRoute.KEY_CREATOR, target.creator)
         }
     }

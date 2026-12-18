@@ -363,6 +363,7 @@ class NotificationBridge(
         val index = engine.processSlots.assignExclusive(app.processKey,
             SlotProcesses.indexForInstance(app.instanceId)) ?: return null
         val intent = Intent("${context.packageName}.OPEN_NOTIFICATION.${key.key}").apply {
+            if (app.installationId.isNotEmpty()) addCategory("opengbox.notification.${app.installationId}")
             component = SlotProcesses.componentForIndex(context.packageName, index)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(ProxyActivity.EXTRA_PACKAGE, key.pkg)
@@ -370,6 +371,7 @@ class NotificationBridge(
             putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, key.instance)
             putExtra(PendingIntentRoute.KEY_USER, key.user)
+            putExtra(PendingIntentRoute.KEY_INSTALLATION, app.installationId)
         }
         return PendingIntent.getActivity(context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

@@ -77,6 +77,7 @@ class ContainerRuntime(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
             putExtra(com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.KEY_USER, app.userId)
+            putExtra(com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.KEY_INSTALLATION, app.installationId)
         }
         return runCatching {
             context.startActivity(intent)

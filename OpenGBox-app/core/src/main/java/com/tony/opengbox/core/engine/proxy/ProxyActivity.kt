@@ -168,6 +168,7 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         if (app.userId != engine.settings.currentUserId ||
             envelope.getIntExtra(PendingIntentRoute.KEY_USER, app.userId) != app.userId) return null
         if (envelope.hasExtra(EXTRA_SLOT)) {
+            if (envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() != app.installationId) return null
             val index = envelope.getIntExtra(EXTRA_SLOT, 0)
             if (engine.processSlots.indexOf(app.processKey) != index ||
                 javaClass.name != SlotProcesses.activityClassName(index)) return null

@@ -17,6 +17,7 @@ import java.nio.channels.FileLock
 internal object LiveProcessSlot {
     private var held: FileLock? = null
     private var current = 0
+    private lateinit var root: File
     private var observer: FileObserver? = null
 
     @Synchronized fun isRunningSlot(): Boolean = current != 0
@@ -27,41 +28,45 @@ internal object LiveProcessSlot {
     @Synchronized fun observeUninstall(engine: ContainerEngine, owner: InstalledApp) {
         if (current == 0 || observer != null) return
         val registry = engine.paths.registryFile(owner.userId)
+        // Android may start this process solely to reject an expired sender.
+        // Only an actual owner needs a process lifetime lock. Acquire it before
+        // publishing any guest object and recheck the registration under the lock.
         val watcher = object : FileObserver(requireNotNull(registry.parent), FileObserver.MOVED_TO) {
             override fun onEvent(event: Int, path: String?) {
                 if (path != registry.name || event and FileObserver.MOVED_TO == 0 || !registry.isFile) return
                 val removed = runCatching {
-                    engine.registry.find(owner.packageName, owner.instanceId) == null
+                    engine.registry.find(owner.packageName, owner.instanceId)?.installationId != owner.installationId
                 }.getOrDefault(false)
                 if (removed) Process.killProcess(Process.myPid())
             }
         }
-        watcher.startWatching()
-        observer = watcher
-        check(engine.registry.find(owner.packageName, owner.instanceId)?.userId == owner.userId) {
-            "Guest was uninstalled during startup"
-        }
-    }
-
-    @Synchronized fun start(root: File, index: Int) {
-        require(index in 1..SlotProcesses.COUNT)
-        if (held != null) {
-            check(current == index)
-            return
-        }
-        val handle = RandomAccessFile(marker(root, index), "rw")
+        val handle = RandomAccessFile(marker(root, current), "rw")
         try {
-            held = checkNotNull(handle.channel.tryLock()) { "Guest slot $index is already running" }
-            current = index
+            val lock = checkNotNull(handle.channel.tryLock()) { "Guest slot $current is already running" }
+            watcher.startWatching()
+            val registered = engine.registry.find(owner.packageName, owner.instanceId)
+            check(registered?.userId == owner.userId && registered.installationId == owner.installationId) {
+                "Guest was uninstalled during startup"
+            }
+            held = lock
+            observer = watcher
         } catch (failure: Throwable) {
+            watcher.stopWatching()
             handle.close()
             throw failure
         }
     }
 
+    @Synchronized fun start(root: File, index: Int) {
+        require(index in 1..SlotProcesses.COUNT)
+        check(current == 0 || current == index)
+        this.root = root
+        current = index
+    }
+
     @Synchronized fun available(root: File, index: Int): Boolean {
         // Closing even a second descriptor for this file can release our own POSIX lock.
-        if (index == current) return false
+        if (index == current && held != null) return false
         val marker = marker(root, index)
         if (!marker.exists()) return true
         return RandomAccessFile(marker, "rw").use { handle ->

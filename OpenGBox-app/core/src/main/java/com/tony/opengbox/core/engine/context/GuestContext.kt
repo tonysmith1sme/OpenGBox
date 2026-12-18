@@ -1010,6 +1010,7 @@ class GuestContext(
             val index = engine.processSlots.indexOf(owner.processKey) ?: return broadcastRelay.wrap(intent)
             val route = com.tony.opengbox.core.engine.systemservice.PendingIntentRoute.Target(
                 guestPackage, instanceId, owner.userId, index, owner.instanceKey,
+                installation = owner.installationId, creatorInstallation = owner.installationId,
             )
             return com.tony.opengbox.core.engine.systemservice.PendingIntentProxy.wrap(
                 intent, baseContext.packageName,

@@ -12,6 +12,7 @@ object PendingIntentIdentity {
     fun wrap(
         original: Intent, proxy: ComponentName, guestPackage: String, instanceId: Int,
         userId: Int = 0, creator: String = guestPackage,
+        installation: String = "", creatorInstallation: String? = null,
     ): Intent =
         original.cloneFilter().apply {
             // Leave data, type and AMS's parallel resolvedTypes array untouched.
@@ -22,9 +23,15 @@ object PendingIntentIdentity {
             setPackage(null)
             component = proxy
             val target = original.component?.flattenToString().orEmpty()
-            val identity = "opengbox.pending.identity:" + listOf(
+            val parts = mutableListOf(
                 userId.toString(), creator, guestPackage, instanceId.toString(), original.`package`.orEmpty(), target,
-            ).joinToString("|") { Uri.encode(it) }
+            )
+            // Preserve the filter identity of pre-migration registrations only.
+            if (installation.isNotEmpty() || !creatorInstallation.isNullOrEmpty()) {
+                parts.add(installation)
+                parts.add(creatorInstallation.orEmpty())
+            }
+            val identity = "opengbox.pending.identity:" + parts.joinToString("|") { Uri.encode(it) }
             addCategory(identity)
             putExtra(IDENTITY, identity)
             putExtra(GuestIntentEnvelope.ORIGINAL, Intent(original))

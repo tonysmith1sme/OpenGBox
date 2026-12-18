@@ -45,6 +45,7 @@ class ShortcutPublisher(private val context: Context) {
             putExtra(ProxyActivity.EXTRA_SLOT, index)
             putExtra(ProxyActivity.EXTRA_INSTANCE, app.instanceId)
             putExtra(PendingIntentRoute.KEY_USER, app.userId)
+            putExtra(PendingIntentRoute.KEY_INSTALLATION, app.installationId)
         }
 
         val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(app))

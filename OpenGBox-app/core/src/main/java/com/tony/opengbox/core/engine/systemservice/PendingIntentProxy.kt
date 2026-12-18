@@ -30,6 +30,7 @@ internal object PendingIntentProxy {
         val proxy = ComponentName(host, proxyClass(kind, target.index))
         return PendingIntentIdentity.wrap(
             original, proxy, target.packageName, target.instance, target.user, target.creator,
+            target.installation, target.creatorInstallation,
         ).apply {
             // The system must reach our manifest proxy even when the original
             // request is restricted to dynamic receivers in the guest process.
@@ -39,6 +40,8 @@ internal object PendingIntentProxy {
             putExtra(PendingIntentRoute.KEY_KIND, kind)
             putExtra(PendingIntentRoute.KEY_USER, target.user)
             putExtra(PendingIntentRoute.KEY_CREATOR, target.creator)
+            putExtra(PendingIntentRoute.KEY_INSTALLATION, target.installation)
+            putExtra(PendingIntentRoute.KEY_CREATOR_INSTALLATION, target.creatorInstallation)
             // Populate even for the default process. A mutable sender must
             // not add a new routing key through its fill-in extras.
             putExtra(PendingIntentRoute.KEY_PROCESS, target.process.orEmpty())
@@ -52,7 +55,7 @@ internal object PendingIntentProxy {
 
     class Delivery(
         val engine: ContainerEngine, val instance: GuestAppInstance, val original: Intent,
-        val kind: Int, val creator: String, val process: String?,
+        val kind: Int, val creator: String, val process: String?, val creatorInstallation: String?,
     ) {
         val sameOwner get() = creator == instance.app.instanceKey
 
@@ -85,6 +88,15 @@ internal object PendingIntentProxy {
         val process = envelope.getStringExtra(PendingIntentRoute.KEY_PROCESS)?.takeIf { it.isNotEmpty() }
         require(process == null || kind == PendingIntentRoute.BROADCAST)
         require(user == app.userId && engine.processSlots.indexOf(app.processKeyFor(process)) == index)
+        require(envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() == app.installationId) {
+            "Expired target installation"
+        }
+        val creatorInstallation = envelope.getStringExtra(PendingIntentRoute.KEY_CREATOR_INSTALLATION)
+        if (creatorInstallation != null) {
+            require(engine.registry.list().any {
+                it.userId == user && it.instanceKey == creator && it.installationId == creatorInstallation
+            }) { "Expired creator installation" }
+        }
         require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
         if (process != null) {
             val component = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_COMPONENT))
@@ -103,6 +115,6 @@ internal object PendingIntentProxy {
         val original = GuestIntentEnvelope.restore(envelope, instance.loader)
         require((original.component?.packageName ?: original.`package`) == pkg)
         require(original.`package` == null || original.`package` == pkg)
-        return Delivery(engine, instance, original, kind, creator, process)
+        return Delivery(engine, instance, original, kind, creator, process, creatorInstallation)
     }
 }

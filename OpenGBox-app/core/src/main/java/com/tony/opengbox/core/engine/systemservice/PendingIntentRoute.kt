@@ -17,10 +17,13 @@ object PendingIntentRoute {
     const val KEY_USER = "opengbox.extra.sender_user"
     const val KEY_CREATOR = "opengbox.extra.sender_creator"
     const val KEY_PROCESS = "opengbox.extra.sender_process"
+    const val KEY_INSTALLATION = "opengbox.extra.target_installation"
+    const val KEY_CREATOR_INSTALLATION = "opengbox.extra.creator_installation"
 
     data class Target(
         val packageName: String, val instance: Int, val user: Int, val index: Int,
         val creator: String, val process: String? = null,
+        val installation: String = "", val creatorInstallation: String? = null,
     )
 
     /** Known AOSP prefix; do not scan arbitrary String arguments for package names. */

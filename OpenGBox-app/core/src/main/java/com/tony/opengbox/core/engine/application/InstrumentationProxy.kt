@@ -79,6 +79,7 @@ class InstrumentationProxy(
             val envelope = requireNotNull(intent)
             require(envelope.getIntExtra(PendingIntentRoute.KEY_USER, app.userId) == app.userId)
             if (envelope.hasExtra(PendingIntentRoute.KEY_SLOT)) {
+                require(envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() == app.installationId)
                 val slot = envelope.getIntExtra(PendingIntentRoute.KEY_SLOT, 0)
                 require(engine.processSlots.indexOf(app.processKey) == slot &&
                     className == StubRegistry.activityClass(slot))
@@ -258,6 +259,8 @@ class InstrumentationProxy(
             return
         }
         val owner = instance.app
+        if (intent.hasExtra(PendingIntentRoute.KEY_SLOT) &&
+            intent.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() != owner.installationId) return
         if (LaunchClassResolver.guestPackage(intent) != owner.packageName ||
             intent.getIntExtra(PendingIntentRoute.KEY_USER, owner.userId) != owner.userId ||
             intent.getIntExtra(EXTRA_INSTANCE, 1) != owner.instanceId) return

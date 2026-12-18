@@ -40,6 +40,30 @@ class GuestNotificationTest {
         } finally { data.recycle() }
     }
 
+    @Test fun fallbackClickIdentityChangesOnReinstallWithoutPostingAnyNotification() {
+        val engine = com.tony.opengbox.core.ContainerEngine.get(context)
+        val probe = requireNotNull(engine.registry.find("com.tony.opengbox.probe"))
+        val bridge = NotificationBridge(context)
+        val open = NotificationBridge::class.java.getDeclaredMethod("openIntent", GuestNotificationScope::class.java)
+        open.isAccessible = true
+        fun token(guest: com.tony.opengbox.core.engine.model.InstalledApp) =
+            open.invoke(bridge, GuestNotificationScope(guest.packageName, guest.userId, guest.instanceId)) as PendingIntent
+        val held = mutableListOf<PendingIntent>()
+        try {
+            var instance = 0
+            withProbeCopy(engine, probe) { first ->
+                instance = first.instanceId
+                held += token(first)
+                assertEquals(held.first(), token(first))
+            }
+            withProbeCopy(engine, probe) { fresh ->
+                assertEquals(instance, fresh.instanceId)
+                held += token(fresh)
+                assertNotEquals(held.first(), held.last())
+            }
+        } finally { held.forEach { it.cancel() } }
+    }
+
     @Test fun liveBinderActionsAndDismissalSurviveParcelAndHostRendering() {
         val action = "fixture.reply." + UUID.randomUUID()
         val received = LinkedBlockingQueue<Intent>()
