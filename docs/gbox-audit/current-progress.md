@@ -2,6 +2,33 @@
 
 需要继续检查 GBox 源文件时，请从[反编译进度与待办](../反编译进度与待办.md)开始。本文记录 OpenGBox 的实现、关键提交和复测方法。
 
+## 0.1.5 正式版本
+
+[0.1.5](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.5) 将下述修复纳入标签源码、调试包和正式包，内部版本号从 5 升至 6。0.1.4 首发包与后续同版本修复包共用版本号，排查旧反馈时仍需核对文件摘要。后续设备验证应记录 OpenGBox 版本、Play 商店版本、系统和退出时间。
+
+## Play 商店启动
+
+以下为 0.1.4 首次发布后的用户反馈和修复。2026-12-19（北京时间）已在 [GitHub Release](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.4) 原链接替换签名 APK，并更新校验文件及发布说明。版本号仍为 0.1.4，内部版本号为 5。标签 `fb81f2e`、Debug 和未签名包保留首次发布时的内容。
+
+重新下载的签名包 SHA-256 为 `4ac70036f84c064ad9d44d27adfc36a6e41a6a7ab723bab00233c4eb91abbaab`，v2、v3 签名通过验证，证书与首次发布一致。区分同名安装包时请核对[校验文件](https://github.com/tonysmith1sme/OpenGBox/releases/download/v0.1.4/SHA256SUMS.txt)。
+
+| 环境 | 已有证据 | 仍需确认 |
+| --- | --- | --- |
+| HarmonyOS 4.2，已有 GMS | 用户截图的宿主 R8 编号与 0.1.4 一致。三个 Google Provider 和六个商店 Provider 初始化成功。商店进入 `onCreate` 后，`Duration.between` 对空对象调用 `Temporal.until` | 商店的准确版本、修复后冷启动和页面恢复的结果 |
+| HarmonyOS NEXT 卓易通 | 用户能进入 OpenGBox，打开 Play 时直接退出 | 退出的进程、时间、原因及对应堆栈。没有证据表明与第一行属于同一异常 |
+
+**调用链**　0.1.4 映射中的 `lh0` 是 [GuestActivityHost](../../OpenGBox-app/core/src/main/java/com/tony/opengbox/core/engine/server/virtualservice/GuestActivityHost.kt)。旧实现反射调用页面的 `onCreate`，漏掉了 Android 在 `performCreate` 内分发的创建前后回调。截图中的 `onCreate`、耗时计算、`Duration.between` 三帧分别位于第 39、13、3 行。
+
+本机 Play 商店 54.7.11-31（85471130）样本的 `sbk.onActivityPreCreated` 把当前时间写入页面的 `Instant` 字段。`zzzi.onCreate` 第 39 行调用 `alok.J`，随后 `awnf.h` 第 13 行将该字段作为 `Duration.between` 的首参。后者第 3 行对首参调用 `until`。跳过创建前回调会让初值保持为空。样本与用户截图的混淆名和构建编号不同，这条路径用于解释相同的空指针机制。旧样本 40.0.13 的对应回调只处理启动 Intent。
+
+**工作区改动**　[页面启动](../../OpenGBox-app/core/src/main/java/com/tony/opengbox/core/engine/server/virtualservice/GuestActivityLaunch.kt)复用 attach 时的 Instrumentation，通过 `callActivityOnCreate` 让框架分发回调，并按顺序传递原状态。创建失败时不通过反射重试。商店内部字段、时间值和 microG 自检结果均保持原样。
+
+**诊断**　「设置 → 容器引擎 → 崩溃记录」单列最近一次容器页面启动失败，保留时间、包名、异常类和前三帧，省略异常正文。Android 11 及以上还会尝试读取系统保存的 OpenGBox 进程退出摘要。按时间核对，槽位会被复用。空记录不能排除崩溃。
+
+**组件页**　截图中可见 microG Services 0.3.18.252432-hw。microG 的系统签名支持和服务签名检查未通过，需要单独分析。Play 商店与标准 microG Companion 共用 `com.android.vending`，组件页按容器登记区分，避免引导用户用 Companion 覆盖 Play。安装状态不能证明签名校验通过。
+
+**离线验证**　工作区通过 397 项 JVM 测试（core 396 项，app 1 项），包括[启动顺序和失败处理](../../OpenGBox-app/core/src/test/java/com/tony/opengbox/core/GuestActivityLaunchTest.kt)、[退出记录](../../OpenGBox-app/core/src/test/java/com/tony/opengbox/core/CrashStoreTest.kt)和[商店识别](../../OpenGBox-app/core/src/test/java/com/tony/opengbox/core/BundledPresetTest.kt)。Debug 与 R8 Release 的 DEX 均保留框架创建入口，宿主各有 105 个 Provider 名称。两种 ARM 包已排除不使用的 x86_64 后端，消除了 32 位移位警告。没有证据将该警告与卓易通退出关联。Android 测试源码只做了编译，尚未验证设备运行结果。
+
 ## 0.1.4 安装兼容性
 
 从宿主清单移除了与 GSF、GMS 重名的三个 Provider。容器内安装的 Google 服务继续使用原组件名称。修复范围和设备待办见[华为安装问题](../反编译进度与待办.md#华为安装问题)。

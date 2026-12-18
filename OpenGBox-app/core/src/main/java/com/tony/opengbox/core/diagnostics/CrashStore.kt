@@ -82,7 +82,8 @@ class CrashStore(
             process = process,
             phase = phase,
             exceptionClass = error.javaClass.name,
-            message = (error.message ?: "").take(200),
+            // Guest exception text can contain the original Intent URI or account data.
+            message = if (phase == CrashReporter.ACTIVITY_LAUNCH) "" else error.message.orEmpty().take(200),
             frames = error.stackTrace.take(3).map {
                 it.className.substringAfterLast('.') + "#" + it.methodName
             },

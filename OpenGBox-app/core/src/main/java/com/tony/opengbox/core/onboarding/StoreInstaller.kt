@@ -38,22 +38,13 @@ class StoreInstaller(private val context: Context) {
      * 而它通常在内置预置包里已经装进容器了。只看包名会导致"点一下直接说已安装"，
      * 真的 Google Play Store 永远下不下来。
      *
-     * 两者的版本号格式差别明显：microG 是 `0.3.18.xxxxx-hw`，Google 的是 `54.x.y`。
+     * 与组件页共用入口、版本判断，避免将商店伴侣识别成 Play 商店。
      */
     fun installedVersion(channel: StoreChannel): String? {
-        val installed = presetManager.installedVersion(channel.packageName)?.first ?: return null
         return when (channel) {
-            StoreChannel.PLAY_STORE ->
-                installed.takeIf { isGooglePlayStoreVersion(it) }
-
-            StoreChannel.AURORA -> installed
+            StoreChannel.PLAY_STORE -> presetManager.playStoreVersion()
+            StoreChannel.AURORA -> presetManager.installedVersion(channel.packageName)?.first
         }
-    }
-
-    /** 主版本号 ≥ 20 视为 Google 官方版（microG 伴侣是 0.x）。 */
-    private fun isGooglePlayStoreVersion(versionName: String): Boolean {
-        val major = versionName.substringBefore('.').toIntOrNull() ?: return false
-        return major >= 20
     }
 
     suspend fun install(

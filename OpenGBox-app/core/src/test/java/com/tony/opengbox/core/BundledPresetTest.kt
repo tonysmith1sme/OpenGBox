@@ -21,6 +21,18 @@ import com.tony.opengbox.core.engine.client.*
  */
 class BundledPresetTest {
 
+    @Test fun recognizesPlayMainAndLauncherAliasEvenWithoutAVersion() {
+        assertTrue(PresetCatalog.isPlayStore("", "com.android.vending/com.google.android.finsky.activities.MainActivity"))
+        assertTrue(PresetCatalog.isPlayStore("", "com.android.vending/.AssetBrowserActivity"))
+        assertTrue(PresetCatalog.isPlayStore("54.7.11-31 [0] [PR] 1032188197", null))
+    }
+
+    @Test fun doesNotConfuseCompanionWithPlay() {
+        assertTrue(!PresetCatalog.isPlayStore("0.3.18.40226-hw", null))
+        assertTrue(!PresetCatalog.isPlayStore("40.2.48", "com.android.vending/org.microg.vending.ui.MainActivity"))
+        assertTrue(!PresetCatalog.isPlayStore("", null))
+    }
+
     // ---------------------------------------------------------------- 摘要
 
     @Test

@@ -8,7 +8,7 @@ OpenGBox 是一个无需 Root 的 Android 应用容器。你可以在容器里�
 
 需要 Android 8.0 或更高版本。在发布页选择文件名以 `-signed.apk` 结尾的正式包。
 
-> 遇到 Google 服务框架组件冲突时，请保留系统服务，使用 [0.1.4](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.4) 或更高版本。华为真机和卓易通的安装结果[仍待验证](docs/反编译进度与待办.md#华为安装问题)。
+> 遇到 Google 服务框架组件冲突时，请保留系统服务并更新 OpenGBox。[0.1.5](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.5) 包含 Play 商店启动修复，HarmonyOS 4.2 和卓易通的实际运行结果[仍待确认](docs/反编译进度与待办.md#华为安装问题)。
 
 1. **添加应用**　点首页右下角的「＋」选择 APK、APKS、XAPK 或 APKM 文件。也可以点顶部的手机图标，选择「从本机添加」。
 2. **打开应用**　点应用图标，在详情页选择「打开」。需要第二份独立数据时，点「多开」。

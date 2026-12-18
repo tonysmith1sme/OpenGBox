@@ -36,12 +36,23 @@ object PresetCatalog {
     val MICROG_COMPANION = PresetPackage(
         packageName = "com.android.vending",
         displayName = "microG Companion",
-        description = "microG 的配套商店/设置组件（可选）。",
+        description = "可选组件。与 Play 商店共用包名，容器中已有 Play 商店时无需再安装。",
         assetPattern = Regex("(?i).*(companion|fakestore|vending).*\\.apk$"),
         required = false,
     )
 
     val ALL: List<PresetPackage> = listOf(MICROG_SERVICES, MICROG_COMPANION)
+
+    /** 仅用于区分容器里的同名商店，不能作为签名或来源证明。旧登记可能没有入口信息。 */
+    internal fun isPlayStore(version: String, launcher: String?): Boolean {
+        val activity = launcher.orEmpty().substringAfter('/')
+        return when {
+            activity.startsWith("org.microg.") -> false
+            activity.startsWith("com.google.android.finsky.") ||
+                activity == "com.android.vending.AssetBrowserActivity" || activity == ".AssetBrowserActivity" -> true
+            else -> (version.substringBefore('.').toIntOrNull() ?: 0) >= 20
+        }
+    }
 
     val releaseApi: String = "https://api.github.com/repos/$REPO/releases/latest"
 }

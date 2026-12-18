@@ -45,6 +45,7 @@ data class PresetUiState(
     val bundled: List<BundledItemUi> = emptyList(),
     val bundledReleaseTag: String? = null,
     val bundledChecked: Boolean = false,
+    val playStoreVersion: String? = null,
     val message: String? = null,
 )
 
@@ -71,7 +72,7 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun refreshInstalled() {
+    fun refreshInstalled() {
         val items = _state.value.items.map { item ->
             val installed = engine.presets.installedVersion(item.preset.packageName)
             item.copy(installedVersion = installed?.first)
@@ -80,7 +81,9 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
             val installed = engine.presets.installedVersion(item.preset.packageName)
             item.copy(installedVersion = installed?.first)
         }
-        _state.value = _state.value.copy(items = items, bundled = bundled)
+        _state.value = _state.value.copy(
+            items = items, bundled = bundled, playStoreVersion = engine.presets.playStoreVersion(),
+        )
     }
 
     fun resolveLatest() {

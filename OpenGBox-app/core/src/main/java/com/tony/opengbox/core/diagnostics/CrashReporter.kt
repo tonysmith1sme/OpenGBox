@@ -12,6 +12,13 @@ import java.io.File
  * 2. **失败静默**：记录崩溃的代码本身绝不能再抛（否则崩溃处理器里再崩一次）。
  */
 object CrashReporter {
+    const val ACTIVITY_LAUNCH = "activity-launch"
+
+    data class Report(
+        val total: Int,
+        val clusters: List<CrashCluster>,
+        val lastLaunchFailure: CrashRecord?,
+    )
 
     @Volatile
     private var store: CrashStore? = null
@@ -41,21 +48,22 @@ object CrashReporter {
         }
     }
 
-    /** 合并所有进程的记录后聚类。 */
-    fun clusters(limit: Int = 10): List<CrashCluster> = runCatching {
-        val base = dir ?: return emptyList()
-        val files = base.listFiles { f -> f.isFile && f.name.startsWith("crashes-") } ?: return emptyList()
-        val all = files.flatMap { f -> CrashStore(f).all() }
-        val merged = CrashStore(File(base, "aggregate.tmp"))
-        // 复用聚类逻辑：先把合并结果写进内存（不落盘），这里直接用同一套分组
-        merged.clustersFrom(all, limit)
-    }.getOrDefault(emptyList())
+    /** 单独保留最近一次启动失败，避免它被频繁发生的后台异常挤出前几名。 */
+    fun report(limit: Int = 10): Report = reportFrom(dir, limit)
 
-    fun total(): Int = runCatching {
-        val base = dir ?: return 0
-        (base.listFiles { f: File -> f.isFile && f.name.startsWith("crashes-") } ?: emptyArray())
-            .sumOf { CrashStore(it).total() }
-    }.getOrDefault(0)
+    fun clusters(limit: Int = 10): List<CrashCluster> = report(limit).clusters
+    fun total(): Int = report(0).total
+
+    internal fun reportFrom(base: File?, limit: Int): Report = runCatching {
+        val stores = base?.listFiles { f -> f.isFile && f.name.startsWith("crashes-") }.orEmpty()
+            .map { CrashStore(it) }
+        val all = stores.flatMap { it.all() }
+        Report(
+            total = all.size,
+            clusters = stores.firstOrNull()?.clustersFrom(all, limit).orEmpty(),
+            lastLaunchFailure = all.filter { it.phase == ACTIVITY_LAUNCH }.maxByOrNull { it.timestamp },
+        )
+    }.getOrDefault(Report(0, emptyList(), null))
 
     fun clear() {
         runCatching {

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.app.PictureInPictureParams
+import com.tony.opengbox.core.diagnostics.HostExitHistory
 import com.tony.opengbox.core.engine.gms.compat.GoogleProviderScope
 import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import java.lang.reflect.Method
@@ -582,16 +583,17 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             }
         }
 
-        // ---- 需要系统权限的"诊断类"查询：容器里一律答复空 ----
-        // Play Store 在 Application.onCreate 里就调 getHistoricalProcessExitReasons，
-        // 这个接口要求 android.permission.DUMP，而 guest 用的是宿主 uid，
-        // 于是 SecurityException 直接把应用打死（真机日志第 24 步）。
+        // 仅设置页在主进程查询自己的退出历史时走系统 API。
+        // 容器应用不能读取宿主的进程记录，也不能带虚拟包名向系统查询。
+        if (method.name == "getHistoricalProcessExitReasons" &&
+            HostExitHistory.isOwnQuery(args.firstOrNull(), hostPackage)
+        ) return null
         if (method.name.startsWith("getHistoricalProcessExitReasons") ||
             method.name.startsWith("getProcessesInErrorState")
         ) {
             exitReasons++
             if (exitReasons <= 3) {
-                log("$label.${method.name} 容器应答：空列表（该查询需要 DUMP 权限）")
+                log("$label.${method.name} 容器应答：空列表")
             }
             return emptyList<Any>()
         }

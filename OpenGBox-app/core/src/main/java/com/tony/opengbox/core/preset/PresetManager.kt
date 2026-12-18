@@ -120,7 +120,21 @@ class PresetManager(
             }
         }
 
-    suspend fun install(preset: PresetPackage, apk: File): InstallOutcome = installer.installFile(apk)
+    fun playStoreVersion(): String? {
+        val app = registry.find(PresetCatalog.MICROG_COMPANION.packageName) ?: return null
+        if (!PresetCatalog.isPlayStore(app.versionName, app.launchComponent)) return null
+        return app.versionName.ifBlank { app.versionCode.toString() }
+    }
+
+    private fun companionConflict(packageName: String): String? {
+        if (packageName != PresetCatalog.MICROG_COMPANION.packageName) return null
+        return playStoreVersion()?.let { "容器中已有 Play 商店 $it，无需安装 microG Companion。" }
+    }
+
+    suspend fun install(preset: PresetPackage, apk: File): InstallOutcome {
+        companionConflict(preset.packageName)?.let { return InstallOutcome.Failure(it) }
+        return installer.installFile(apk)
+    }
 
     // ---------------------------------------------------------------- 内置包（推荐）
 
@@ -144,6 +158,7 @@ class PresetManager(
         onProgress: (Progress) -> Unit = {},
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            companionConflict(bundled.packageName)?.let { return@runCatching it }
             val installed = installedVersion(bundled.packageName)
             if (installed != null && installed.second >= bundled.versionCode) {
                 return@runCatching "容器里已有 ${bundled.displayName} ${installed.first}，无需重复安装"

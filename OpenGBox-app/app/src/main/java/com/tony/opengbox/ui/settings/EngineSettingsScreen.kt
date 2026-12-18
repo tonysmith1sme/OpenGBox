@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -23,13 +24,28 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.account.AccountServiceInjector
+import com.tony.opengbox.core.diagnostics.CrashReporter
+import com.tony.opengbox.core.diagnostics.HostExitHistory
 import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import com.tony.opengbox.core.engine.systemservice.NotificationBridge
 import com.tony.opengbox.core.engine.systemservice.SystemServiceHooks
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class FailureSummary(val report: CrashReporter.Report, val exits: List<HostExitHistory.Exit>?)
+
+private fun failureTime(timestamp: Long): String =
+    DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(timestamp))
 
 /**
  * 二级页：容器引擎。
@@ -50,6 +66,12 @@ internal fun EngineSettingsScreen(
     // 崩溃记录存在文件里，用计数触发重新读取
     val crashTick = androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val context = LocalContext.current.applicationContext
+    val diagnostics by produceState<FailureSummary?>(null, context, crashTick.intValue) {
+        value = withContext(Dispatchers.IO) {
+            FailureSummary(CrashReporter.report(5), HostExitHistory.recent(context))
+        }
     }
     Scaffold(
         topBar = {
@@ -137,17 +159,37 @@ internal fun EngineSettingsScreen(
 
             // ---- 崩溃治理：按签名聚类的 TopN ----
             SectionTitle("崩溃记录")
-            val crashes = androidx.compose.runtime.remember(crashTick.intValue) {
-                com.tony.opengbox.core.diagnostics.CrashReporter.clusters(5)
+            val report = diagnostics?.report
+            val crashes = report?.clusters.orEmpty()
+            report?.lastLaunchFailure?.let { failure ->
+                SelectionContainer {
+                    SettingsItem(
+                        icon = Icons.Outlined.Security,
+                        title = "最近一次容器页面启动失败",
+                        summary = "${failureTime(failure.timestamp)}  ${failure.packageName.orEmpty()}\n" +
+                            "${failure.exceptionClass}\n${failure.frames.joinToString(" ← ")}",
+                    )
+                }
             }
-            val crashTotal = androidx.compose.runtime.remember(crashTick.intValue) {
-                com.tony.opengbox.core.diagnostics.CrashReporter.total()
+            SelectionContainer {
+                SettingsItem(
+                    icon = Icons.Outlined.DeveloperBoard,
+                    title = "系统记录的进程异常退出",
+                    summary = when (val exits = diagnostics?.exits) {
+                        null -> if (diagnostics == null) "读取中…" else "当前系统未提供可读取的退出记录。"
+                        else -> exits.joinToString("\n") { exit ->
+                            "${failureTime(exit.time)}  ${exit.process}  ${exit.reason}"
+                        }.ifEmpty { "近期没有可识别的异常退出记录。" }
+                    },
+                )
             }
             SettingsItem(
                 icon = Icons.Outlined.Security,
-                title = "Top ${crashes.size} · 共 $crashTotal 条",
-                summary = if (crashes.isEmpty()) {
-                    "暂无记录：容器里被容忍的异常与未捕获异常都会记在这里"
+                title = "应用内异常 · 共 ${report?.total ?: 0} 条",
+                summary = if (report == null) {
+                    "读取中…"
+                } else if (crashes.isEmpty()) {
+                    "暂无记录"
                 } else {
                     crashes.mapIndexed { index, cluster ->
                         val frames = cluster.frames.joinToString(" ← ")
@@ -162,11 +204,11 @@ internal fun EngineSettingsScreen(
             ) {
                 androidx.compose.material3.TextButton(onClick = { crashTick.intValue++ }) { Text("刷新") }
                 androidx.compose.material3.TextButton(onClick = {
-                    com.tony.opengbox.core.diagnostics.CrashReporter.clear()
+                    CrashReporter.clear()
                     crashTick.intValue++
-                }) { Text("清除记录") }
+                }) { Text("清除应用内记录") }
             }
-            Note("按「异常类 + 前两帧」聚簇：同一问题的不同栈变体归到一簇，避免 TopN 被稀释。")
+            Note("系统退出记录由 Android 保存。:g 后的数字表示容器进程编号，进程可复用，请按发生时间核对。")
 
             Spacer(Modifier.height(24.dp))
         }

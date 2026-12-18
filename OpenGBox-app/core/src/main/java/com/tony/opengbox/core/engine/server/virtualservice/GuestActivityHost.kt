@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.view.View
 import android.view.ViewGroup
+import com.tony.opengbox.core.diagnostics.CrashReporter
 import com.tony.opengbox.core.engine.model.InstalledApp
 import dalvik.system.PathClassLoader
 import java.io.File
@@ -32,7 +33,7 @@ import com.tony.opengbox.core.engine.gms.compat.*
  * 1. `PathClassLoader` 加载 guest APK；
  * 2. `new AssetManager + addAssetPath` 为 guest 建独立 `Resources`；
  * 3. 反射调用 `Activity.attach(...)`，把 guest 挂到我们伪造的 [GuestContext] 上；
- * 4. 手动驱动 `onCreate/onStart/onResume`，再把 guest 的 `decorView` 嵌进代理页。
+ * 4. 通过 Instrumentation 创建并启动页面，再把 guest 的 `decorView` 嵌进代理页。
  *
  * 这是"单 Activity 跑通"的最小闭环；M2 后续会换成 Instrumentation 注入 + PMS/AMS Hook，
  * 以支持 `startActivity` 跳转、Service、Provider 等完整组件模型。
@@ -224,6 +225,7 @@ class GuestActivityHost(private val host: Activity) {
         forceFloating: Boolean = false,
     ): Outcome {
         steps.clear()
+        logLine("容器应用：${app.packageName} ${app.versionName} (${app.versionCode})，Android API ${android.os.Build.VERSION.SDK_INT}")
         val apk = File(app.apkPath)
         if (!apk.isFile) return fail("APK 不存在：${app.apkPath}")
 
@@ -287,7 +289,7 @@ class GuestActivityHost(private val host: Activity) {
             )
             // 给 Activity 一个"面向系统"的 Context：getPackageName 返回宿主包名，
             // 否则 Toast/窗口的 "包名↔UID" 校验必然失败（tolerated.log 实测）。
-            attach(activity, instance.context, info, intent)
+            val instrumentation = attach(activity, instance.context, info, intent)
 
             // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
             // （android.app.Instrumentation.execStartActivity ... on a null object reference）
@@ -295,9 +297,8 @@ class GuestActivityHost(private val host: Activity) {
                 val f = Activity::class.java.getDeclaredField("mInstrumentation")
                 f.isAccessible = true
                 if (f.get(activity) == null) {
-                    val fallback = hostInstrumentation() ?: Instrumentation()
-                    f.set(activity, fallback)
-                    steps += "mInstrumentation 兜底注入：" + fallback.javaClass.simpleName
+                    f.set(activity, instrumentation)
+                    steps += "mInstrumentation 兜底注入：" + instrumentation.javaClass.simpleName
                 } else {
                     steps += "mInstrumentation 已就位"
                 }
@@ -328,10 +329,8 @@ class GuestActivityHost(private val host: Activity) {
             // 这类失败属于容器环境固有落差，不该让整页失败——记录并继续，交由
             // notification 服务改写（NotificationBridge）逐步收敛。
             val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
-            val createError = runCatching {
-                invokeLifecycle(activity, "onCreate", Bundle::class.java to restored)
-            }.exceptionOrNull()
-            if (createError != null) {
+            logLine("创建页面：Instrumentation.callActivityOnCreate（恢复状态=${restored != null}）")
+            instrumentation.launchGuestActivity(activity, restored) { createError ->
                 val root = generateSequence(createError as Throwable?) { it.cause }.last()
                 if (isIdentityFailure(root)) {
                     // 完整栈落盘：日志行会被截断/转义，文件最可靠
@@ -358,12 +357,7 @@ class GuestActivityHost(private val host: Activity) {
                     throw createError
                 }
             }
-            invokeLifecycle(activity, "onStart")
-            if (restored != null) {
-                invokeLifecycle(activity, "onRestoreInstanceState", Bundle::class.java to restored)
-            }
-            invokeLifecycle(activity, "onPostCreate", Bundle::class.java to restored)
-            steps += "生命周期: onCreate → onStart → onPostCreate"
+            steps += if (activity.isFinishing) "页面已在启动时结束" else "生命周期: onCreate → onStart → onPostCreate"
 
             // 6) 把 guest 的画面挂进来
             val decor = activity.window?.decorView
@@ -569,6 +563,7 @@ class GuestActivityHost(private val host: Activity) {
         }.getOrElse { t ->
             t.printStackTrace()
             val root = generateSequence(t as Throwable?) { it.cause }.last()
+            CrashReporter.record(root, phase = CrashReporter.ACTIVITY_LAUNCH, packageName = app.packageName)
             fail("${root.javaClass.name}: ${root.message}", t)
         }
     }
@@ -824,7 +819,7 @@ class GuestActivityHost(private val host: Activity) {
     }
 
     /** 反射调用 `Activity.attach(...)`：按参数类型填值，兼容 API 26–37 的不同签名。 */
-    private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent) {
+    private fun attach(activity: Activity, ctx: Context, info: ActivityInfo, intent: Intent): Instrumentation {
         val method = findAttachMethod()
             ?: error("找不到 Activity.attach 方法")
 
@@ -833,7 +828,7 @@ class GuestActivityHost(private val host: Activity) {
         // 它调用 startActivity 时会走 Instrumentation.execStartActivity（真机/模拟器实测 NPE）。
         // 取不到宿主 instrumentation 就现场造一个并 init（需要 ActivityThread 与 Context）。
         // guest Activity 的 mInstrumentation 不能为 null（startActivity 会走 execStartActivity）
-        val instr: Instrumentation? = hostInstrumentation() ?: runCatching {
+        val instr = hostInstrumentation() ?: runCatching {
             @Suppress("DEPRECATION")
             Instrumentation().also { ins ->
                 val thread = com.tony.opengbox.core.engine.client.ActivityThreadCompat.current()
@@ -845,7 +840,7 @@ class GuestActivityHost(private val host: Activity) {
                 init.isAccessible = true
                 init.invoke(ins, thread, host)
             }
-        }.getOrNull()
+        }.getOrNull() ?: Instrumentation()
         val config: Configuration = ctx.resources.configuration
         // The first IBinder is the activity's own token. The later assist
         // and shareable tokens have different meanings and stay unset.
@@ -879,6 +874,7 @@ class GuestActivityHost(private val host: Activity) {
         } catch (e: java.lang.reflect.InvocationTargetException) {
             throw (e.targetException ?: e)
         }
+        return instr
     }
 
     private fun findAttachMethod(): Method? {

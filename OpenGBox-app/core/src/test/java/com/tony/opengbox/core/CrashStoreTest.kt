@@ -1,7 +1,9 @@
 package com.tony.opengbox.core
 
 import com.tony.opengbox.core.diagnostics.CrashRecord
+import com.tony.opengbox.core.diagnostics.CrashReporter
 import com.tony.opengbox.core.diagnostics.CrashStore
+import com.tony.opengbox.core.diagnostics.HostExitHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -136,5 +138,38 @@ class CrashStoreTest {
         assertEquals("java.lang.IllegalStateException", record.exceptionClass)
         assertTrue(record.frames.size <= 3)
         assertEquals("kaboom", record.message)
+    }
+
+    @Test fun lastLaunchFailureSurvivesFrequentBackgroundErrorsAndOmitsGuestText() {
+        val a = CrashStore(File(temp.root, "crashes-1.jsonl"))
+        val b = CrashStore(File(temp.root, "crashes-2.jsonl"))
+        repeat(4) { a.record(record(timestamp = it.toLong())) }
+        a.record(record(timestamp = 5).copy(phase = CrashReporter.ACTIVITY_LAUNCH, packageName = "older"))
+        val error = NullPointerException("private uri from guest")
+        error.stackTrace = arrayOf(StackTraceElement("j$.time.Duration", "between", "Source", 3))
+        b.record(error, ":g2", CrashReporter.ACTIVITY_LAUNCH, "com.android.vending")
+        val report = CrashReporter.reportFrom(temp.root, 1)
+        assertEquals(6, report.total)
+        assertEquals(5, report.clusters.single().count)
+        val last = requireNotNull(report.lastLaunchFailure)
+        assertEquals("com.android.vending", last.packageName)
+        assertEquals(listOf("Duration#between"), last.frames)
+        assertEquals("", last.message)
+        assertTrue(!File(temp.root, "crashes-2.jsonl").readText().contains("private uri"))
+    }
+
+    @Test fun exitSummaryDistinguishesNativeCrashesAndNeverReportsNormalStopsAsCrashes() {
+        assertEquals("原生代码崩溃", HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 0))
+        assertEquals("进程收到信号 9", HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_SIGNALED, 9))
+        assertEquals(null, HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, 0))
+        assertTrue(!HostExitHistory.isOwnQuery("host", "host"))
+    }
+
+    @Test fun exitSummaryOnlyNamesTheHostAndItsDeclaredSlots() {
+        assertEquals("主进程", HostExitHistory.processLabel("host", "host"))
+        assertEquals(":g1", HostExitHistory.processLabel("host", "host:g1"))
+        listOf(null, "host:g0", "host:g999", "host:g1:helper", "other:g1", "host:guest").forEach {
+            assertEquals(null, HostExitHistory.processLabel("host", it))
+        }
     }
 }

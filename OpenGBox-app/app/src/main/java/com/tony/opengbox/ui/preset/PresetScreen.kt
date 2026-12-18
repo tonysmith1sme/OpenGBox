@@ -34,8 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tony.opengbox.core.preset.PresetCatalog
 import com.tony.opengbox.ui.home.MessageEffect
 
 /**
@@ -47,6 +50,11 @@ fun PresetScreen(onBack: () -> Unit) {
     val vm: PresetViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
+    val playVersion = state.playStoreVersion
+    val companion = PresetCatalog.MICROG_COMPANION.packageName
+    val bundled = state.bundled.filterNot { playVersion != null && it.preset.packageName == companion }
+    val online = state.items.filterNot { playVersion != null && it.preset.packageName == companion }
 
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.installFromUri(uri)
@@ -80,7 +88,7 @@ fun PresetScreen(onBack: () -> Unit) {
                         "本 APK 已内置 microG ${state.bundledReleaseTag ?: ""}（无需下载、无需在设备上安装任何外部 APK）。" +
                             "适用于包管理器禁止安装 microG 的环境，例如华为鸿蒙 NEXT 上通过卓易通运行的 Android 容器。"
                     } else {
-                        "本 APK 未内置 microG（构建时未抓取）。可以用下面的在线方式下载安装。"
+                        "此版本未随包附带 microG。下方显示容器内的安装状态，可在线下载或从本地 APK 安装。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -88,7 +96,16 @@ fun PresetScreen(onBack: () -> Unit) {
                 )
             }
 
-            if (state.bundled.isNotEmpty()) {
+            if (playVersion != null) {
+                item {
+                    Text(
+                        text = "容器中已安装 Play 商店 $playVersion。它与 microG Companion 共用包名，无需再安装伴侣。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            if (bundled.isNotEmpty()) {
                 item {
                     Text(
                         text = "内置组件（推荐）",
@@ -97,7 +114,7 @@ fun PresetScreen(onBack: () -> Unit) {
                     )
                 }
 
-                items(state.bundled, key = { "bundled-" + it.preset.id }) { item ->
+                items(bundled, key = { "bundled-" + it.preset.id }) { item ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +189,7 @@ fun PresetScreen(onBack: () -> Unit) {
                 )
             }
 
-            items(state.items, key = { it.preset.packageName }) { item ->
+                items(online, key = { it.preset.packageName }) { item ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,10 +211,9 @@ fun PresetScreen(onBack: () -> Unit) {
                         )
                         Text(
                             text = buildString {
-                                append("已安装：")
-                                append(item.installedVersion ?: "未安装")
-                                append("　最新：")
-                                append(item.latest?.versionName ?: "查询中…")
+                                append(item.installedVersion?.let { "容器内已安装 $it" } ?: "容器内未安装")
+                                item.latest?.let { append("　最新版本 ${it.versionName}") }
+                                if (item.resolving) append("　正在查询版本…")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 8.dp),

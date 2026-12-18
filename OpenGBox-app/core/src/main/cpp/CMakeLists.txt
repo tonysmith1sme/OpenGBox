@@ -24,7 +24,12 @@ else()
     set(OBX_HAS_PLT_HOOK 1)
 endif()
 
-set(OBX_SRC io_redirect.cpp prop_redirect.cpp plt_hook.cpp net_guard.cpp)
+set(OBX_SRC io_redirect.cpp prop_redirect.cpp net_guard.cpp)
+
+# ARM 不使用这个后端。避免把只适合 64 位的重定位解析代码编进 32 位 ARM 库。
+if(OBX_HAS_PLT_HOOK)
+    list(APPEND OBX_SRC plt_hook.cpp)
+endif()
 
 if(OBX_HAS_HOOK)
     set(SH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bhook/shadowhook/src/main/cpp)
