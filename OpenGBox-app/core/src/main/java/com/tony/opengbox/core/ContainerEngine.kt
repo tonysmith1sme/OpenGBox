@@ -152,9 +152,6 @@ class ContainerEngine private constructor(context: Context) {
         }
         val result = runCatching {
             com.tony.opengbox.core.account.AccountServiceInjector(
-                accountsProvider = {
-                    accounts.accounts().map { android.accounts.Account(it.name, it.type) }
-                },
                 store = containerAccounts,
                 context = appContext,
                 // 没有这条日志，账号中继就是黑盒：Play Store 到底问了哪个方法、

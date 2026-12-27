@@ -218,6 +218,14 @@ fun PresetScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 8.dp),
                         )
+                        item.certificateSummary?.let { summary ->
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                         item.error?.let {
                             Text(
                                 text = "错误：$it",

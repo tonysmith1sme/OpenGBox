@@ -16,7 +16,10 @@ import android.os.Bundle
 import android.os.IBinder
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.doOnPreDraw
 import com.tony.opengbox.core.diagnostics.CrashReporter
+import com.tony.opengbox.core.diagnostics.PageTrace
+import com.tony.opengbox.core.diagnostics.PageTrace.Stage
 import com.tony.opengbox.core.engine.model.InstalledApp
 import dalvik.system.PathClassLoader
 import java.io.File
@@ -46,8 +49,10 @@ class GuestActivityHost(private val host: Activity) {
     /** 等待分发 AttachInfo 的 guest 视图（宿主 onResume 后处理）。 */
     private var pendingAttachView: android.view.View? = null
 
-    /** 真实窗口模式（实验）：把 guest decor 挂到宿主的 WindowManager 上。 */
-    private var realDialog: android.app.Dialog? = null
+    private var embedded = false
+    private var guestInstrumentation: Instrumentation? = null
+    private var trace: PageTrace? = null
+    private var launchCount = 0L
 
     data class Outcome(
         val ok: Boolean,
@@ -244,11 +249,20 @@ class GuestActivityHost(private val host: Activity) {
             ?: runCatching { ComponentName(app.packageName, component.removePrefix(".")) }.getOrNull()
             ?: return fail("组件名无法解析：$component")
 
+        val page = PageTrace.Page.identify(app.packageName, cn.className)
+        trace = page?.let {
+            PageTrace.begin(
+                CrashReporter.pageDir, it, app.versionCode,
+                originalIntentEnvelope?.getIntExtra(ProxyActivity.EXTRA_SLOT, 0) ?: 0,
+                android.os.Build.VERSION.SDK_INT,
+            )
+        }
         return runCatching {
             val engine = com.tony.opengbox.core.ContainerEngine.get(host)
 
             // 1) 应用级实例（存储/native 库/ClassLoader/Resources/Application，Activity 与 Service 共享）
             val instance = GuestAppRuntime.get(app, host) { logLine(it) }
+            trace?.mark(Stage.APP)
             instance.refreshLocales(engine)
             logLine("ClassLoader: ${instance.loader.javaClass.simpleName}")
             guestContext = instance.context
@@ -290,6 +304,7 @@ class GuestActivityHost(private val host: Activity) {
             // 给 Activity 一个"面向系统"的 Context：getPackageName 返回宿主包名，
             // 否则 Toast/窗口的 "包名↔UID" 校验必然失败（tolerated.log 实测）。
             val instrumentation = attach(activity, instance.context, info, intent)
+            guestInstrumentation = instrumentation
 
             // 兜底：mInstrumentation 为 null 时 guest 的 startActivity 会 NPE
             // （android.app.Instrumentation.execStartActivity ... on a null object reference）
@@ -328,27 +343,18 @@ class GuestActivityHost(private val host: Activity) {
             // NotificationManagerService.checkCallerIsSameApp → Toast 抛 RemoteException）。
             // 这类失败属于容器环境固有落差，不该让整页失败——记录并继续，交由
             // notification 服务改写（NotificationBridge）逐步收敛。
-            val launchesBefore = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot()
+            launchCount = ContainerLaunchSignal.snapshot()
             logLine("创建页面：Instrumentation.callActivityOnCreate（恢复状态=${restored != null}）")
+            trace?.mark(Stage.CREATE)
             instrumentation.launchGuestActivity(activity, restored) { createError ->
                 val root = generateSequence(createError as Throwable?) { it.cause }.last()
                 if (isIdentityFailure(root)) {
-                    // 完整栈落盘：日志行会被截断/转义，文件最可靠
-                    runCatching {
-                        val dir = java.io.File(host.filesDir, "diag").apply { mkdirs() }
-                        val f = java.io.File(dir, "identity.log")
-                        f.appendText(
-                            System.currentTimeMillis().toString() + " " + root.javaClass.name +
-                                ": " + root.message + "\n" +
-                                root.stackTraceToString() + "\n\n",
-                        )
-                    }
-                    steps += "非致命：onCreate 期间身份校验失败（${root.javaClass.simpleName}: ${root.message?.take(120)}），继续"
+                    CrashReporter.record(root, phase = "tolerated", packageName = app.packageName)
+                    steps += "非致命：onCreate 期间身份校验失败（${root.javaClass.simpleName}），继续"
                     // 如果这个页面在异常之前已经发起了新的容器页跳转（典型：路由页
                     // startActivity 后还要 finish，但 finish 前被 Toast 加窗失败打断），
                     // 就必须替它关掉本页 —— 否则本进程稍后 resume 时这张空页会盖住新页。
-                    val jumped = com.tony.opengbox.core.engine.proxy.ContainerLaunchSignal.snapshot() >
-                        launchesBefore
+                    val jumped = ContainerLaunchSignal.snapshot() > launchCount
                     if (jumped) {
                         steps += "guest 已跳转但 onCreate 被打断 → 关闭本页（避免盖住新页）"
                         runCatching { host.finish() }
@@ -357,7 +363,14 @@ class GuestActivityHost(private val host: Activity) {
                     throw createError
                 }
             }
-            steps += if (activity.isFinishing) "页面已在启动时结束" else "生命周期: onCreate → onStart → onPostCreate"
+            if (activity.isFinishing || activity.isDestroyed || host.isFinishing || host.isDestroyed) {
+                guest = activity
+                recordFinish()
+                steps += "入口页已结束，跳过窗口挂载"
+                return Outcome(true, "入口页已结束", diagnostics())
+            }
+            trace?.mark(Stage.CREATED)
+            steps += "生命周期: onCreate → onStart → onPostCreate"
 
             // 6) 把 guest 的画面挂进来
             val decor = activity.window?.decorView
@@ -369,58 +382,6 @@ class GuestActivityHost(private val host: Activity) {
             // 按全屏铺开会让它变成一页奇怪的界面 —— 这里改成居中卡片 + 半透明遮罩。
             val floating = forceFloating || isFloatingTheme(activity)
             steps += if (floating) "窗口形态：对话框（floating theme）" else "窗口形态：全屏"
-            val render = GuestRenderView(host)
-            if (floating) {
-                container.addView(
-                    android.view.View(host).apply { setBackgroundColor(0x66000000) },
-                    android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    ),
-                )
-                container.addView(
-                    render,
-                    android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        android.view.Gravity.CENTER,
-                    ),
-                )
-            } else {
-                container.addView(
-                    render,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-            }
-
-            // SurfaceView 的宿主图层：与渲染视图同位置同尺寸，叠在它上面。
-            // guest 的 SurfaceView 会被搬到这里（见 SurfaceBridge），从而拿到真实图层。
-            val surfaceOverlay = android.widget.FrameLayout(host).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                // 必须可点击才会收到事件；收到后原样转发给渲染视图（两者坐标一致）
-                isClickable = true
-                setOnTouchListener { _, event -> render.dispatchTouchEvent(event) }
-            }
-            if (floating) {
-                container.addView(
-                    surfaceOverlay,
-                    android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        android.view.Gravity.CENTER,
-                    ),
-                )
-            } else {
-                container.addView(
-                    surfaceOverlay,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-            }
-            render.surfaceOverlay = surfaceOverlay
-            renderView = render
-            steps += "Surface 桥：宿主图层已就绪"
             // Compose 前提：ViewTree owners 必须在 attach 前挂到根视图上，
             // 否则 ComposeView 不组合（表现为整屏空白）。
             runCatching {
@@ -429,116 +390,16 @@ class GuestActivityHost(private val host: Activity) {
             }.onFailure {
                 steps += "ViewTree owners 挂载失败: " + it.javaClass.simpleName
             }
-            render.guestView = decor
-            // 绘制桥是 canvas 转发（宿主 onDraw 里 guest.draw(canvas)），只吃得下**软件绘制**。
-            // Compose / 部分自定义 View 默认走硬件加速（RenderNode），画面进不到我们的 canvas 里
-            // —— 表现就是"树里有节点、屏幕一片白"。这里给 guest 根视图强制软件图层，
-            // 并把窗口的硬件加速关掉，保证每一帧都落到我们的 canvas 上。
-            runCatching {
-                decor.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-                activity.window?.setFlags(
-                    0,
-                    android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                )
-                steps += "绘制：guest 强制软件图层（canvas 桥可捕获）"
-            }.onFailure { steps += "绘制：软件图层设置失败 " + it.javaClass.simpleName }
-            steps += "绘制桥已接管（宿主 canvas 转发 guest 视图）"
-            // ---- 实验：真实窗口模式 ----
-            // Play Store 40.x 首页是 Compose，Compose 的 WindowRecomposer 需要"真窗口"
-            // （有真 ViewRootImpl / Choreographer 驱动）。canvas 转发这套对经典 View 够用，
-            // 对 Compose 不成立 —— ComposeView 永远 0x0。这里把 guest decor 直接挂到
-            // 宿主的 WindowManager 上（TYPE_APPLICATION 子窗口），让系统替我们管布局与绘制。
-            var realWindowAttached = false
-            if (usesRealWindow(app.packageName)) {
-                realWindowAttached = runCatching {
-                    // 不用 Presentation：默认显示器上会被 WindowManager 直接拒绝
-                    // （"Attempted to add presentation window to a non-suitable display"）。
-                    // 用 Dialog：窗口是 TYPE_APPLICATION、token 来自宿主 Activity，
-                    // 系统会给它分配真 ViewRootImpl —— Compose 要的就是这个。
-                    realWindowAttached = true
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        runCatching {
-                            val dlg = android.app.Dialog(
-                                host,
-                                android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen,
-                            )
-                            dlg.setContentView(
-                                decor,
-                                android.view.ViewGroup.LayoutParams(
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                ),
-                            )
-                            dlg.show()
-                            realDialog = dlg
-                            com.tony.opengbox.core.engine.logger.Logger.i("真实窗口模式：Dialog 已显示（decor 有真 ViewRootImpl）")
-                        }.onFailure {
-                            com.tony.opengbox.core.engine.logger.Logger.i("真实窗口模式：Dialog 失败 ${it.javaClass.simpleName}: ${it.message}")
-                        }
-                    }, 400)
-                    steps += "真实窗口模式：已排队 Presentation"
-                    render.guestView = null
-                    true
-                }.getOrElse {
-                    steps += "真实窗口模式失败（回退 canvas 桥）：${it.javaClass.simpleName}: ${it.message}"
-                    render.guestView = decor
-                    false
-                }
-            }
-            if (!realWindowAttached) {
-            // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
-            // 移进容器后不会自动 measure/layout，也不会被绘制。
-            runCatching {
-                val w = container.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
-                val h = container.height.takeIf { it > 0 } ?: host.resources.displayMetrics.heightPixels
-                if (floating) {
-                    // 对话框：按内容测量，居中放置（最大 92% 宽 / 90% 高）
-                    val maxW = (w * 0.92f).toInt().coerceAtLeast(1)
-                    val maxH = (h * 0.90f).toInt().coerceAtLeast(1)
-                    decor.measure(
-                        android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
-                        android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST),
-                    )
-                    val dw = decor.measuredWidth.coerceIn((w * 0.4f).toInt(), maxW)
-                    val dh = decor.measuredHeight.coerceIn(1, maxH)
-                    decor.layout(0, 0, dw, dh)
-                    render.layoutParams = android.widget.FrameLayout.LayoutParams(
-                        dw,
-                        dh,
-                        android.view.Gravity.CENTER,
-                    )
-                    // overlay 必须跟着渲染视图一起缩放（否则 Surface 图层会盖住整屏）
-                    surfaceOverlay.layoutParams = android.widget.FrameLayout.LayoutParams(
-                        dw,
-                        dh,
-                        android.view.Gravity.CENTER,
-                    )
-                    render.requestLayout()
-                    decor.invalidate()
-                    steps += "对话框尺寸 ${dw}x${dh}（容器 ${w}x${h}）"
-                } else {
-                    decor.measure(
-                        android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
-                        android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
-                    )
-                    decor.layout(0, 0, w, h)
-                    decor.invalidate()
-                }
-
-                // 关键：decorView 必须挂到**宿主的 AttachInfo** 上才会真正被绘制，
-                // 否则尺寸/可见性都对但屏幕全黑（真机实测）。
-                // 宿主窗口此刻还没 attach（mAttachInfo 为 null），先记下来，
-                // 等 onResume（宿主已 attach）再分发 AttachInfo。
-                pendingAttachView = decor
-
-                val group = decor as? ViewGroup
-                steps += "decor " + w + "x" + h + " -> " + decor.width + "x" + decor.height +
-                    " child=" + (group?.childCount ?: 0) + " vis=" + decor.visibility
-                group?.getChildAt(0)?.let { c ->
-                    steps += "content " + c.javaClass.simpleName + " " + c.width + "x" + c.height +
-                        " vis=" + c.visibility
-                }
-            }
+            embedded = usesHostWindow(app.packageName, implementation)
+            if (embedded) {
+                // 复用代理 Activity 的真实窗口。不要先清空绘制桥再异步创建第二个窗口。
+                // WebView 的焦点、输入法、渲染和销毁都随同一棵视图树分发。
+                embedGuestDecor(container, decor, floating)
+                trace?.mark(Stage.WINDOW)
+                trace?.let { record -> decor.doOnPreDraw { record.mark(Stage.DRAW) } }
+                steps += "已使用代理页窗口显示应用"
+            } else {
+                attachCanvas(container, decor, activity, floating)
             }
             steps += "已嵌入 guest 视图（容器模式运行中）"
 
@@ -556,15 +417,143 @@ class GuestActivityHost(private val host: Activity) {
                 "content 视图: children=" + contentChildren + " [" + contentNames + "]",
             )
             steps += "content 视图: " + contentChildren + " 个子节点 [" + contentNames + "]"
-            if (contentChildren == 0) {
+            if (!embedded && contentChildren == 0) {
                 showEmptyContentHint(container, app)
             }
-            Outcome(true, "容器模式：${app.label}", steps.toList())
+            Outcome(true, "容器模式：${app.label}", diagnostics())
         }.getOrElse { t ->
-            t.printStackTrace()
+            trace?.mark(Stage.ERROR)
             val root = generateSequence(t as Throwable?) { it.cause }.last()
             CrashReporter.record(root, phase = CrashReporter.ACTIVITY_LAUNCH, packageName = app.packageName)
-            fail("${root.javaClass.name}: ${root.message}", t)
+            if (page == PageTrace.Page.LOGIN) {
+                // 不在诊断画面或代理页日志输出可能包含账户信息的异常消息。
+                fail("登录页启动失败（${root.javaClass.name}）")
+            } else {
+                fail("${root.javaClass.name}: ${root.message}", t)
+            }
+        }
+    }
+
+    /** 仅供传统 View 使用。已加入宿主视图树的页面由系统负责布局和输入。 */
+    private fun attachCanvas(container: ViewGroup, decor: View, activity: Activity, floating: Boolean) {
+        val render = GuestRenderView(host)
+        if (floating) {
+            container.addView(
+                android.view.View(host).apply { setBackgroundColor(0x66000000) },
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            container.addView(
+                render,
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER,
+                ),
+            )
+        } else {
+            container.addView(
+                render,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        // SurfaceView 的宿主图层：与渲染视图同位置同尺寸，叠在它上面。
+        // guest 的 SurfaceView 会被搬到这里（见 SurfaceBridge），从而拿到真实图层。
+        val surfaceOverlay = android.widget.FrameLayout(host).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            // 必须可点击才会收到事件；收到后原样转发给渲染视图（两者坐标一致）
+            isClickable = true
+            setOnTouchListener { _, event -> render.dispatchTouchEvent(event) }
+        }
+        if (floating) {
+            container.addView(
+                surfaceOverlay,
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER,
+                ),
+            )
+        } else {
+            container.addView(
+                surfaceOverlay,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        render.surfaceOverlay = surfaceOverlay
+        renderView = render
+        steps += "Surface 桥：宿主图层已就绪"
+        render.guestView = decor
+        // 绘制桥是 canvas 转发（宿主 onDraw 里 guest.draw(canvas)），只吃得下**软件绘制**。
+        // Compose / 部分自定义 View 默认走硬件加速（RenderNode），画面进不到我们的 canvas 里
+        // —— 表现就是"树里有节点、屏幕一片白"。这里给 guest 根视图强制软件图层，
+        // 并把窗口的硬件加速关掉，保证每一帧都落到我们的 canvas 上。
+        runCatching {
+            decor.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+            activity.window?.setFlags(
+                0,
+                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            )
+            steps += "绘制：guest 强制软件图层（canvas 桥可捕获）"
+        }.onFailure { steps += "绘制：软件图层设置失败 " + it.javaClass.simpleName }
+        steps += "绘制桥已接管（宿主 canvas 转发 guest 视图）"
+        // 真机黑屏根因：guest decorView 仍绑定着自己的 ViewRootImpl（不可见），
+        // 移进容器后不会自动 measure/layout，也不会被绘制。
+        runCatching {
+            val w = container.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
+            val h = container.height.takeIf { it > 0 } ?: host.resources.displayMetrics.heightPixels
+            if (floating) {
+                // 对话框：按内容测量，居中放置（最大 92% 宽 / 90% 高）
+                val maxW = (w * 0.92f).toInt().coerceAtLeast(1)
+                val maxH = (h * 0.90f).toInt().coerceAtLeast(1)
+                decor.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
+                    android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST),
+                )
+                val dw = decor.measuredWidth.coerceIn((w * 0.4f).toInt(), maxW)
+                val dh = decor.measuredHeight.coerceIn(1, maxH)
+                decor.layout(0, 0, dw, dh)
+                render.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    dw,
+                    dh,
+                    android.view.Gravity.CENTER,
+                )
+                // overlay 必须跟着渲染视图一起缩放（否则 Surface 图层会盖住整屏）
+                surfaceOverlay.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    dw,
+                    dh,
+                    android.view.Gravity.CENTER,
+                )
+                render.requestLayout()
+                decor.invalidate()
+                steps += "对话框尺寸 ${dw}x${dh}（容器 ${w}x${h}）"
+            } else {
+                decor.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
+                )
+                decor.layout(0, 0, w, h)
+                decor.invalidate()
+            }
+
+            // 关键：decorView 必须挂到**宿主的 AttachInfo** 上才会真正被绘制，
+            // 否则尺寸/可见性都对但屏幕全黑（真机实测）。
+            // 宿主窗口此刻还没 attach（mAttachInfo 为 null），先记下来，
+            // 等 onResume（宿主已 attach）再分发 AttachInfo。
+            pendingAttachView = decor
+
+            val group = decor as? ViewGroup
+            steps += "decor " + w + "x" + h + " -> " + decor.width + "x" + decor.height +
+                " child=" + (group?.childCount ?: 0) + " vis=" + decor.visibility
+            group?.getChildAt(0)?.let { c ->
+                steps += "content " + c.javaClass.simpleName + " " + c.width + "x" + c.height +
+                    " vis=" + c.visibility
+            }
         }
     }
 
@@ -589,19 +578,45 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
-    fun resume() {
+    /** 返回非空时由代理页显示错误，避免恢复回调异常只留下空白窗口。 */
+    fun resume(): String? {
         // 容器页必须跟随 guest 的生命周期：guest 自己已经 finish 了（典型是
         // "跳转到新页面然后 finish()" 的路由页），宿主页就不能再活着——
         // 它会在本进程 resume 时盖到刚打开的新页面上面，用户看到的是空页/诊断页。
-        val current = guest
-        if (current != null && current.isFinishing && !host.isFinishing) {
+        val current = guest ?: return null
+        if (host.isFinishing || host.isDestroyed) return null
+        if (current.isFinishing || current.isDestroyed) {
+            recordFinish()
             com.tony.opengbox.core.engine.logger.Logger.i(
                 "guest 已 finish（${current.javaClass.simpleName}）→ 关闭容器页",
             )
             runCatching { host.finish() }
-            return
+            return null
         }
-        guard { guest?.let { invokeLifecycle(it, "onResume") } }
+        trace?.mark(Stage.RESUME)
+        var callback = "onResume"
+        try {
+            checkNotNull(guestInstrumentation).resumeGuestActivity(current) {
+                callback = "onPostResume"
+                invokeLifecycle(it, callback)
+            }
+        } catch (error: Throwable) {
+            trace?.mark(Stage.ERROR)
+            val cause = generateSequence(error) { it.cause }.take(12).last()
+            CrashReporter.record(cause, CrashReporter.ACTIVITY_LAUNCH, current.componentName?.packageName)
+            return "$callback 失败（${cause.javaClass.name}）\n请在设置 → 容器引擎 → 崩溃记录中查看。"
+        }
+        if (current.isFinishing || current.isDestroyed) {
+            recordFinish()
+            if (!host.isFinishing) host.finish()
+            return null
+        }
+        trace?.mark(Stage.RESUMED)
+        attachCanvasIfNeeded()
+        return null
+    }
+
+    private fun attachCanvasIfNeeded() {
         val view = pendingAttachView ?: return
         pendingAttachView = null
         // 宿主窗口可能此刻还没 attach（mAttachInfo=null），用 post 延到下一帧再分发。
@@ -611,6 +626,7 @@ class GuestActivityHost(private val host: Activity) {
             return
         }
         hostDecor.post {
+            if (host.isFinishing || host.isDestroyed || guest == null || embedded) return@post
             runCatching {
                 val attachInfo = com.tony.opengbox.core.engine.reflect.HiddenApi
                     .getInstanceObject(hostDecor, "mAttachInfo")
@@ -646,6 +662,8 @@ class GuestActivityHost(private val host: Activity) {
      * 下发给焦点 View），未被消费再给 Activity 的 `onKeyDown`（走 `dispatchKeyEvent`）。
      */
     fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // 已嵌入时由宿主窗口正常分发，手动转发会让输入框收到两次按键。
+        if (embedded) return false
         val activity = guest ?: return false
         val decor = activity.window?.decorView ?: return false
         if (runCatching { decor.dispatchKeyEvent(event) }.getOrDefault(false)) {
@@ -660,7 +678,10 @@ class GuestActivityHost(private val host: Activity) {
         return runCatching { activity.dispatchKeyEvent(event) }.getOrDefault(false)
     }
 
-    fun pause() = guard { guest?.let { invokeLifecycle(it, "onPause") } }
+    fun pause() = guard {
+        // 与 callActivityOnResume 配对，框架在 performPause 中重置恢复状态。
+        guest?.let { guestInstrumentation?.callActivityOnPause(it) }
+    }
 
     fun stop() = guard {
         guest?.let {
@@ -669,17 +690,28 @@ class GuestActivityHost(private val host: Activity) {
         }
     }
 
-    fun destroy() = guard {
+    fun destroy() {
+        if (guest?.isFinishing == true) recordFinish()
+        trace?.mark(Stage.DESTROY)
+        pendingAttachView = null
+        guestInstrumentation = null
         // 先把搬进宿主窗口的 SurfaceView 摘掉，再销毁页面（避免图层/引用留给下一页）
         runCatching {
             renderView?.surfaceOverlay = null
             renderView = null
         }
         guest?.let {
-            invokeLifecycle(it, "onDestroy")
-            (it.window?.decorView?.parent as? ViewGroup)?.removeView(it.window?.decorView)
+            guard { if (!it.isDestroyed) invokeLifecycle(it, "onDestroy") }
+            guard {
+                val decor = it.window?.peekDecorView()
+                (decor?.parent as? ViewGroup)?.removeView(decor)
+            }
         }
         guest = null
+    }
+
+    private fun recordFinish() {
+        trace?.mark(if (ContainerLaunchSignal.snapshot() > launchCount) Stage.FORWARD else Stage.FINISH)
     }
 
     fun isFinishing(): Boolean = guest?.isFinishing == true
@@ -690,6 +722,7 @@ class GuestActivityHost(private val host: Activity) {
      */
     fun back(): Boolean {
         val g = guest ?: return false
+        trace?.mark(Stage.BACK)
         val before = g.isFinishing
         runCatching {
             findLifecycleMethod(g.javaClass, "onBackPressed", emptyArray())?.invoke(g)
@@ -1105,18 +1138,6 @@ class GuestActivityHost(private val host: Activity) {
 
     private companion object {
         const val GiB = 1024L * 1024L * 1024L
-
-        /**
-         * 真实窗口模式（实验开关）。
-         *
-         * `true`：guest 的 decor 直接 `WindowManager.addView`（TYPE_APPLICATION 子窗口），
-         * 由系统创建真 ViewRootImpl —— Compose 的 WindowRecomposer 需要这个；
-         * `false`：走原来的 canvas 转发（经典 View 够用，Compose 会停在 0x0）。
-         */
-        /** 真实窗口包名单：Compose 页面必须有真 windowToken，否则 windowRecomposer 解析不出来。 */
-        val REAL_WINDOW_PACKAGES = setOf("com.tony.opengbox.probe", "com.android.vending")
-
-        fun usesRealWindow(pkg: String): Boolean = pkg in REAL_WINDOW_PACKAGES
     }
 
 }

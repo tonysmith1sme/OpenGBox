@@ -21,6 +21,14 @@ import com.tony.opengbox.core.engine.client.*
  */
 class BundledPresetTest {
 
+    @Test fun compareTheActualMicroGSignerWithoutTreatingOtherEditionsAsVerified() {
+        val hw = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
+        assertTrue(PresetCatalog.microGCertificateSummary(listOf(hw.uppercase())).contains("华为版一致"))
+        assertTrue(PresetCatalog.microGCertificateSummary(listOf(hw, "unknown")).contains("不同"))
+        assertTrue(PresetCatalog.microGCertificateSummary(listOf("unknown")).contains("不同"))
+        assertTrue(PresetCatalog.microGCertificateSummary(emptyList()).contains("未能读取"))
+    }
+
     @Test fun recognizesPlayMainAndLauncherAliasEvenWithoutAVersion() {
         assertTrue(PresetCatalog.isPlayStore("", "com.android.vending/com.google.android.finsky.activities.MainActivity"))
         assertTrue(PresetCatalog.isPlayStore("", "com.android.vending/.AssetBrowserActivity"))

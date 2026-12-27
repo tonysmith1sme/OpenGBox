@@ -126,6 +126,11 @@ class PresetManager(
         return app.versionName.ifBlank { app.versionCode.toString() }
     }
 
+    fun microGCertificateSummary(): String? =
+        registry.find(PresetCatalog.MICROG_SERVICES.packageName)?.let {
+            PresetCatalog.microGCertificateSummary(it.signatures)
+        }
+
     private fun companionConflict(packageName: String): String? {
         if (packageName != PresetCatalog.MICROG_COMPANION.packageName) return null
         return playStoreVersion()?.let { "容器中已有 Play 商店 $it，无需安装 microG Companion。" }

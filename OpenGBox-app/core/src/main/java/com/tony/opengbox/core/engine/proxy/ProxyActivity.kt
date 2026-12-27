@@ -167,16 +167,21 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
         val app = engine.registry.find(pkg, envelope.getIntExtra(EXTRA_INSTANCE, 1)) ?: return null
         if (app.userId != engine.settings.currentUserId ||
             envelope.getIntExtra(PendingIntentRoute.KEY_USER, app.userId) != app.userId) return null
-        if (envelope.hasExtra(EXTRA_SLOT)) {
-            if (envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() != app.installationId) return null
-            val index = envelope.getIntExtra(EXTRA_SLOT, 0)
-            if (engine.processSlots.indexOf(app.processKey) != index ||
-                javaClass.name != SlotProcesses.activityClassName(index)) return null
-        }
         val component = envelope.getStringExtra(EXTRA_COMPONENT)?.let {
             val explicit = android.content.ComponentName.unflattenFromString(it)
             if (explicit != null && explicit.packageName != pkg) return null
             explicit?.className ?: it
+        }
+        val login = LoginActivityProcess.matches(pkg, component)
+        val process = envelope.getStringExtra(PendingIntentRoute.KEY_PROCESS)?.takeIf { it.isNotEmpty() }
+        if (process != null && !login) return null
+        if (login && !envelope.hasExtra(EXTRA_SLOT)) return null
+        if (envelope.hasExtra(EXTRA_SLOT)) {
+            if (envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() != app.installationId) return null
+            val index = envelope.getIntExtra(EXTRA_SLOT, 0)
+            if (engine.processSlots.indexOf(app.processKeyFor(process)) != index ||
+                javaClass.name != SlotProcesses.activityClassName(index)) return null
+            if (login) LoginActivityProcess.bind(this, app, process)
         }
         return app to component
     }
@@ -488,7 +493,10 @@ open class ProxyActivity : androidx.activity.ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        guestHost?.resume()
+        guestHost?.resume()?.let { message ->
+            showDiagnostics("容器页面恢复失败", message, emptyList())
+            return
+        }
         guestFinishHandler.removeCallbacks(guestFinishCheck)
         guestFinishHandler.post(guestFinishCheck)
     }

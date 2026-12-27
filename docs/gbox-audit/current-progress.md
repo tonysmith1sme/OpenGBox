@@ -6,6 +6,24 @@
 
 [0.1.5](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.5) 将下述修复纳入标签源码、调试包和正式包，内部版本号从 5 升至 6。0.1.4 首发包与后续同版本修复包共用版本号，排查旧反馈时仍需核对文件摘要。后续设备验证应记录 OpenGBox 版本、Play 商店版本、系统和退出时间。
 
+## 0.1.5 本地兼容修订
+
+这次修订仅在本地构建。公开版和本地包同为 0.1.5（6）。最终覆盖包 `OpenGBox-0.1.5-play-login-fix-signed.apk` 的 SHA-256 为 `3cf16d15955e524f92889cf316c38db287f578d29c8364e244155c4dda399722`。本地包在「设置 → 容器引擎 → 崩溃记录」中显示商店和登录页的启动步骤。
+
+2026-12-19 离线构建通过 417 项 JVM 测试，已编译 Android 测试源码及 Debug、Release 包。正式密钥签名后通过 APK v2、v3 和对齐校验，证书与公开版一致。宿主的 105 个 Provider 地址及权限声明均未变化。未连接模拟器或真机，两处退出问题都需要运行记录才能确认。
+
+| 公开版用户反馈 | 可确认的范围 | 本地修订待验证 |
+| --- | --- | --- |
+| HarmonyOS NEXT 卓易通 | 录屏里两次打开 Play 商店后，黑屏约两秒，随后回到 OpenGBox 首页。microG 自检可见的签名项已勾选 | 确认是否到达商店首帧、是否发起跳转、进程有无异常退出 |
+| Android 手机 | 可进入登录页，填写邮箱点「下一步」后系统提示 OpenGBox 屡次停止运行。microG 的系统支持和服务签名项未勾选 | 确认提交后的页面切换、登录页进程及异常类型。不能据自检推定崩溃原因 |
+
+两端均显示 Play 商店 52.2.25-29 [0] [PR] 945188457 和 microG 0.3.18.252432-hw。本机商店 40.0.13 和 54.7.11 样本的入口继承链都实现了 `onPostResume`，未取得录屏版本的异常堆栈。
+
+- 首页按桌面启动语义传递 `MAIN` 和 `LAUNCHER`。商店和 microG 登录页直接使用代理页的视图树。取消延时创建的独立窗口，避免窗口失败后没有画面。恢复和暂停经 Instrumentation 分发，补充 `onPostResume`。
+- 本地华为版 microG 样本的清单中，`org.microg.gms.auth.login.LoginActivity` 使用 `:ui` 进程。账号设置、应用内跳转和显式延迟请求按[当前安装包的声明](../../OpenGBox-app/core/src/main/java/com/tony/opengbox/core/engine/proxy/LoginActivityProcess.kt)分配进程，接收端复核用户、实例、安装标识和进程。Android 9 及以上沿用容器已有的 WebView 独立数据目录机制。若版本声明使用主进程，则保留主进程配置。
+- 两种页面各保留最近一次启动步骤。进入首帧绘制只说明执行到了绘制前回调。销毁可能来自正常返回，应同时核对系统退出记录和未捕获异常。反馈时只需版本、时间、步骤和异常类型及栈帧，请遮盖账号及网页信息。
+- 组件页将安装登记的签名证书与[官方华为版](https://github.com/microg/GmsCore/releases/tag/v0.3.18.252432)证书比对。该结果只用于识别安装来源，microG 自检还涉及[系统支持](https://github.com/microg/GmsCore/wiki/Prerequisites)。本次没有更改系统签名策略或自检结果。本地样本的文件摘要与官方发布记录一致，手机上实际安装的 APK 仍未核验。
+
 ## Play 商店启动
 
 以下为 0.1.4 首次发布后的用户反馈和修复。2026-12-19（北京时间）已在 [GitHub Release](https://github.com/tonysmith1sme/OpenGBox/releases/tag/v0.1.4) 原链接替换签名 APK，并更新校验文件及发布说明。版本号仍为 0.1.4，内部版本号为 5。标签 `fb81f2e`、Debug 和未签名包保留首次发布时的内容。

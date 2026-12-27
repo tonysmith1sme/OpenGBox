@@ -47,6 +47,20 @@ class GuestPackageContextTest {
         }
     }
 
+    @Test fun guestThemeUsesGuestResourcesAndLeavesHostThemeAlone() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val host = instrumentation.targetContext
+        val other = instrumentation.context
+        val guest = GuestContext(host, other.packageName, guestClassLoader = other.classLoader,
+            guestResources = other.resources)
+        val original = host.theme
+        assertNotSame(original, guest.theme)
+        assertSame(other.resources, guest.theme.resources)
+        guest.setTheme(android.R.style.Theme_Material)
+        assertSame(original, host.theme)
+        assertSame(other.resources, guest.theme.resources)
+    }
+
     @Test fun selfLookupKeepsGuestViewAndSystemLookupDelegates() {
         val host = InstrumentationRegistry.getInstrumentation().targetContext
         val guest = GuestContext(host, "example.virtual.app", guestClassLoader = host.classLoader,

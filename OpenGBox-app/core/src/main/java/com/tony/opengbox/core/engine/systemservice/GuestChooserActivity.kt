@@ -101,7 +101,7 @@ class GuestChooserActivity : Activity() {
                 val route = requireNotNull(engine.guestDestination(target.app.packageName, current.owner))
                 check(route.instance == target.app.instanceId && route.installation == target.app.installationId)
                 val original = Intent(current.request).setComponent(target.component)
-                GuestActivityLaunch.wrap(original, packageName, route, current.pm, engine.settings.activityThreadHosting)
+                GuestActivityLaunch.wrap(original, this, route, current.pm, engine.settings.activityThreadHosting)
             }
             if (callingActivity != null) page.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
             startActivity(page)

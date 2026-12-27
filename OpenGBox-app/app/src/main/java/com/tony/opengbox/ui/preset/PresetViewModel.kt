@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 data class PresetItemUi(
     val preset: PresetPackage,
     val installedVersion: String? = null,
+    val certificateSummary: String? = null,
     val latest: PresetRelease? = null,
     val resolving: Boolean = false,
     val installing: Boolean = false,
@@ -75,7 +76,12 @@ class PresetViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshInstalled() {
         val items = _state.value.items.map { item ->
             val installed = engine.presets.installedVersion(item.preset.packageName)
-            item.copy(installedVersion = installed?.first)
+            item.copy(
+                installedVersion = installed?.first,
+                certificateSummary = if (item.preset == PresetCatalog.MICROG_SERVICES) {
+                    engine.presets.microGCertificateSummary()
+                } else null,
+            )
         }
         val bundled = _state.value.bundled.map { item ->
             val installed = engine.presets.installedVersion(item.preset.packageName)

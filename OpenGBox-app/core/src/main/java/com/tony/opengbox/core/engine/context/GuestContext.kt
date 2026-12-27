@@ -121,6 +121,23 @@ class GuestContext(
     override fun getResources(): Resources = guestResources
     override fun getAssets(): AssetManager = guestResources.assets
 
+    // AnimatedVectorDrawable resolves deferred animators through the theme's Resources.
+    private val guestTheme by lazy {
+        guestResources.newTheme().also { theme ->
+            val style = try {
+                applicationInfo.theme
+            } catch (_: PackageManager.NameNotFoundException) {
+                0
+            }
+            theme.applyStyle(if (style != 0) style else android.R.style.Theme_Material_Light, true)
+        }
+    }
+
+    override fun getTheme(): Resources.Theme = guestTheme
+    override fun setTheme(resid: Int) {
+        if (resid != 0) guestTheme.applyStyle(resid, true)
+    }
+
     @Volatile private var pinnedTags: String = ""
     private var previouslyPinned = false
 
@@ -922,7 +939,7 @@ class GuestContext(
         val target = engine.guestDestination(pkg, caller)
             ?: throw ActivityNotFoundException("No guest activity slot for $pkg")
         return com.tony.opengbox.core.engine.systemservice.GuestActivityLaunch.wrap(
-            intent, baseContext.packageName, target, packageManager, engine.settings.activityThreadHosting,
+            intent, baseContext, target, packageManager, engine.settings.activityThreadHosting,
         )
     }
 

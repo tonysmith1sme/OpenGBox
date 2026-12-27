@@ -227,7 +227,10 @@ class AmHook(
                 original.component?.packageName, original.`package`, containers,
             ) ?: continue
             val target = pendingTarget(pkg, caller) ?: continue
-            routed[i] = PendingIntentProxy.wrap(original, hostPackage, kind, target)
+            val route = if (kind == PendingIntentRoute.ACTIVITY) {
+                LoginActivityProcess.route(shareContext, target, original.component?.className)
+            } else target
+            routed[i] = PendingIntentProxy.wrap(original, hostPackage, kind, route)
             changed++
         }
         if (changed == 0) return if (rewriteCaller) null else FORWARD
@@ -700,7 +703,7 @@ private fun contentProviderAuthority(method: Method, args: Array<Any?>): String?
             val target = pendingTarget(guest.guestPackage, null)
                 ?: throw android.content.ActivityNotFoundException("No guest destination")
             changed = true
-            return GuestActivityLaunch.wrap(original, hostPackage, target, activityPackages(), hostingEnabled())
+            return GuestActivityLaunch.wrap(original, shareContext, target, activityPackages(), hostingEnabled())
         }
         // Construct the entire stack first so a failed entry never partially launches.
         try {

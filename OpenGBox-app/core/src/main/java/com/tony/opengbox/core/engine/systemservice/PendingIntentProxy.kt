@@ -9,6 +9,7 @@ import com.tony.opengbox.core.ContainerEngine
 import com.tony.opengbox.core.engine.client.GuestAppInstance
 import com.tony.opengbox.core.engine.client.GuestAppRuntime
 import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
+import com.tony.opengbox.core.engine.proxy.LoginActivityProcess
 import com.tony.opengbox.core.engine.proxy.SlotProcesses
 
 /** Only the system-facing component changes. The guest receives its own intent. */
@@ -86,7 +87,9 @@ internal object PendingIntentProxy {
         require(user == engine.settings.currentUserId)
         val app = requireNotNull(engine.registry.find(pkg, id))
         val process = envelope.getStringExtra(PendingIntentRoute.KEY_PROCESS)?.takeIf { it.isNotEmpty() }
-        require(process == null || kind == PendingIntentRoute.BROADCAST)
+        val login = kind == PendingIntentRoute.ACTIVITY &&
+            LoginActivityProcess.matches(pkg, envelope.getStringExtra(PendingIntentRoute.KEY_COMPONENT))
+        require(process == null || kind == PendingIntentRoute.BROADCAST || login)
         require(user == app.userId && engine.processSlots.indexOf(app.processKeyFor(process)) == index)
         require(envelope.getStringExtra(PendingIntentRoute.KEY_INSTALLATION).orEmpty() == app.installationId) {
             "Expired target installation"
@@ -98,7 +101,9 @@ internal object PendingIntentProxy {
             }) { "Expired creator installation" }
         }
         require(envelope.hasExtra(GuestIntentEnvelope.ORIGINAL))
-        if (process != null) {
+        if (login) {
+            LoginActivityProcess.bind(context, app, process)
+        } else if (process != null) {
             val component = requireNotNull(envelope.getStringExtra(PendingIntentRoute.KEY_COMPONENT))
             val archive = GuestApkFiles.packageInfo(context.packageManager, app,
                 android.content.pm.PackageManager.GET_RECEIVERS)
@@ -113,6 +118,7 @@ internal object PendingIntentProxy {
         engine.installFrameworkHooks()
         val instance = GuestAppRuntime.get(app, context.applicationContext)
         val original = GuestIntentEnvelope.restore(envelope, instance.loader)
+        if (login) require(LoginActivityProcess.matches(pkg, original.component?.className))
         require((original.component?.packageName ?: original.`package`) == pkg)
         require(original.`package` == null || original.`package` == pkg)
         return Delivery(engine, instance, original, kind, creator, process, creatorInstallation)

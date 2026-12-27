@@ -41,9 +41,36 @@ class ContainerAccountsTest {
     }
 
     @Test
+    fun accountQueryReadsOnlyMatchingContainerAccounts() = isolated { context ->
+        val store = ContainerAccounts(context)
+        val expected = Account("query@example.invalid", "com.google")
+        store.add(expected, null, null)
+        store.add(Account("other@example.invalid", "example.other"), null, null)
+        val injector = AccountServiceInjector(store = store, context = context)
+        val handler = injector.javaClass.declaredMethods.single { it.name == "handle" }
+        handler.isAccessible = true
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken("android.accounts.IAccountManager")
+            data.writeString(expected.type)
+            data.writeInt(0)
+            data.writeString(context.packageName)
+            data.setDataPosition(0)
+            assertTrue(handler.invoke(injector, 6, "getAccountsAsUser", data, reply) as Boolean)
+            reply.setDataPosition(0)
+            reply.readException()
+            assertEquals(listOf(expected), reply.createTypedArray(Account.CREATOR)?.toList())
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    @Test
     fun accountParcelPreservesPasswordExtrasAndNullValues() = isolated { context ->
         val store = ContainerAccounts(context)
-        val injector = AccountServiceInjector({ emptyList() }, store = store, context = context)
+        val injector = AccountServiceInjector(store = store, context = context)
         val account = Account("parcel@example.invalid", "com.google")
         invokeData(injector, "addAccountExplicitly") {
             it.writeTypedObject(account, 0)
@@ -75,7 +102,7 @@ class ContainerAccountsTest {
     @Test
     fun addWithVisibilityUsesTypedBundleAndMap() = isolated { context ->
         val store = ContainerAccounts(context)
-        val injector = AccountServiceInjector({ emptyList() }, store = store, context = context)
+        val injector = AccountServiceInjector(store = store, context = context)
         val account = Account("visibility@example.invalid", "com.google")
         invokeData(injector, "addAccountExplicitlyWithVisibility") {
             it.writeTypedObject(account, 0)

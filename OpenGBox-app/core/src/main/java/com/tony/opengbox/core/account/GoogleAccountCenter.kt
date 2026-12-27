@@ -1,7 +1,7 @@
 package com.tony.opengbox.core.account
 
 import android.content.Context
-import android.content.Intent
+import com.tony.opengbox.core.ContainerEngine
 
 /**
  * 容器里的 Google 账号中心（对应 GBox 的 `GoogleAccountManagerActivity`）。
@@ -50,10 +50,6 @@ object GoogleAccountCenter {
                 else -> "登录已过期，点此退出后重新登录"
             }
     }
-
-    /** microG 的包名与登录页（与 GBox 用的同一个入口）。 */
-    private const val MICROG_PACKAGE = "com.google.android.gms"
-    private const val MICROG_LOGIN_ACTIVITY = "org.microg.gms.auth.login.LoginActivity"
 
     /** 容器里的全部 `com.google` 账号；列表顺序即存储顺序。 */
     fun states(store: ContainerAccounts): List<State> {
@@ -111,21 +107,7 @@ object GoogleAccountCenter {
      * 登录页自带“换个账号登录”，所以同一个入口既能加新账号，也能给已有账号续期。
      */
     fun login(context: Context): Boolean = runCatching {
-        val intent = Intent().apply {
-            setClassName(
-                context,
-                "com.tony.opengbox.core.engine.proxy.ProxyActivity",
-            )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(
-                "opengbox.extra.package",
-                MICROG_PACKAGE,
-            )
-            putExtra(
-                "opengbox.extra.component",
-                "$MICROG_PACKAGE/$MICROG_LOGIN_ACTIVITY",
-            )
-        }
+        val intent = ContainerEngine.get(context).runtime.microGLoginIntent() ?: return false
         context.startActivity(intent)
         true
     }.getOrElse { false }

@@ -23,7 +23,6 @@ import com.tony.opengbox.core.engine.servicehook.*
  * 保证不改变其它账号行为（加账号、取 token、删账号等）。
  */
 class AccountServiceInjector(
-    private val accountsProvider: () -> List<Account>,
     private val log: (String) -> Unit = {},
     /** 容器自己的账号存储：登录成功后由 guest 写入，之后由本注入器读出来给它自己看。 */
     private val store: ContainerAccounts? = null,
@@ -33,14 +32,9 @@ class AccountServiceInjector(
 
     data class Result(val installed: Boolean, val note: String, val methods: Int = 0)
 
-    /**
-     * 需要接管的 transaction 常量名（按 AIDL 方法名）。
-     * 具体 code 在运行期从 `IAccountManager$Stub` 的 `TRANSACTION_*` 静态字段读取，
-     * 因此不同 Android 版本不需要改代码。
-     */
-    private val MICROG_PACKAGE = "com.google.android.gms"
-    private val MICROG_LOGIN_ACTIVITY = "org.microg.gms.auth.login.LoginActivity"
+    private val MICROG_PACKAGE = com.tony.opengbox.core.engine.proxy.ContainerRuntime.MICROG_PACKAGE
 
+    /** 对应 IAccountManager 的 AIDL 方法名，运行时读取各系统版本的 transaction 常量。 */
     private val handledMethods = listOf(
         "getAccountsAsUser",
         "getAccountsForPackage",
@@ -266,8 +260,8 @@ class AccountServiceInjector(
         authRequests++
         if (authRequests <= 6) {
             log(
-                "account: $method 参数 name=${call.accountName} type=${call.accountType} " +
-                    "tokenType=${call.tokenType} 回调=${call.response != null}（第 ${authRequests} 次）",
+                "account: $method 指定账号=${call.accountName != null} " +
+                    "回调=${call.response != null}（第 ${authRequests} 次）",
             )
         }
         val type = call.accountType?.takeIf { it.isNotBlank() } ?: "com.google"
@@ -304,13 +298,13 @@ class AccountServiceInjector(
         if (expired) {
             // 死 token 直接扔掉，别让它被下一次调用又捞出来
             token?.let { store?.invalidateToken(type, it) }
-            log("account: $method($tokenType) → token 已过期，转为重新授权")
+            log("account: $method → token 已过期，转为重新授权")
         }
         if (account != null && !token.isNullOrBlank() && !expired) {
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, account.name)
             bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, account.type)
             bundle.putString(android.accounts.AccountManager.KEY_AUTHTOKEN, token)
-            log("account: $method($tokenType) → 容器账号 ${account.name} 的已有 token")
+            log("account: $method → 使用容器账号的已有 token")
         } else {
             val intent = loginIntent()
             if (intent != null) {
@@ -320,17 +314,14 @@ class AccountServiceInjector(
                 bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_NAME, it.name)
                 bundle.putString(android.accounts.AccountManager.KEY_ACCOUNT_TYPE, it.type)
             }
-            log(
-                "account: $method(tokenType='$tokenType') → 回 KEY_INTENT" +
-                    "（账号=${account?.name ?: "无"}）",
-            )
+            log("account: $method 登录页可用=${intent != null}")
         }
 
         if (call.response != null) {
             respond(call.response, bundle)
         } else {
             // 拿不到回调通道（签名变化）：退回"自己拉起登录页"
-            launchMicrogLogin(listOf(type, tokenType))
+            launchMicrogLogin()
         }
     }
 
@@ -482,40 +473,18 @@ class AccountServiceInjector(
     /** 容器里的 microG 登录页 Intent（交给调用方去 startActivity）。 */
     private fun loginIntent(): android.content.Intent? {
         val ctx = context ?: return null
-        return android.content.Intent().apply {
-            setClassName(ctx, "com.tony.opengbox.core.engine.proxy.ProxyActivity")
-            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(
-                com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE,
-                MICROG_PACKAGE,
-            )
-            putExtra(
-                com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT,
-                "$MICROG_PACKAGE/$MICROG_LOGIN_ACTIVITY",
-            )
-        }
+        return runCatching { com.tony.opengbox.core.ContainerEngine.get(ctx).runtime.microGLoginIntent() }
+            .onFailure { log("account: 登录页路由失败 ${it.javaClass.simpleName}") }
+            .getOrNull()
     }
 
     /** 拉起容器里的 microG 登录页（org.microg.gms.auth.login.LoginActivity）。 */
-    private fun launchMicrogLogin(args: List<String>) {
+    private fun launchMicrogLogin() {
         val ctx = context ?: return
-        val type = args.getOrNull(1) ?: ""
-        log("account: 拉起 microG 登录页（账号类型='$type'）")
         runCatching {
-            val intent = android.content.Intent().apply {
-                setClassName(ctx, "com.tony.opengbox.core.engine.proxy.ProxyActivity")
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                putExtra(
-                    com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_PACKAGE,
-                    MICROG_PACKAGE,
-                )
-                putExtra(
-                    com.tony.opengbox.core.engine.proxy.ProxyActivity.EXTRA_COMPONENT,
-                    "$MICROG_PACKAGE/$MICROG_LOGIN_ACTIVITY",
-                )
-            }
+            val intent = loginIntent() ?: return log("account: 容器登录页不可用")
             ctx.startActivity(intent)
-        }.onFailure { log("account: 拉起 microG 登录页失败 ${it.javaClass.simpleName}: ${it.message}") }
+        }.onFailure { log("account: 拉起 microG 登录页失败 ${it.javaClass.simpleName}") }
     }
 
     private fun stringArgs(data: Parcel): List<String> {
@@ -632,15 +601,12 @@ class AccountServiceInjector(
 
             else -> {
                 val requested = AccountQuery.pickType(args, method)
-                val merged = LinkedHashMap<String, android.accounts.Account>()
-                runCatching { accountsProvider() }.getOrDefault(emptyList()).forEach {
-                    merged["${it.name}\u0000${it.type}"] = it
-                }
-                store?.list()?.forEach { merged["${it.name}\u0000${it.type}"] = it }
+                // AccountBridge 会经 AccountManager 再次进入此 Binder，代理内只读容器存储。
+                val accounts = store?.list().orEmpty()
                 val matched = if (requested.isNullOrEmpty()) {
-                    merged.values.toList()
+                    accounts
                 } else {
-                    merged.values.filter { it.type == requested }
+                    accounts.filter { it.type == requested }
                 }
                 reply.writeNoException()
                 reply.writeTypedArray(matched.toTypedArray(), 0)
@@ -742,7 +708,7 @@ class AccountServiceInjector(
             }
         }
         call.response?.let { respond(it, bundle) }
-        log("account.getAccountByTypeAndFeatures type=$type → ${account?.name ?: "无"}")
+        log("account.getAccountByTypeAndFeatures 已找到账号=${account != null}")
     }
 
     /** `getAuthTokenLabel`：回调 `KEY_AUTHTOKEN_LABEL`（这个键是 @hide，只能写字面量）。 */

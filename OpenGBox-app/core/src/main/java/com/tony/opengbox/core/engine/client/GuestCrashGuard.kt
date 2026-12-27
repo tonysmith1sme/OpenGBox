@@ -3,6 +3,7 @@ package com.tony.opengbox.core.engine.client
 import android.content.res.Resources
 import android.os.Looper
 import android.os.RemoteException
+import com.tony.opengbox.core.diagnostics.CrashReporter
 
 /**
  * guest 进程的**容错网**：把"容器固有"的后台线程异常记下来，别让它把整个进程带走。
@@ -46,9 +47,10 @@ object GuestCrashGuard {
         val handler = Thread.UncaughtExceptionHandler { thread, error ->
             val isMain = thread === Looper.getMainLooper()?.thread
             val tolerated = !isMain && tolerable(error)
+            // 先记录，再交回原处理器。第三方处理器可能终止进程，宿主收不到回调。
+            if (!tolerated) CrashReporter.recordUncaught(error, tolerated = false)
             emit(
-                "guest 未捕获异常：${thread.name}（主线程=$isMain）" +
-                    "${error.javaClass.name}: ${error.message?.take(160)} 容错=$tolerated",
+                "guest 未捕获异常（主线程=$isMain）${error.javaClass.name} 容错=$tolerated",
             )
             if (!tolerated) {
                 // 交回原来那一层（通常是 RuntimeInit 的 KillApplicationHandler 或应用的

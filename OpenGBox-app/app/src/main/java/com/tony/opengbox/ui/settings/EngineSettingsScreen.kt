@@ -161,6 +161,28 @@ internal fun EngineSettingsScreen(
             SectionTitle("崩溃记录")
             val report = diagnostics?.report
             val crashes = report?.clusters.orEmpty()
+            report?.recentPages?.forEach { page ->
+                SelectionContainer {
+                    SettingsItem(
+                        icon = Icons.Outlined.DeveloperBoard,
+                        title = "${page.title} · ${failureTime(page.time)}",
+                        summary = page.summary,
+                    )
+                }
+            }
+            if (!report?.recentPages.isNullOrEmpty()) {
+                Note("显示页面上次到达的步骤。正常返回也会销毁页面，请结合下方的时间和异常类型判断。")
+            }
+            report?.lastFatal?.let { fatal ->
+                SelectionContainer {
+                    SettingsItem(
+                        icon = Icons.Outlined.Security,
+                        title = "最近一次未捕获异常",
+                        summary = "${failureTime(fatal.timestamp)}  ${fatal.process}\n" +
+                            "${fatal.exceptionClass}\n${fatal.frames.joinToString(" ← ")}",
+                    )
+                }
+            }
             report?.lastLaunchFailure?.let { failure ->
                 SelectionContainer {
                     SettingsItem(

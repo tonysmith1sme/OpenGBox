@@ -159,10 +159,25 @@ class CrashStoreTest {
     }
 
     @Test fun exitSummaryDistinguishesNativeCrashesAndNeverReportsNormalStopsAsCrashes() {
+        assertEquals(null, HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_EXIT_SELF, 0))
+        assertEquals("进程自行退出（状态码 1）", HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_EXIT_SELF, 1))
         assertEquals("原生代码崩溃", HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 0))
         assertEquals("进程收到信号 9", HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_SIGNALED, 9))
         assertEquals(null, HostExitHistory.describe(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, 0))
         assertTrue(!HostExitHistory.isOwnQuery("host", "host"))
+    }
+
+    @Test fun recentFatalIsNotDisplacedByBackgroundNoiseAndOmitsGuestInput() {
+        val file = File(temp.root, "crashes-3.jsonl")
+        val store = CrashStore(file)
+        val error = IllegalStateException("private account and login url")
+        store.record(error, ":g1", CrashReporter.FATAL)
+        repeat(6) { store.record(record(timestamp = 100 + it.toLong())) }
+        store.record(error, ":g1", "tolerated")
+        val report = CrashReporter.reportFrom(temp.root, 1)
+        assertEquals(IllegalStateException::class.java.name, report.lastFatal?.exceptionClass)
+        assertEquals(null, report.lastLaunchFailure)
+        assertTrue(!file.readText().contains("private account"))
     }
 
     @Test fun exitSummaryOnlyNamesTheHostAndItsDeclaredSlots() {

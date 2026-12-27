@@ -23,6 +23,20 @@ data class PresetRelease(
 
 object PresetCatalog {
 
+    // APK 的实际签名证书。已对照 tools/preset.lock.json 中的 0.3.18.252432-hw 文件。
+    // 仅供用户检查安装来源，不参与系统签名查询或应用授权。
+    private const val HW_SIGNER = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
+
+    internal fun microGCertificateSummary(signers: List<String>): String {
+        val result = when {
+            signers.isEmpty() -> "未能读取安装时的签名证书。"
+            signers.singleOrNull().equals(HW_SIGNER, ignoreCase = true) ->
+                "安装时的签名证书与 microG 官方华为版一致。"
+            else -> "签名证书与本项目核对过的华为版不同，请确认安装来源和版本。"
+        }
+        return result + "microG 自检还会检查系统提供的签名支持。"
+    }
+
     private const val REPO = "microg/GmsCore"
 
     val MICROG_SERVICES = PresetPackage(

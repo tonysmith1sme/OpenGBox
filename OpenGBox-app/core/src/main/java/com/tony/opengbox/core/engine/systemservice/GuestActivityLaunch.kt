@@ -2,9 +2,11 @@ package com.tony.opengbox.core.engine.systemservice
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.tony.opengbox.core.engine.client.GuestIntentEnvelope
+import com.tony.opengbox.core.engine.proxy.LoginActivityProcess
 import com.tony.opengbox.core.engine.proxy.ProxyActivity
 import com.tony.opengbox.core.engine.proxy.SlotProcesses
 import com.tony.opengbox.core.engine.proxy.StubRegistry
@@ -21,7 +23,7 @@ internal object GuestActivityLaunch {
 
     @Suppress("DEPRECATION")
     fun wrap(
-        original: Intent, host: String, target: PendingIntentRoute.Target,
+        original: Intent, context: Context, target: PendingIntentRoute.Target,
         pm: PackageManager, hosting: Boolean,
     ): Intent {
         val pkg = target.packageName
@@ -47,8 +49,11 @@ internal object GuestActivityLaunch {
             throw SecurityException("Restricted activity in $pkg")
         }
         val resolved = Intent(original).setClassName(pkg, info.name)
-        val page = if (hosting) ComponentName(host, StubRegistry.activityClass(target.index))
-            else SlotProcesses.componentForIndex(host, target.index)
+        val route = LoginActivityProcess.route(context, target, info.name)
+        val host = context.packageName
+        val page = if (hosting && !LoginActivityProcess.matches(pkg, info.name)) {
+            ComponentName(host, StubRegistry.activityClass(route.index))
+        } else SlotProcesses.componentForIndex(host, route.index)
         return Intent().apply {
             component = page
             flags = original.flags and (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -59,7 +64,8 @@ internal object GuestActivityLaunch {
             putExtra(GuestIntentEnvelope.ORIGINAL, resolved)
             putExtra(ProxyActivity.EXTRA_PACKAGE, pkg)
             putExtra(ProxyActivity.EXTRA_COMPONENT, info.name)
-            putExtra(ProxyActivity.EXTRA_SLOT, target.index)
+            putExtra(ProxyActivity.EXTRA_SLOT, route.index)
+            route.process?.let { putExtra(PendingIntentRoute.KEY_PROCESS, it) }
             putExtra(ProxyActivity.EXTRA_INSTANCE, target.instance)
             putExtra(PendingIntentRoute.KEY_USER, target.user)
             putExtra(PendingIntentRoute.KEY_INSTALLATION, target.installation)

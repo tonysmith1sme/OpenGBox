@@ -56,26 +56,10 @@ class OpenGBoxApp : Application() {
         com.tony.opengbox.core.diagnostics.CrashReporter.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            // 崩溃治理：无论容忍还是致命，都先记一条（聚类在 CrashStore 里做）
-            runCatching {
-                com.tony.opengbox.core.diagnostics.CrashReporter.record(
-                    error = error,
-                    phase = if (isContainerTolerable(error)) "tolerated" else "fatal",
-                )
-            }
-            if (isContainerTolerable(error)) {
-                Logger.w(
-                    "已容忍容器异常（不杀进程）: " + error.javaClass.simpleName + ": " + error.message +
-                        " thread=" + thread.name,
-                )
-                // 栈落盘：logcat 里看不到（异常被我们吞了），文件最可靠
-                runCatching {
-                    val dir = java.io.File(filesDir, "diag").apply { mkdirs() }
-                    java.io.File(dir, "tolerated.log").appendText(
-                        System.currentTimeMillis().toString() + " " + error.javaClass.name + ": " +
-                            error.message + "\n" + error.stackTraceToString() + "\n\n",
-                    )
-                }
+            val tolerated = isContainerTolerable(error)
+            com.tony.opengbox.core.diagnostics.CrashReporter.recordUncaught(error, tolerated)
+            if (tolerated) {
+                Logger.w("已容忍容器异常（不杀进程）: " + error.javaClass.simpleName)
                 // 主线程异常会让 Looper 退出（loopOnce 抛出 -> loop 返回），
                 // 之后所有窗口/绘制消息都不再处理，宿主窗口永远 add 不上。
                 // 这里重新进入消息循环，让 ActivityThread 能继续跑。

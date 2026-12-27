@@ -94,6 +94,11 @@ internal fun GoogleAccountsScreen(
     var pendingDelete by remember { mutableStateOf(emptyList<String>()) }
     // 待“退出并重新登录”的账号名（非空时弹提示框）
     var pendingReauth by remember { mutableStateOf<String?>(null) }
+    var loginUnavailable by remember { mutableStateOf(false) }
+
+    fun openLogin() {
+        loginUnavailable = !GoogleAccountCenter.login(context)
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -155,7 +160,7 @@ internal fun GoogleAccountsScreen(
                         Spacer(Modifier.height(6.dp))
                     }
                     Button(
-                        onClick = { GoogleAccountCenter.login(context) },
+                        onClick = { openLogin() },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("添加账号") }
                 }
@@ -271,6 +276,15 @@ internal fun GoogleAccountsScreen(
         )
     }
 
+    if (loginUnavailable) {
+        AlertDialog(
+            onDismissRequest = { loginUnavailable = false },
+            title = { Text("无法打开登录页") },
+            text = { Text("请检查当前容器是否已安装 microG 服务，以及是否有可用的容器进程。") },
+            confirmButton = { TextButton(onClick = { loginUnavailable = false }) { Text("知道了") } },
+        )
+    }
+
     pendingReauth?.let { name ->
         val target = states.firstOrNull { it.name == name }
         AlertDialog(
@@ -304,7 +318,7 @@ internal fun GoogleAccountsScreen(
                         if (selected.isEmpty()) selecting = false
                         tick++
                         onChanged()
-                        GoogleAccountCenter.login(context)
+                        openLogin()
                     }
                 }) { Text("退出并重新登录") }
             },

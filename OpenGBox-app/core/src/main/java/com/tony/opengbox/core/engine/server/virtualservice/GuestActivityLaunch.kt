@@ -21,8 +21,19 @@ internal fun Instrumentation.launchGuestActivity(
     } catch (failure: Throwable) {
         onCreateFailure(failure)
     }
-    if (activity.isFinishing) return
+    if (activity.isFinishing || activity.isDestroyed) return
     callActivityOnStart(activity)
-    if (restored != null) callActivityOnRestoreInstanceState(activity, restored)
+    if (activity.isFinishing || activity.isDestroyed) return
+    if (restored != null) {
+        callActivityOnRestoreInstanceState(activity, restored)
+        if (activity.isFinishing || activity.isDestroyed) return
+    }
     callActivityOnPostCreate(activity, restored)
+}
+
+/** Instrumentation 设置 Activity 的恢复状态。Fragment 的后续恢复由 onPostResume 驱动。 */
+internal fun Instrumentation.resumeGuestActivity(activity: Activity, postResume: (Activity) -> Unit) {
+    if (activity.isFinishing || activity.isDestroyed) return
+    callActivityOnResume(activity)
+    if (!activity.isFinishing && !activity.isDestroyed) postResume(activity)
 }

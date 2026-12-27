@@ -46,6 +46,7 @@ object HostExitHistory {
     }
 
     internal fun describe(reason: Int, status: Int): String? = when (reason) {
+        ApplicationExitInfo.REASON_EXIT_SELF -> if (status == 0) null else "进程自行退出（状态码 $status）"
         ApplicationExitInfo.REASON_CRASH -> "应用崩溃"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "原生代码崩溃"
         ApplicationExitInfo.REASON_ANR -> "应用无响应"
